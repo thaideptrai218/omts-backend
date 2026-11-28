@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OMTS.Api.IntegrationTests.Infrastructure;
 using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Application.Features.Sales.Requests.Dtos;
+using OMTS.Application.Features.Workforce.Dtos;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
@@ -16,6 +18,7 @@ namespace OMTS.Api.IntegrationTests.Sales;
 /// <summary>
 /// Quyết định 25/11/2026 (trở lại quyết định 31/10/2026, thay "phân công ngay" ngày 24/11/2026): người phụ trách mời nhân viên, đơn chờ nhân viên;
 /// mỗi người đồng ý hoặc từ chối ca; đủ người đồng ý thì Chủ HTX mới nhận đơn, không đủ thì mời thêm hoặc Chủ HTX từ chối đơn.
+/// Quyết định 29/11/2026: đơn chưa có kế hoạch được nhận ngay, kế hoạch thu hàu lập sau và người đồng ý ca được phân công ngay.
 /// </summary>
 public sealed class PurchaseStaffingTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
@@ -47,8 +50,6 @@ public sealed class PurchaseStaffingTests(AuthApiFactory factory) : IClassFixtur
     public async Task Hundred_cages_needs_five_agreements_before_the_owner_can_accept()
     {
         var (owner, trader, row) = await SetupAsync();
-        // Without a staffing plan there is nothing to accept.
-        Assert.Equal(HttpStatusCode.BadRequest, (await AcceptAsync(owner, row)).StatusCode);
         var crew = await CrewAsync(5);
 
         await PlanAsync(owner, row, crew.Select(c => c.Employee.Id).ToArray());
@@ -87,6 +88,66 @@ public sealed class PurchaseStaffingTests(AuthApiFactory factory) : IClassFixtur
         await Success(await trader.PostAsJsonAsync($"/api/me/purchase-requests/{row.Id}/cancel", new CancelPurchaseRequest("Đổi lịch", result.RowVersion)));
         Assert.False(await factory.QueryAsync(db => db.Set<PurchaseShiftInvitation>().AnyAsync(i => i.PurchaseRequestId == row.Id && i.ReservedWorkDate != null)));
         Assert.Equal(0, await AssignmentsAsync(crew));
+    }
+
+    [Fact]
+    public async Task An_unplanned_request_is_accepted_at_once_and_its_harvest_is_staffed_afterwards()
+    {
+        var (owner, trader, row) = await SetupAsync(40); var crew = await CrewAsync(3);
+        await Success(await owner.PostAsJsonAsync($"/api/purchase-requests/{row.Id}/accept", new AcceptPurchaseRequest(30, Day, false, null, row.RowVersion)));
+        row = await GetAsync(owner, row.Id);
+        Assert.Equal(StatusIds.PurchaseRequest.Accepted, row.StatusId); Assert.Null(row.Staffing);
+        Assert.Equal(30, (await trader.GetFromJsonAsync<TraderPurchaseRequestView>($"/api/me/purchase-requests/{row.Id}"))!.Response!.AcceptedCages);
+
+        var (raft, job) = await RaftAndJobAsync();
+        var ownerId = (await owner.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("accountId").GetGuid();
+        // The plan of an accepted request keeps to the accepted cages and the agreed pickup day.
+        foreach (var refused in new[] { new SaveWorkDayPlan(raft.Id, job.Id, Day, ownerId, Guid.NewGuid(), row.Id, 31, 20, Day),
+            new SaveWorkDayPlan(raft.Id, job.Id, Day, ownerId, Guid.NewGuid(), row.Id, 30, 20, Day.AddDays(1)),
+            new SaveWorkDayPlan(raft.Id, job.Id, Day.AddDays(1), ownerId, Guid.NewGuid(), row.Id, 30, 20) })
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/work-plans", refused)).StatusCode);
+        var plan = await WorkPlanTestKit.SelfPlanAsync(owner, raft.Id, job.Id, Day, row.Id, 30, 20, Day);
+        Assert.Equal(("READY_TO_ASSIGN", true, 2), (plan.Status, plan.CanAssign, plan.RequiredEmployees));
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync("/api/work-plans",
+            new SaveWorkDayPlan(raft.Id, job.Id, Day, ownerId, Guid.NewGuid(), row.Id, 30, 20, Day))).StatusCode);
+
+        await Success(await owner.PostAsJsonAsync($"/api/work-plans/{plan.Id}/assignments",
+            new AssignWorkDayPlan(crew.Select(c => c.Employee.Id).ToList(), plan.RowVersion)));
+        // Inviting does not move an accepted request back to Awaiting staff, and nobody is assigned before agreeing.
+        Assert.Equal(StatusIds.PurchaseRequest.Accepted, (await GetAsync(owner, row.Id)).StatusId);
+        Assert.Equal("AWAITING_STAFF", (await PlanOfAsync(owner, plan.Id)).Status);
+        Assert.Equal(0, await AssignmentsAsync(crew));
+
+        // No acceptance is left to wait for: whoever agrees is assigned at once, on the raft, job type and day of the plan.
+        await ReplyAsync(crew[0].Client, true);
+        var assignment = await factory.QueryAsync(db => db.WorkAssignments.SingleAsync(a => a.EmployeeId == crew[0].Employee.Id));
+        Assert.Equal((raft.Id, job.Id, Day), (assignment.RaftId, assignment.JobTypeId, assignment.Date));
+        await ReplyAsync(crew[1].Client, true);
+        Assert.Equal(2, await AssignmentsAsync(crew));
+        var staffed = await PlanOfAsync(owner, plan.Id);
+        Assert.Equal(("ASSIGNED", false), (staffed.Status, staffed.CanAssign));
+        Assert.True(await factory.QueryAsync(db => db.Notifications.AnyAsync(n => n.Type == "PURCHASE_SHIFT_RESPONDED" && n.RelatedRecordCode == row.Code && n.Body != null && n.Body.Contains("Đã đủ 2/2 người cho kế hoạch thu hàu"))));
+
+        // Enough people: the invitation still open is closed and its employee is told.
+        var late = await InvitationAsync(crew[2].Client);
+        Assert.False(late.CanRespond);
+        Assert.Equal(HttpStatusCode.BadRequest, (await crew[2].Client.PostAsJsonAsync($"/api/me/purchase-shifts/{late.Id}/response",
+            new RespondPurchaseShift(true, null, late.RowVersion))).StatusCode);
+        Assert.Equal(1, await factory.QueryAsync(db => db.Notifications.CountAsync(n => n.RecipientAccountId == crew[2].Employee.AccountId && n.Type == "PURCHASE_SHIFT_CLOSED")));
+        Assert.Equal(2, await AssignmentsAsync(crew));
+    }
+
+    [Fact]
+    public async Task A_request_planned_before_its_answer_still_needs_its_staff_to_be_accepted()
+    {
+        var (owner, _, row) = await SetupAsync(20); var crew = await CrewAsync(1);
+        await PlanAsync(owner, row, [crew[0].Employee.Id], 20, 20);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await AcceptAsync(owner, await GetAsync(owner, row.Id))).StatusCode);
+
+        await ReplyAsync(crew[0].Client, true);
+        await Success(await AcceptAsync(owner, await GetAsync(owner, row.Id)));
+        Assert.Equal(1, await AssignmentsAsync(crew));
     }
 
     [Fact]
@@ -311,6 +372,15 @@ public sealed class PurchaseStaffingTests(AuthApiFactory factory) : IClassFixtur
         return result;
     }
     private static PlanPurchaseStaffing Plan(PurchaseRequestView row, Guid[] ids, int cages = 100, int capacity = 20) => new(cages, Day, Day, capacity, ids, null, row.RowVersion);
+    private async Task<(OMTS.Domain.Entities.Farming.Raft Raft, JobType Job)> RaftAndJobAsync()
+    {
+        var zone = await factory.AddZoneAsync(NewCode());
+        var raft = new OMTS.Domain.Entities.Farming.Raft { ZoneId = zone.Id, Code = NewCode() };
+        var job = new JobType { Name = NewCode() };
+        await factory.UseDbAsync(db => { db.Rafts.Add(raft); db.Set<JobType>().Add(job); });
+        return (raft, job);
+    }
+    private static async Task<WorkDayPlanView> PlanOfAsync(HttpClient client, Guid id) => (await client.GetFromJsonAsync<WorkDayPlanView>($"/api/work-plans/{id}"))!;
     /// <summary>Makes the work plan of the request (once) and posts the staffing; answers the status of the staffing call, and fails the test when it is not <paramref name="expect"/> (OK by default).</summary>
     private async Task<HttpStatusCode> PlanAsync(HttpClient owner, PurchaseRequestView row, Guid[] ids, int cages = 100, int capacity = 20, HttpStatusCode expect = HttpStatusCode.OK)
     {

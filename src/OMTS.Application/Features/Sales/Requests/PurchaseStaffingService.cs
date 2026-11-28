@@ -25,6 +25,8 @@ namespace OMTS.Application.Features.Sales.Requests;
 /// Chủ HTX giao kế hoạch ngày làm cho chính mình hoặc một Quản lý vùng (Quản lý vùng nhận hoặc từ chối); người phụ trách mời nhân viên,
 /// đơn sang "Chờ nhân viên"; mỗi nhân viên đồng ý hoặc từ chối ca. Đủ người đồng ý thì Chủ HTX mới nhận đơn được, lúc đó ca thành phân công;
 /// không đủ thì người phụ trách mời thêm hoặc Chủ HTX từ chối đơn. Đơn gửi trong 24-25/11 có ca đã ghi là đồng ý và đã phân công vẫn nhận được.
+/// Quyết định 29/11/2026: Chủ HTX cũng nhận được đơn chưa có kế hoạch, rồi mới lập kế hoạch thu hàu cho đơn đã nhận. Lời mời của đơn đã nhận
+/// không đổi trạng thái đơn; người đồng ý ca được phân công ngay, vì không còn bước nhận đơn để chốt ca.
 /// </summary>
 public sealed class PurchaseStaffingService(
     IPurchaseRequestRepository requests, IWorkAssignmentRepository assignments, IAttendanceRepository attendances,
@@ -36,6 +38,12 @@ public sealed class PurchaseStaffingService(
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
     private async Task<bool> IsOwnerAsync(CancellationToken ct) => user.AccountId is { } id &&
         (await permissions.GetAccessAsync(id, ct))?.IsCooperativeOwner == true;
+
+    /// <summary>Đơn đã có kế hoạch ngày làm trước khi được trả lời: nhận đơn phải đủ người đồng ý ca (quyết định 25/11/2026).</summary>
+    public async Task<bool> IsPlannedAsync(PurchaseRequest row, CancellationToken ct) => await plans.ForPurchaseAsync(row.Id, ct) is not null;
+
+    /// <summary>Số lồng tối đa của kế hoạch: số lồng đã nhận khi đơn đã nhận, số lồng đặt mua khi đơn còn chờ trả lời.</summary>
+    public static int MaxPlannedCages(PurchaseRequest row) => row.StatusId == S.Accepted ? row.AcceptedCages ?? 0 : row.RequestedCages;
 
     public async Task<Result<IReadOnlyList<StaffingEmployeeOption>>> EmployeesAsync(DateOnly day, CancellationToken ct, Guid? purchaseRequestId = null)
     {
@@ -80,9 +88,9 @@ public sealed class PurchaseStaffingService(
             return AppError.Invalid("Work plan");
         var row = await requests.GetAsync(id, ct);
         if (row is null) return AppError.NotFound;
-        if (row.StatusId is not (S.AwaitingResponse or S.AwaitingStaff)) return AppError.Invalid("Purchase request status");
+        if (row.StatusId is not (S.AwaitingResponse or S.AwaitingStaff or S.Accepted)) return AppError.Invalid("Purchase request status");
         if (await versions.CheckAsync(row, input.RowVersion, ct) is { } stale) return stale;
-        if (input.Cages <= 0 || input.Cages > row.RequestedCages || input.CagesPerEmployeePerDay <= 0)
+        if (input.Cages <= 0 || input.Cages > MaxPlannedCages(row) || input.CagesPerEmployeePerDay <= 0)
             return AppError.Invalid("Staffing capacity");
         if (input.WorkDate == default || input.WorkDate < Today || input.PickupDate < input.WorkDate)
             return AppError.Invalid("Work date");
@@ -103,7 +111,8 @@ public sealed class PurchaseStaffingService(
         row.PlannedCages = input.Cages; row.WorkDate = input.WorkDate; row.PlannedPickupDate = input.PickupDate;
         row.CagesPerEmployeePerDay = input.CagesPerEmployeePerDay; row.StaffingNote = input.Note?.Trim();
         // Mỗi người được mời phải đồng ý hoặc từ chối ca; đơn chờ nhân viên cho tới khi Chủ HTX nhận (đủ người) hoặc từ chối đơn.
-        row.StatusId = S.AwaitingStaff;
+        // Đơn đã nhận (quyết định 29/11/2026) giữ trạng thái Đã nhận: lời mời chỉ còn là việc của kế hoạch thu hàu.
+        if (row.StatusId != S.Accepted) row.StatusId = S.AwaitingStaff;
         foreach (var e in employees)
         {
             var invite = new PurchaseShiftInvitation { PurchaseRequestId = row.Id, PurchaseRequest = row, EmployeeId = e.Id, Employee = e };
@@ -141,11 +150,17 @@ public sealed class PurchaseStaffingService(
         if (invite is null) return AppError.NotFound;
         if (invite.EmployeeId != employee.Id) return AppError.Forbidden;
         var row = invite.PurchaseRequest;
-        if (row.StatusId != S.AwaitingStaff || row.WorkDate < Today) return AppError.Invalid("Purchase request status");
+        // Đơn đã nhận (quyết định 29/11/2026) vẫn nhận câu trả lời cho lời mời của kế hoạch thu hàu lập sau khi nhận đơn.
+        if (row.StatusId is not (S.AwaitingStaff or S.Accepted) || row.WorkDate < Today) return AppError.Invalid("Purchase request status");
+        var accepted = row.StatusId == S.Accepted;
+        var plan = await plans.ForPurchaseAsync(row.Id, ct);
+        if (accepted && plan is null) return AppError.Invalid("Purchase request status");
         // Retry cùng phản hồi không gửi thông báo hoặc chiếm ca lần thứ hai.
         if (invite.Approved is not null)
             return invite.Approved == input.Approved && invite.Reason == input.Reason?.Trim()
                 ? MyView(invite) : AppError.AlreadyExists("Shift already answered", invite.Id);
+        // Đơn đã nhận mà kế hoạch đã đủ người: lời mời còn lại đã đóng, như lúc nhận đơn đã đủ người.
+        if (accepted && Summary(row)!.HasEnoughStaff) return AppError.Invalid("Purchase request status");
         if (await versions.CheckAsync(invite, input.RowVersion, ct) is { } stale) return stale;
         if (input.Reason?.Length > 500 || (!input.Approved && string.IsNullOrWhiteSpace(input.Reason))) return AppError.Invalid("Response");
         if (input.Approved)
@@ -156,22 +171,39 @@ public sealed class PurchaseStaffingService(
         invite.Approved = input.Approved; invite.Reason = input.Reason?.Trim(); invite.RespondedAt = clock.GetUtcNow();
         invite.ReservedWorkDate = input.Approved ? row.WorkDate : null;
         if (input.Approved) uow.MarkChanged(invite.Employee);
+        // Đơn đã nhận không còn bước nhận đơn để chốt ca: người đồng ý được phân công ngay trên bè, loại việc và ngày của kế hoạch.
+        if (input.Approved && accepted)
+        {
+            await CreateAssignmentAsync(row, plan!, invite.EmployeeId, plan!.ResponsibleAccountId, ct);
+            uow.MarkChanged(plan);
+        }
         // Cùng sửa parent để hai phản hồi cuối/nhận đơn/hủy không vượt qua nhau với dữ liệu cũ.
         uow.MarkChanged(row);
         audit.Record(new AuditEntry("PurchaseShift.Responded", nameof(PurchaseShiftInvitation))
         { RecordId = invite.Id, RecordCode = row.Code, After = new { invite.Approved, invite.Reason, row.WorkDate } });
         var summary = Summary(row)!;
         var progress = summary.HasEnoughStaff
-            ? $"Đã đủ {summary.ApprovedEmployees}/{summary.RequiredEmployees} người, Chủ HTX có thể nhận đơn."
+            ? accepted
+                ? $"Đã đủ {summary.ApprovedEmployees}/{summary.RequiredEmployees} người cho kế hoạch thu hàu."
+                : $"Đã đủ {summary.ApprovedEmployees}/{summary.RequiredEmployees} người, Chủ HTX có thể nhận đơn."
             : $"Mới có {summary.ApprovedEmployees}/{summary.RequiredEmployees} người đồng ý.";
         var body = $"{row.Code}: {invite.Employee.FullName} {(input.Approved ? "đồng ý" : "từ chối")}. {progress} {invite.Reason}".TrimEnd();
         var ownerIds = await accounts.ListActiveOwnerIdsAsync(ct);
         await notifications.NotifyAsync(ownerIds, "PURCHASE_SHIFT_RESPONDED", "Nhân viên phản hồi ca làm", body,
             nameof(PurchaseRequest), row.Code, false, ct, row.Id);
-        var plan = await plans.ForPurchaseAsync(row.Id, ct);
         if (plan is not null && !ownerIds.Contains(plan.ResponsibleAccountId))
             await notifications.NotifyAsync([plan.ResponsibleAccountId], "WORK_PLAN_STAFF_RESPONDED", "Nhân viên phản hồi ca làm", body,
                 nameof(WorkDayPlan), plan.Id.ToString(), false, ct, plan.Id);
+        // Kế hoạch của đơn đã nhận vừa đủ người: lời mời chưa trả lời không trả lời được nữa, báo để người đó khỏi giữ ngày.
+        if (accepted && input.Approved && summary.HasEnoughStaff)
+        {
+            var unanswered = (await requests.GetAsync(row.Id, ct))!.ShiftInvitations.Where(i => i.Approved is null)
+                .Select(i => i.Employee.AccountId).OfType<Guid>().Distinct().ToList();
+            if (unanswered.Count > 0)
+                await notifications.NotifyAsync(unanswered, "PURCHASE_SHIFT_CLOSED", "Ca làm đã đóng",
+                    $"{row.Code}: kế hoạch thu hàu đã đủ người, không cần trả lời lời mời ca ngày {row.WorkDate:dd/MM/yyyy} nữa.",
+                    nameof(PurchaseRequest), row.Code, false, ct, row.Id);
+        }
         await uow.SaveChangesAsync(ct);
         return MyView(invite);
     }
@@ -317,7 +349,7 @@ public sealed class PurchaseStaffingService(
         var row = invite.PurchaseRequest; var s = Summary(row)!;
         return new(invite.Id, row.Id, row.Code, row.ProductName, s.Cages, s.WorkDate, s.PickupDate,
             s.RequiredEmployees, s.ApprovedEmployees, invite.Approved, invite.Reason, s.Note, statuses.CodeOf(row.StatusId),
-            row.StatusId == S.AwaitingStaff && invite.Approved is null && s.WorkDate >= Today && !s.HasEnoughStaff,
+            row.StatusId is (S.AwaitingStaff or S.Accepted) && invite.Approved is null && s.WorkDate >= Today && !s.HasEnoughStaff,
             RowVersionGuard.Encode(invite.RowVersion));
     }
 }

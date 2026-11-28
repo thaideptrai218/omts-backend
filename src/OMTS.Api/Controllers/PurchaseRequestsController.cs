@@ -13,8 +13,8 @@ namespace OMTS.Api.Controllers;
 
 /// <summary>
 /// SALE-03 (SCR-SALE-02): the Owner responds; Zone Managers only view, every request, since requests have no zone (§I.4.4 R,
-/// PM 03/11). The Accountant has no right here. Before accepting, the Owner or the planner of the work day plan asks staff for
-/// the shifts (decision of 31/10/2026).
+/// PM 03/11). The Accountant has no right here. The planner of the work day plan asks staff for the shifts, before accepting
+/// (decision of 31/10/2026) or after it, once the Owner has accepted a request that had no plan yet (decision of 29/11/2026).
 /// </summary>
 [ApiController]
 [Route("api/purchase-requests")]
@@ -62,7 +62,7 @@ public sealed class PurchaseRequestsController(
     public async Task<IActionResult> Staffing(Guid id, CancellationToken cancellationToken) =>
         (await staffing.InvitationsAsync(id, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>Sends the staffing plan and asks the chosen staff for the shift; the request is then Awaiting staff.</summary>
+    /// <summary>Sends the staffing plan and asks the chosen staff for the shift; a request not yet answered is then Awaiting staff, an accepted one stays Accepted.</summary>
     [HttpPost("{id:guid}/staffing")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
     [ProducesResponseType<PurchaseStaffingView>(StatusCodes.Status200OK)]

@@ -16,8 +16,10 @@ namespace OMTS.Application.Features.Sales.PurchaseRequests;
 
 /// <summary>
 /// SALE-03 – only the Cooperative Owner responds (API filter), once, while the request is Awaiting response or Awaiting staff
-/// (BR-SALE-02). Accepting needs enough staff who agreed to their shift (decision of 25/11/2026, as on 31/10/2026); without enough the Owner
-/// declines with a reason. The response is saved first; the trader is told afterwards, and a message that is not accepted undoes nothing (GFR-06).
+/// (BR-SALE-02). A request without a work day plan is accepted at once, and its harvest is planned and staffed afterwards (decision of
+/// 29/11/2026). A request planned before it is answered needs enough staff who agreed to their shift (decision of 25/11/2026, as on
+/// 31/10/2026); without enough the Owner declines with a reason. The response is saved first; the trader is told afterwards, and a message
+/// that is not accepted undoes nothing (GFR-06).
 /// </summary>
 public sealed class PurchaseRequestResponseService(
     IPurchaseRequestRepository requests,
@@ -36,9 +38,10 @@ public sealed class PurchaseRequestResponseService(
     TimeProvider timeProvider)
 {
     /// <summary>
-    /// SALE-03.0: the accepted cages are the requested cages or fewer, and any date not before today, also an unchanged one. They are the
-    /// cages and the pickup date of the staffing plan; the shifts the staff agreed to become their work assignments. The staff who agreed are
-    /// told the request is accepted; those who had not answered yet are told their invitation is closed.
+    /// SALE-03.0: the accepted cages are the requested cages or fewer, and any date not before today, also an unchanged one. Without a work
+    /// day plan nothing else is checked: the plan comes after the answer. With a plan they are the cages and the pickup date of the staffing
+    /// plan; the shifts the staff agreed to become their work assignments. The staff who agreed are told the request is accepted; those who
+    /// had not answered yet are told their invitation is closed.
     /// </summary>
     public async Task<Result<PurchaseRequestView>> AcceptAsync(Guid requestId, AcceptPurchaseRequest entry, CancellationToken cancellationToken)
     {
@@ -75,7 +78,8 @@ public sealed class PurchaseRequestResponseService(
             return AppError.InvalidFields(invalid);
         }
 
-        if (await staffing.ValidateAcceptanceAsync(request!, entry.AcceptedCages, entry.PickupDate, cancellationToken) is { } notStaffed)
+        var planned = await staffing.IsPlannedAsync(request!, cancellationToken);
+        if (planned && await staffing.ValidateAcceptanceAsync(request!, entry.AcceptedCages, entry.PickupDate, cancellationToken) is { } notStaffed)
         {
             return notStaffed;
         }
@@ -83,6 +87,11 @@ public sealed class PurchaseRequestResponseService(
         request!.AcceptedCages = entry.AcceptedCages;
         request.AgreedPickupDate = entry.PickupDate;
         request.PayLaterAgreed = entry.PayLaterAgreed;
+        if (!planned)
+        {
+            return await SaveResponseAsync(request, StatusIds.PurchaseRequest.Accepted, note, "PurchaseRequest.Accepted", cancellationToken);
+        }
+
         await staffing.ActivateAssignmentsAsync(request, cancellationToken);
         var staff = request.ShiftInvitations.Where(i => i.Approved == true).Select(i => i.Employee.AccountId).OfType<Guid>().Distinct().ToList();
         await dispatcher.NotifyAsync(staff, "PURCHASE_SHIFT_CONFIRMED", "HTX đã nhận đơn",

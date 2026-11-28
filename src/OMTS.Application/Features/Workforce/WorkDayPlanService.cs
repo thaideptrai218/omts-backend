@@ -120,7 +120,8 @@ public sealed class WorkDayPlanService(IWorkDayPlanRepository plans,
                 if (p.RaftId != input.RaftId || p.JobTypeId != input.JobTypeId || p.WorkDate != input.WorkDate ||
                     p.ResponsibleAccountId != input.ResponsibleAccountId || p.PurchaseRequestId != input.PurchaseRequestId ||
                     p.Note != input.Note?.Trim() || p.PurchaseRequest is { } old &&
-                    (old.PlannedCages != input.Cages || old.PlannedPickupDate != input.PickupDate || old.CagesPerEmployeePerDay != input.CagesPerEmployeePerDay))
+                    (old.PlannedCages != input.Cages || old.PlannedPickupDate != (input.PickupDate ?? (old.StatusId == S.Accepted ? old.AgreedPickupDate : null)) ||
+                     old.CagesPerEmployeePerDay != input.CagesPerEmployeePerDay))
                     return AppError.Invalid("Client operation");
                 return await ViewAsync(p, ct);
             }
@@ -133,10 +134,13 @@ public sealed class WorkDayPlanService(IWorkDayPlanRepository plans,
         {
             order = await purchases.GetAsync(orderId, ct);
             if (order is null) return AppError.NotFound;
-            if (order.StatusId is not (S.AwaitingResponse or S.AwaitingStaff) || order.ShiftInvitations.Count > 0) return AppError.Invalid("Purchase request status");
-            if (input.Cages is null or <= 0 || input.Cages > order.RequestedCages || input.CagesPerEmployeePerDay is null or <= 0 || input.PickupDate is null || input.PickupDate < input.WorkDate)
+            // Quyết định 29/11/2026: kế hoạch thu hàu cũng lập được cho đơn đã nhận, với số lồng đã nhận và ngày nhận hàng đã hẹn.
+            if (order.StatusId is not (S.AwaitingResponse or S.AwaitingStaff or S.Accepted) || order.ShiftInvitations.Count > 0) return AppError.Invalid("Purchase request status");
+            var pickup = order.StatusId == S.Accepted ? order.AgreedPickupDate : input.PickupDate;
+            if (input.Cages is null or <= 0 || input.Cages > PurchaseStaffingService.MaxPlannedCages(order) || input.CagesPerEmployeePerDay is null or <= 0 ||
+                pickup is null || pickup < input.WorkDate || (order.StatusId == S.Accepted && input.PickupDate is not null && input.PickupDate != pickup))
                 return AppError.Invalid("Staffing capacity");
-            order.PlannedCages = input.Cages; order.WorkDate = input.WorkDate; order.PlannedPickupDate = input.PickupDate;
+            order.PlannedCages = input.Cages; order.WorkDate = input.WorkDate; order.PlannedPickupDate = pickup;
             order.CagesPerEmployeePerDay = input.CagesPerEmployeePerDay; order.StaffingNote = input.Note?.Trim();
             uow.MarkChanged(order);
         }
@@ -214,12 +218,17 @@ public sealed class WorkDayPlanService(IWorkDayPlanRepository plans,
         var staffingSummary = p.PurchaseRequest is { } order ? PurchaseStaffingService.Summary(order) : null;
         var closed = p.PurchaseRequest?.StatusId is S.Declined or S.Cancelled;
         var assigned = await AssignedCountAsync(p, ct);
+        // Đơn đã nhận: kế hoạch lập trước khi nhận đã đủ người lúc nhận đơn; kế hoạch lập sau khi nhận (quyết định 29/11/2026) còn mời
+        // nhân viên cho tới khi đủ người đồng ý ca.
+        var acceptedOrder = p.PurchaseRequest?.StatusId == S.Accepted;
         var state = closed ? "CLOSED" : p.Approved is null ? "PENDING_MANAGER" : p.Approved == false ? "DECLINED"
-            : p.PurchaseRequest?.StatusId == S.Accepted || assigned > 0 ? "ASSIGNED" : staffingSummary?.InvitedEmployees > 0 ? "AWAITING_STAFF" : "READY_TO_ASSIGN";
+            : acceptedOrder
+                ? staffingSummary is not { HasEnoughStaff: false } ? "ASSIGNED" : staffingSummary.InvitedEmployees > 0 ? "AWAITING_STAFF" : "READY_TO_ASSIGN"
+                : assigned > 0 ? "ASSIGNED" : staffingSummary?.InvitedEmployees > 0 ? "AWAITING_STAFF" : "READY_TO_ASSIGN";
         return new(p.Id, p.WorkDate, p.RaftId, p.Raft.Code, p.Raft.ZoneId, p.Raft.Zone.Name, p.JobTypeId, p.JobType.Name,
             p.ResponsibleAccountId, p.ResponsibleAccount.DisplayName, p.CreatorAccount.DisplayName, state, p.ResponseReason,
             !closed && p.WorkDate >= Today && p.Approved is null && p.ResponsibleAccountId == user.AccountId && await access.CanViewAsync(p, ct),
-            !closed && p.WorkDate >= Today && p.PurchaseRequest?.StatusId != S.Accepted && await access.CanAssignAsync(p, ct),
+            !closed && p.WorkDate >= Today && (!acceptedOrder || staffingSummary is { HasEnoughStaff: false }) && await access.CanAssignAsync(p, ct),
             p.PurchaseRequestId, p.PurchaseRequest?.Code, staffingSummary?.Cages, staffingSummary?.RequiredEmployees,
             staffingSummary?.InvitedEmployees ?? 0, staffingSummary?.ApprovedEmployees ?? 0, assigned, p.Note, RowVersionGuard.Encode(p.RowVersion));
     }
