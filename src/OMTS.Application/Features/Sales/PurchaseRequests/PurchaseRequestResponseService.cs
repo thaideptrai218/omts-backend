@@ -16,8 +16,8 @@ namespace OMTS.Application.Features.Sales.PurchaseRequests;
 
 /// <summary>
 /// SALE-03 – only the Cooperative Owner responds (API filter), once, while the request is Awaiting response or Awaiting staff
-/// (BR-SALE-02). Accepting needs enough staff who agreed to their shift (decision of 25/11/2026, as on 31/10/2026); without enough the Owner
-/// declines with a reason. The response is saved first; the trader is told afterwards, and a message that is not accepted undoes nothing (GFR-06).
+/// (BR-SALE-02). The Owner accepts by hand after looking at the work plan: accepting while the staff who agreed are short is allowed, and no staffing check
+/// stands in the way (the screen may show a warning). The response is saved first; the trader is told afterwards, and a message that is not accepted undoes nothing (GFR-06).
 /// </summary>
 public sealed class PurchaseRequestResponseService(
     IPurchaseRequestRepository requests,
@@ -73,11 +73,6 @@ public sealed class PurchaseRequestResponseService(
         if (invalid.Count > 0)
         {
             return AppError.InvalidFields(invalid);
-        }
-
-        if (await staffing.ValidateAcceptanceAsync(request!, entry.AcceptedCages, entry.PickupDate, cancellationToken) is { } notStaffed)
-        {
-            return notStaffed;
         }
 
         request!.AcceptedCages = entry.AcceptedCages;

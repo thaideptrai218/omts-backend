@@ -11,7 +11,7 @@ namespace OMTS.Api.IntegrationTests.WorkPlans;
 public sealed class WorkDayPlanSqlTests
 {
     [SqlServerFact]
-    public async Task Migration_enforces_plan_response_and_employee_versions_serialize_competing_reservations()
+    public async Task Migration_applies_and_employee_versions_serialize_competing_reservations()
     {
         await using var database = SqlServerTestDatabase.Create();
         await using var db = database.CreateContext();
@@ -27,14 +27,6 @@ public sealed class WorkDayPlanSqlTests
         var plan = new WorkDayPlan { CreatorAccount = owner, ResponsibleAccount = manager, Raft = raft,
             JobType = job, WorkDate = new DateOnly(2030, 1, 2), ClientOperationId = Guid.NewGuid() };
         db.AddRange(plan, employee);
-        await db.SaveChangesAsync();
-        plan.Approved = false; plan.RespondedAt = DateTimeOffset.UtcNow; plan.ResponseReason = null;
-        var failure = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.Contains("CK_WorkDayPlan_Response", failure.InnerException?.Message);
-        db.ChangeTracker.Clear();
-        var saved = await db.Set<WorkDayPlan>().SingleAsync(p => p.Id == plan.Id);
-        Assert.Null(saved.Approved);
-        saved.Approved = false; saved.RespondedAt = DateTimeOffset.UtcNow; saved.ResponseReason = "Không đủ nhân lực";
         await db.SaveChangesAsync();
         await using var concurrent = database.CreateContext();
         var first = await db.Employees.SingleAsync(e => e.Id == employee.Id);

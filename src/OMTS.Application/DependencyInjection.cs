@@ -96,7 +96,6 @@ public static class DependencyInjection
         services.AddOptions<OMTS.Application.Features.Testing.Options.TestRoleOptions>();
         services.AddScoped<OMTS.Application.Features.Testing.TestRoleService>();
         services.AddScoped<OMTS.Application.Features.Workforce.WorkPlanAccessService>();
-        services.AddScoped<OMTS.Application.Features.Workforce.WorkDayPlanService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanAccess>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.IHarvestResponsibleLookup>(provider => provider.GetRequiredService<OMTS.Application.Features.WorkDayPlans.WorkDayPlanAccess>());
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanCodeService>();
@@ -373,10 +372,6 @@ public static class DependencyInjection
         services.AddScoped<HarvestPlanProgress>();
         services.AddScoped<HarvestPlanHandoverService>();
         services.AddScoped<HarvestPlanNotifier>();
-        services.AddScoped<HarvestPlanStaffingService>();
-        services.AddScoped<HarvestPlanRosterService>();
-        services.AddScoped<HarvestPlanMyShiftService>();
-        services.AddScoped<HarvestPlanRosterViews>();
         services.AddScoped<HarvestPlanService>();
         services.AddScoped<HarvestPlanLaneSkipService>();
         services.AddScoped<HarvestPlanReadService>();

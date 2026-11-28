@@ -260,19 +260,17 @@ public sealed class PurchaseStaffingTests(AuthApiFactory factory) : IClassFixtur
         var job = new JobType { Name = NewCode() };
         await factory.UseDbAsync(db => { db.Rafts.Add(raft); db.Set<JobType>().Add(job); });
         var client = await factory.LoginAsync(manager.Username);
-        var created = await owner.PostAsJsonAsync("/api/work-plans", new OMTS.Application.Features.Workforce.Dtos.SaveWorkDayPlan(raft.Id, job.Id, Day, manager.Id, Guid.NewGuid(), row.Id, 20, 20, Day));
-        await Success(created);
-        var plan = (await created.Content.ReadFromJsonAsync<OMTS.Application.Features.Workforce.Dtos.WorkDayPlanView>())!;
-        await Success(await client.PostAsJsonAsync($"/api/work-plans/{plan.Id}/response", new OMTS.Application.Features.Workforce.Dtos.RespondWorkDayPlan(true, null, plan.RowVersion)));
-        plan = (await client.GetFromJsonAsync<OMTS.Application.Features.Workforce.Dtos.WorkDayPlanView>($"/api/work-plans/{plan.Id}"))!;
+        var creator = (await owner.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/me")).GetProperty("accountId").GetGuid();
+        await WorkPlanTestKit.PurchasePlanAsync(factory, creator, manager.Id, raft.Id, zone.Id, job.Id, Day, row.Id);
+        row = await GetAsync(owner, row.Id);
 
-        var options = (await client.GetFromJsonAsync<List<StaffingEmployeeOption>>($"/api/work-plans/{plan.Id}/employees"))!;
-        var refused = await client.PostAsJsonAsync($"/api/work-plans/{plan.Id}/assignments", new OMTS.Application.Features.Workforce.Dtos.AssignWorkDayPlan([crew[1].Employee.Id], plan.RowVersion));
+        var options = (await client.GetFromJsonAsync<List<StaffingEmployeeOption>>($"/api/purchase-requests/staffing-employees?day={Day:yyyy-MM-dd}&purchaseRequestId={row.Id}"))!;
+        var refused = await client.PostAsJsonAsync($"/api/purchase-requests/{row.Id}/staffing", Plan(row, [crew[1].Employee.Id], 20, 20));
 
         Assert.Contains(options, e => e.Id == crew[0].Employee.Id);
         Assert.DoesNotContain(options, e => e.Id == crew[1].Employee.Id);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        await Success(await client.PostAsJsonAsync($"/api/work-plans/{plan.Id}/assignments", new OMTS.Application.Features.Workforce.Dtos.AssignWorkDayPlan([crew[0].Employee.Id], plan.RowVersion)));
+        await Success(await client.PostAsJsonAsync($"/api/purchase-requests/{row.Id}/staffing", Plan(row, [crew[0].Employee.Id], 20, 20)));
         // Invited, not yet assigned: the employee answers first.
         Assert.True((await InvitationAsync(crew[0].Client)).CanRespond);
         Assert.Equal(0, await factory.QueryAsync(db => db.WorkAssignments.CountAsync(a => a.Date == Day && a.EmployeeId == crew[0].Employee.Id)));
@@ -318,7 +316,7 @@ public sealed class PurchaseStaffingTests(AuthApiFactory factory) : IClassFixtur
         var raft = new OMTS.Domain.Entities.Farming.Raft { ZoneId = zone.Id, Code = NewCode() };
         var job = new JobType { Name = NewCode() };
         await factory.UseDbAsync(db => { db.Rafts.Add(raft); db.Set<JobType>().Add(job); });
-        await WorkPlanTestKit.SelfPlanAsync(owner, raft.Id, job.Id, Day, row.Id, cages, capacity, Day);
+        await WorkPlanTestKit.PurchasePlanAsync(factory, owner, raft.Id, zone.Id, job.Id, Day, row.Id);
 
         row = await GetAsync(owner, row.Id);
         var response = await owner.PostAsJsonAsync($"/api/purchase-requests/{row.Id}/staffing", Plan(row, ids, cages, capacity));

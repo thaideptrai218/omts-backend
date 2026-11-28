@@ -88,7 +88,7 @@ public sealed class HarvestLotRecordingService(
 
         if (planned.Value is null && !allowWithoutPlan)
         {
-            return AppError.Conflict(UserMessages.HarvestNeedsPlan);
+            return planGates.HarvestWithoutLine(AppError.Conflict(UserMessages.HarvestNeedsPlan));
         }
 
         // The lot is recorded from the work-day plan of its line, which must have its people (409 with a reasonCode); the crew is then the people of the plan.
@@ -211,7 +211,7 @@ public sealed class HarvestLotRecordingService(
 
         if (planned.Value is null && !allowWithoutPlan)
         {
-            return AppError.Conflict(UserMessages.HarvestNeedsPlan);
+            return planGates.HarvestWithoutLine(AppError.Conflict(UserMessages.HarvestNeedsPlan));
         }
 
         PlanRecording? plan = null;

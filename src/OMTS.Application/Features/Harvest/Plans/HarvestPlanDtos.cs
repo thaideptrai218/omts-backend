@@ -70,6 +70,9 @@ public sealed record HarvestPlanLineView(
 /// The work-day plan (Kế hoạch ngày làm) of the people who harvest a line: its id and code, its status (<c>Staffing</c> "Chưa đủ người", <c>Ready</c> "Đủ người", <c>InProgress</c>, <c>Completed</c>, <c>Cancelled</c>), the people needed
 /// and present (confirmed members plus people hired outside) and how many are missing.
 /// </summary>
+/// <summary>The people of a harvest plan against the people needed, summed over the work-day plans of its lines; <c>Ready</c> false means a raft is short of people. <c>External</c> is the people hired outside.</summary>
+public sealed record HarvestPlanStaffingSummary(int? RequiredPeople, int Confirmed, int Invited, int Declined, int External, int Missing, bool Ready);
+
 public sealed record HarvestLineWorkPlanView(Guid Id, string Code, OMTS.Domain.Enums.WorkDayPlanStatus Status, int RequiredPeople, int Present, int Missing, bool Full);
 
 /// <summary>How far the plan is: lines done of all lines, and the lanes harvested, left out and still planned.</summary>

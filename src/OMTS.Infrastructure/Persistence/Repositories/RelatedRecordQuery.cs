@@ -126,9 +126,9 @@ internal sealed class RelatedRecordQuery(OmtsDbContext db) : IRelatedRecordQuery
         }
 
         var zones = await db.HarvestPlanLines.AsNoTracking().Where(l => l.PlanId == id).Select(l => l.Raft.ZoneId).Distinct().ToListAsync(cancellationToken);
-        // The employees chosen for the plan may open it from their invitation.
-        var employeeAccounts = await db.HarvestPlanStaffMembers.AsNoTracking().Where(s => s.PlanId == id && s.Employee.AccountId != null)
-            .Select(s => s.Employee.AccountId!.Value).Distinct().ToListAsync(cancellationToken);
+        // The employees chosen for the plans of its lines may open it from their invitation.
+        var employeeAccounts = await db.WorkDayPlanMembers.AsNoTracking().Where(m => m.Plan.HarvestPlanLine!.PlanId == id && m.Employee.AccountId != null)
+            .Select(m => m.Employee.AccountId!.Value).Distinct().ToListAsync(cancellationToken);
         return new RelatedRecordLocation(zones.Count == 1 ? zones[0] : null, EmployeeAccountIds: employeeAccounts, ZoneIds: zones);
     }
 
