@@ -47,10 +47,7 @@ public class WorkAssignment : AuditableEntity
 
     public string? CorrectionReason { get; set; }
 
-    /// <summary>
-    /// The harvest plan line this assignment was made for (the Nhân công of a plan); null for work assigned on its own. The assignment follows the plan's date, goes when the employee is taken off the line,
-    /// and the link is cleared when the work is moved to another raft.
-    /// </summary>
-    public Guid? HarvestPlanLineId { get; set; }
-    public HarvestPlanLine? HarvestPlanLine { get; set; }
+    /// <summary>The work-day plan this assignment was made for; null for work assigned on its own. It follows the plan's day and place and goes when the member is taken off.</summary>
+    public Guid? WorkDayPlanId { get; set; }
+    public WorkDayPlan? WorkDayPlan { get; set; }
 }

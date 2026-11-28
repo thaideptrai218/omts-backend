@@ -8,7 +8,7 @@ A password you change stays changed: the seed never resets it. The Owner gets `D
 bootstrap temporary password. To get every demo login back, reset the environment with `docker compose down -v`.
 
 The demo data also holds the cooperative profile (with a logo, a cover photo and two certifications: one Valid, one
-expiring within 30 days), a fictional receiving bank account (`DEMO00000001`; skipped with a message when `Payments:Provider` does not accept it, as `None` does not), the zones `DEMO-01`/`DEMO-02` (In Use) and `DEMO-03` (Discontinued), zone licenses (`DEMO-01`:
+expiring within 30 days), a fictional receiving bank account (`000000000001`; skipped with a message when `Payments:Provider` does not accept it, as `None` does not), the zones `DEMO-01`/`DEMO-02` (In Use) and `DEMO-03` (Discontinued), zone licenses (`DEMO-01`:
 an expired license replaced by one expiring within 30 days; `DEMO-02`: a valid license and an older expired one), about 10 rafts with lanes per zone (the first five of each In Use zone with an Open cultivation cycle, the first three with cultivation logs by the zone manager), 4 job types with hourly rates (one with a rate still
 to come, one Discontinued), two versions of the attendance settings, 9 employees (codes NV000001–NV000009; one Left, one without a phone number; the 3 seasonal workers have job types),
 payroll headers of the last two months without lines (Finalized: a date up to the end of last month answers `MSG-LABOR-04`),
@@ -63,7 +63,7 @@ Fake OCR for water meter photos (WATER-01): the fake answers with
 `Ocr:Fake` (default pH 7.8, salinity 25.5, temperature 28.5), unless the photo bytes contain a marker such as
 `ph9.1_sal20_tmp28.5`, `conf0.6`, `at2026-10-20T08:00`, `ocr-fail` or `ocr-timeout` (used by the tests).
 Payment Notification Service (API-12): interface `IPaymentNotificationService` and a fake that works in Development: it accepts every receiving bank account except the numbers of
-`Payments:Fake:RejectAccounts` (default `REJECT000001`) and `Payments:Fake:TimeoutAccounts` (default `TIMEOUT00001`, never answers).
+`Payments:Fake:RejectAccounts` (default `999999999999`) and `Payments:Fake:TimeoutAccounts` (default `888888888888`, never answers).
 The incoming notifications (API-13) go through `IBankNotificationParser`, the provider's adapter, which checks the signature and
 reads the transfers; the fake one reads the generic format below. `POST /api/dev/payment-notifications`
 (`{ invoiceCode, amount, bankReference?, content?, accountNumber?, occurredAt?, outgoing? }`, anonymous, 404 outside Development)
@@ -126,6 +126,7 @@ created by a one-time command run on the server by the deployment operator (not 
 | Verification codes: SMS sent system-wide per 24 hours; beyond it SMS codes answer MSG-ACCOUNT-13 and a critical log entry is written (BR-ACCOUNT-09: one purpose and one number or address get at most 3 codes per hour, at least 60 seconds apart; over all purposes one number or address gets at most 10) | `Verification:DailySmsLimit` (default 500) |
 | Expiry reminder of zone licenses and certifications (GFR-03, daily, business time zone UTC+7) | `Jobs:ZoneLicenseReminder:RunAt` (default `07:00`), `Jobs:ZoneLicenseReminder:CatchUpOnStart` (default `true`: a host started after the run time runs once at start) |
 | Overdue water measurement reminder (GFR-04, daily, business time zone UTC+7) | `Jobs:WaterMeasurementOverdue:RunAt` (default `06:00`), `Jobs:WaterMeasurementOverdue:CatchUpOnStart` (default `true`) |
+| Gates of the work-day plans: check-in of a field job needs a plan with its people, and a harvest lot, seeding session or nursery batch is recorded only from one. Off = the old behaviour (a restart applies it) | `WorkPlans:RequirePlan` (env `WorkPlans__RequirePlan`, default `true`) |
 | Daily close check of harvest lots (GFR-05, daily, business time zone UTC+7); the same run first stops the VietQR sales still awaiting their transfer from an earlier day | `Jobs:HarvestLotAutoClose:RunAt` (default `00:05`), `Jobs:HarvestLotAutoClose:CatchUpOnStart` (default `true`) |
 | Employment end: an employee is Left from the day after the last working day (LABOR-01, daily, business time zone UTC+7) | `Jobs:EmploymentEnd:RunAt` (default `00:01`), `Jobs:EmploymentEnd:CatchUpOnStart` (default `true`) |
 | Login session clean-up: sessions that expired or were revoked more than `Retention` ago, with the device key, address and browser they hold (daily, UTC+7) | `Jobs:LoginSessionCleanup:Enabled` (default `true`), `RunAt` (default `03:30`), `CatchUpOnStart` (default `false`), `Retention` (default `30.00:00:00`, at least `1.00:00:00` or the host does not start) |

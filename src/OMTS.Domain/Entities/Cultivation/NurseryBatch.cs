@@ -64,6 +64,9 @@ public class NurseryBatch : AuditableEntity, IHasStatus
     /// <summary>"Người phụ trách": the account named as responsible, a label only. Null when nobody was named.</summary>
     public Guid? ResponsibleAccountId { get; set; }
 
+    /// <summary>The work-day plan (Kế hoạch ngày làm) the batch was started from; it was completed by this batch. Null on a batch started before the plans or with the plan requirement off.</summary>
+    public Guid? WorkDayPlanId { get; set; }
+
     public ICollection<NurseryBatchPhoto> Photos { get; set; } = [];
 
     /// <summary>The employees who worked on the batch (decision of 17/11/2026): optional, for the record only.</summary>

@@ -96,7 +96,18 @@ public static class DependencyInjection
         services.AddOptions<OMTS.Application.Features.Testing.Options.TestRoleOptions>();
         services.AddScoped<OMTS.Application.Features.Testing.TestRoleService>();
         services.AddScoped<OMTS.Application.Features.Workforce.WorkPlanAccessService>();
-        services.AddScoped<OMTS.Application.Features.Workforce.WorkDayPlanService>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanAccess>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.IHarvestResponsibleLookup>(provider => provider.GetRequiredService<OMTS.Application.Features.WorkDayPlans.WorkDayPlanAccess>());
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanCodeService>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanNotifier>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanSettler>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanGates>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanViews>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanCrudService>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanStaffingService>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanOutsiderService>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanHarvestLink>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanExpiryService>();
 
         services.AddSingleton<PermissionCache>();
         services.AddSingleton<IPermissionCacheInvalidator>(provider => provider.GetRequiredService<PermissionCache>());
@@ -142,7 +153,6 @@ public static class DependencyInjection
         services.AddScoped<EmployeeCallerAccess>();
         services.AddScoped<EmployeeViewBuilder>();
         services.AddScoped<EmployeeProfileValidator>();
-        services.AddScoped<SeasonalAccountProvisioner>();
         services.AddScoped<EmployeeCodeAllocator>();
         services.AddScoped<EmployeeQueryService>();
         services.AddScoped<EmployeeFileService>();
@@ -178,6 +188,7 @@ public static class DependencyInjection
         services.AddScoped<PayrollLineSync>();
         services.AddScoped<PayrollQueryService>();
         services.AddScoped<PayrollService>();
+        services.AddScoped<PayrollAdjustmentService>();
         services.AddScoped<PayrollPaymentService>();
         services.AddScoped<PayrollExportService>();
         services.AddScoped<LaborCostService>();
@@ -185,6 +196,9 @@ public static class DependencyInjection
         services.AddScoped<JobTypeQueryService>();
         services.AddScoped<JobTypeService>();
         services.AddScoped<PayRateService>();
+        services.AddScoped<ShiftRateService>();
+        services.AddScoped<EmployeeSalaryService>();
+        services.AddScoped<EmployeePhotoService>();
         services.AddScoped<AttendanceSettingsService>();
 
         // FARM-02 zones, FARM-03 zone licenses, FARM-04 rafts
@@ -338,6 +352,7 @@ public static class DependencyInjection
         services.AddScoped<ProductCodeService>();
         services.AddScoped<ProductViews>();
         services.AddScoped<ProductStockLedger>();
+        services.AddScoped<ProductLotStockGuard>();
         services.AddScoped<ProductMovementService>();
         services.AddScoped<ProductCategoryService>();
         services.AddScoped<ProductFileService>();
@@ -358,10 +373,6 @@ public static class DependencyInjection
         services.AddScoped<HarvestPlanProgress>();
         services.AddScoped<HarvestPlanHandoverService>();
         services.AddScoped<HarvestPlanNotifier>();
-        services.AddScoped<HarvestPlanStaffingService>();
-        services.AddScoped<HarvestPlanRosterService>();
-        services.AddScoped<HarvestPlanMyShiftService>();
-        services.AddScoped<HarvestPlanRosterViews>();
         services.AddScoped<HarvestPlanService>();
         services.AddScoped<HarvestPlanLaneSkipService>();
         services.AddScoped<HarvestPlanReadService>();
@@ -459,6 +470,7 @@ public static class DependencyInjection
         services.AddScoped<SalesInvoiceEditWriter>();
         services.AddScoped<SalesInvoiceEditService>();
         services.AddScoped<SalesInvoiceDraftService>();
+        services.AddScoped<SalesInvoiceTransferService>();
         services.AddScoped<SalesInvoiceCorrectionPlanner>();
         services.AddScoped<SalesInvoiceCorrectionWriter>();
         services.AddScoped<SalesInvoiceCorrectionService>();

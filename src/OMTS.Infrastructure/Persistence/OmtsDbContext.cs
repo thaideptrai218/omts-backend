@@ -93,7 +93,9 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
     public DbSet<HarvestPlan> HarvestPlans => Set<HarvestPlan>();
     public DbSet<HarvestPlanLine> HarvestPlanLines => Set<HarvestPlanLine>();
     public DbSet<HarvestPlanLane> HarvestPlanLanes => Set<HarvestPlanLane>();
-    public DbSet<HarvestPlanStaffMember> HarvestPlanStaffMembers => Set<HarvestPlanStaffMember>();
+    public DbSet<WorkDayPlan> WorkDayPlans => Set<WorkDayPlan>();
+    public DbSet<WorkDayPlanMember> WorkDayPlanMembers => Set<WorkDayPlanMember>();
+    public DbSet<PlanOutsiderHire> PlanOutsiderHires => Set<PlanOutsiderHire>();
     public DbSet<SalesOrderHarvestPlan> SalesOrderHarvestPlans => Set<SalesOrderHarvestPlan>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
@@ -114,13 +116,16 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
 
     // Labor (LABOR-01, LABOR-02, LABOR-04, LABOR-05, LABOR-10, LABOR-11, LABOR-15)
     public DbSet<EmployeeTypePeriod> EmployeeTypePeriods => Set<EmployeeTypePeriod>();
+    public DbSet<EmployeeSalarySetup> EmployeeSalarySetups => Set<EmployeeSalarySetup>();
     public DbSet<JobType> JobTypes => Set<JobType>();
     public DbSet<EmployeeJobType> EmployeeJobTypes => Set<EmployeeJobType>();
     public DbSet<PayRate> PayRates => Set<PayRate>();
+    public DbSet<ShiftRate> ShiftRates => Set<ShiftRate>();
     public DbSet<AttendanceSettingsVersion> AttendanceSettingsVersions => Set<AttendanceSettingsVersion>();
     public DbSet<Payroll> Payrolls => Set<Payroll>();
     public DbSet<PayrollLine> PayrollLines => Set<PayrollLine>();
     public DbSet<PayrollLineJob> PayrollLineJobs => Set<PayrollLineJob>();
+    public DbSet<PayrollLineAdjustment> PayrollLineAdjustments => Set<PayrollLineAdjustment>();
     public DbSet<PayrollSelectedEmployee> PayrollSelectedEmployees => Set<PayrollSelectedEmployee>();
     public DbSet<WagePayment> WagePayments => Set<WagePayment>();
     public DbSet<PayrollAdvanceDeduction> PayrollAdvanceDeductions => Set<PayrollAdvanceDeduction>();

@@ -37,6 +37,9 @@ public sealed class RateLimitOptions
     /// <summary>The public provenance page (ORIGIN-01): a page opened by hand needs a few, a client trying QR codes many.</summary>
     public int ProvenancePagesPerMinute { get; set; } = 60;
 
+    /// <summary>Provenance lookups by typed invoice code: low, because the codes run in sequence and could be walked.</summary>
+    public int TraceLookupsPerMinute { get; set; } = 20;
+
     /// <summary>Meter photos read by Gemini (WATER-01 recognize), per signed-in account and hour: each costs one paid call.</summary>
     public int WaterRecognitionsPerHour { get; set; } = 60;
 
@@ -62,6 +65,7 @@ public static class RateLimitingExtensions
     public const string TaxLookups = "tax-lookups";
     public const string PaymentNotifications = "payment-notifications";
     public const string ProvenancePages = "provenance-pages";
+    public const string TraceLookups = "trace-lookups";
     public const string WaterRecognitions = "water-recognitions";
     public const string ZoneMapScans = "zone-map-scans";
     public const string RaftFormScans = "raft-form-scans";
@@ -90,6 +94,7 @@ public static class RateLimitingExtensions
             options.AddPolicy(TaxLookups, context => PerAccount(context, o => o.TaxLookupsPerMinute));
             options.AddPolicy(PaymentNotifications,context => PerClient(context, o => o.PaymentNotificationsPerMinute));
             options.AddPolicy(ProvenancePages, context => PerClient(context, o => o.ProvenancePagesPerMinute));
+            options.AddPolicy(TraceLookups, context => PerClient(context, o => o.TraceLookupsPerMinute));
             options.AddPolicy(WaterRecognitions, context => PerAccount(context, o => o.WaterRecognitionsPerHour, TimeSpan.FromHours(1)));
             options.AddPolicy(ZoneMapScans, context => PerAccount(context, o => o.ZoneMapScansPerHour, TimeSpan.FromHours(1)));
             options.AddPolicy(RaftFormScans, context => PerAccount(context, o => o.RaftFormScansPerHour, TimeSpan.FromHours(1)));

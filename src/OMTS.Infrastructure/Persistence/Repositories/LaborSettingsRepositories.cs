@@ -1,14 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Domain.Constants;
+using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Infrastructure.Persistence.Repositories;
 
 internal sealed class JobTypeRepository(OmtsDbContext db) : IJobTypeRepository
 {
     public Task<JobType?> GetForEditAsync(Guid id, CancellationToken cancellationToken) =>
-        db.JobTypes.Include(j => j.Rates).FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
+        db.JobTypes.Include(j => j.Rates).Include(j => j.ShiftRates).AsSplitQuery().FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
 
     // The plain comparison answers for what the column's collation calls equal, which is what the unique index refuses.
     public Task<JobType?> FindByNameAsync(string name, Guid? exceptId, CancellationToken cancellationToken)
@@ -35,6 +37,7 @@ internal sealed class JobTypeRepository(OmtsDbContext db) : IJobTypeRepository
         var items = await Ordered(query, sort, descending, today).ThenBy(j => j.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Include(j => j.Rates)
+            .Include(j => j.ShiftRates)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
         return (items, total);
@@ -59,6 +62,36 @@ internal sealed class JobTypeRepository(OmtsDbContext db) : IJobTypeRepository
     public void Add(JobType jobType) => db.JobTypes.Add(jobType);
 
     public void AddRate(PayRate rate) => db.PayRates.Add(rate);
+
+    public void AddShiftRate(ShiftRate rate) => db.ShiftRates.Add(rate);
+}
+
+internal sealed class EmployeeSalaryRepository(OmtsDbContext db) : IEmployeeSalaryRepository
+{
+    public Task<Employee?> GetWithSalarySetupsAsync(Guid employeeId, CancellationToken cancellationToken) =>
+        db.Employees
+            .Include(e => e.TypePeriods)
+            .Include(e => e.SalarySetups)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(e => e.Id == employeeId, cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, SalaryType>> TypesOnAsync(IReadOnlyCollection<Guid> employeeIds, DateOnly day, CancellationToken cancellationToken)
+    {
+        if (employeeIds.Count == 0)
+        {
+            return new Dictionary<Guid, SalaryType>();
+        }
+
+        // The latest setup on or before the day, as EmployeeSalarySetup.EffectiveOn picks it, in one query for the whole page.
+        var rows = await db.EmployeeSalarySetups.AsNoTracking()
+            .Where(s => employeeIds.Contains(s.EmployeeId) && s.EffectiveFrom <= day)
+            .Where(s => s.EffectiveFrom == db.EmployeeSalarySetups.Where(o => o.EmployeeId == s.EmployeeId && o.EffectiveFrom <= day).Max(o => o.EffectiveFrom))
+            .Select(s => new { s.EmployeeId, s.Type })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.EmployeeId, r => r.Type);
+    }
+
+    public void Add(EmployeeSalarySetup setup) => db.EmployeeSalarySetups.Add(setup);
 }
 
 internal sealed class AttendanceSettingsRepository(OmtsDbContext db) : IAttendanceSettingsRepository

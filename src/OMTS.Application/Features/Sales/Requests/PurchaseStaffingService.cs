@@ -76,7 +76,7 @@ public sealed class PurchaseStaffingService(
         var plan = await plans.ForPurchaseAsync(id, ct);
         if (plan is null) return AppError.Invalid("Work plan required");
         if (!await planAccess.CanAssignAsync(plan, ct)) return AppError.Forbidden;
-        if (plan.Raft.StatusId != StatusIds.Usage.InUse || plan.Raft.Zone.StatusId != StatusIds.Usage.InUse || plan.JobType.StatusId != StatusIds.Usage.InUse)
+        if (plan.Raft!.StatusId != StatusIds.Usage.InUse || plan.Raft!.Zone.StatusId != StatusIds.Usage.InUse || plan.JobType!.StatusId != StatusIds.Usage.InUse)
             return AppError.Invalid("Work plan");
         var row = await requests.GetAsync(id, ct);
         if (row is null) return AppError.NotFound;
@@ -176,38 +176,18 @@ public sealed class PurchaseStaffingService(
         return MyView(invite);
     }
 
-    public async Task<AppError?> ValidateAcceptanceAsync(PurchaseRequest row, int? cages, DateOnly? pickup, CancellationToken ct)
-    {
-        // Chỉ nhận đơn khi đủ nhân viên đã đồng ý ca (quyết định 25/11/2026). Đơn "Chờ phản hồi" mà ca đã thành phân công ngay
-        // theo luồng 24-25/11 cũng được tính: các ca đó đã ghi là đồng ý.
-        if (row.StatusId is not (S.AwaitingResponse or S.AwaitingStaff) || Summary(row) is not { HasEnoughStaff: true })
-            return AppError.Invalid("Insufficient approved staff");
-        if (row.PlannedCages != cages || row.PlannedPickupDate != pickup || row.WorkDate < Today) return AppError.Invalid("Staffing plan mismatch");
-        var plan = await plans.ForPurchaseAsync(row.Id, ct);
-        if (plan?.Approved != true || plan.WorkDate != row.WorkDate || plan.ResponsibleAccount.StatusId != StatusIds.Account.Active)
-            return AppError.Invalid("Plan responsible");
-        var responsibleAccess = await permissions.GetAccessAsync(plan.ResponsibleAccountId, ct);
-        if (responsibleAccess is null ||
-            !responsibleAccess.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.ZoneScoped, plan.Raft.ZoneId) ||
-            !responsibleAccess.Allows(PermissionFunctions.WorkAssignments, PermissionAction.View, PermissionScope.ZoneScoped, plan.Raft.ZoneId))
-            return AppError.Invalid("Plan responsible");
-        if (plan.Raft.StatusId != StatusIds.Usage.InUse || plan.Raft.Zone.StatusId != StatusIds.Usage.InUse || plan.JobType.StatusId != StatusIds.Usage.InUse)
-            return AppError.Invalid("Work plan");
-        // Người đã đồng ý có thể được duyệt nghỉ, bị khóa tài khoản, nghỉ việc hoặc nhận việc khác trong ngày sau khi đồng ý. Ca đã là
-        // phân công của kế hoạch này (luồng 24-25/11) thì không kiểm tra lại.
-        var assigned = (await PlannedAssignmentsAsync(row, plan, ct)).Select(a => a.EmployeeId).ToHashSet();
-        foreach (var invite in row.ShiftInvitations.Where(i => i.Approved == true && i.ReservedWorkDate == row.WorkDate && !assigned.Contains(i.EmployeeId)))
-            if (await UnavailableAsync(invite.Employee, row.WorkDate!.Value, row.Id, ct) is not null) return AppError.Invalid("Employee unavailable");
-        return null;
-    }
-
     /// <summary>
     /// Nhận đơn: mỗi nhân viên đã đồng ý ca có phân công đầu ngày của LABOR-02 (OMTS-132) trên bè, loại việc và ngày của kế hoạch, lưu cùng câu trả lời
     /// của Chủ HTX. Không tạo trùng phân công đã có (đơn theo luồng 24-25/11 đã có phân công từ lúc chọn nhân viên).
     /// </summary>
     public async Task ActivateAssignmentsAsync(PurchaseRequest row, CancellationToken ct)
     {
-        var plan = (await plans.ForPurchaseAsync(row.Id, ct))!;
+        // The Owner accepts by hand, with or without a plan and with or without the staff short: the shifts that were agreed become assignments only when the request has a plan to give them a place.
+        if (await plans.ForPurchaseAsync(row.Id, ct) is not { JobTypeId: not null } plan)
+        {
+            return;
+        }
+
         // The Owner who accepts assigns the work; without a caller (a job of the system) the planner of the work day plan does.
         var owner = user.AccountId ?? plan.CreatorAccountId;
         var reserved = row.ShiftInvitations.Where(i => i.Approved == true && i.ReservedWorkDate == row.WorkDate).Select(i => i.EmployeeId).ToList();
@@ -228,19 +208,19 @@ public sealed class PurchaseStaffingService(
     {
         var assignment = new WorkAssignment
         {
-            EmployeeId = employeeId, Date = plan.WorkDate, RaftId = plan.RaftId, ZoneId = plan.Raft.ZoneId, JobTypeId = plan.JobTypeId, AssignedByAccountId = assignedBy,
+            EmployeeId = employeeId, Date = plan.WorkDate, RaftId = plan.RaftId, ZoneId = plan.ZoneId, JobTypeId = plan.JobTypeId!.Value, AssignedByAccountId = assignedBy,
         };
         assignments.Add(assignment);
         var profile = (await employeeProfiles.GetForEditAsync(employeeId, ct))!;
-        if (!profile.WorkingZones.Any(w => w.ZoneId == plan.Raft.ZoneId) && !IsSeasonalWorker(profile))
+        if (!profile.WorkingZones.Any(w => w.ZoneId == plan.ZoneId) && !IsSeasonalWorker(profile))
         {
-            employeeProfiles.AddWorkingZone(new EmployeeWorkingZone { EmployeeId = employeeId, ZoneId = plan.Raft.ZoneId });
+            employeeProfiles.AddWorkingZone(new EmployeeWorkingZone { EmployeeId = employeeId, ZoneId = plan.ZoneId });
             uow.MarkChanged(profile);
         }
 
         audit.Record(new AuditEntry("WorkAssignment.Created", nameof(WorkAssignment))
         {
-            RecordId = assignment.Id, RecordCode = profile.Code, ZoneId = plan.Raft.ZoneId,
+            RecordId = assignment.Id, RecordCode = profile.Code, ZoneId = plan.ZoneId,
             After = new { assignment.EmployeeId, assignment.Date, assignment.RaftId, assignment.JobTypeId, PurchaseRequest = row.Code },
         });
     }
@@ -277,7 +257,7 @@ public sealed class PurchaseStaffingService(
                 assignments.Remove(assignment);
                 audit.Record(new AuditEntry("WorkAssignment.Removed", nameof(WorkAssignment))
                 {
-                    RecordId = assignment.Id, ZoneId = plan.Raft.ZoneId,
+                    RecordId = assignment.Id, ZoneId = plan.ZoneId,
                     Before = new { assignment.EmployeeId, assignment.Date, assignment.RaftId, assignment.JobTypeId, PurchaseRequest = row.Code },
                 });
             }

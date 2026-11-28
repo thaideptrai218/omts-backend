@@ -106,6 +106,7 @@ public static class DependencyInjection
         services.AddScoped<IEmployeeEndingReader, EmployeeEndingReader>();
         services.AddScoped<IEmployeeAppRepository, EmployeeAppRepository>();
         services.AddScoped<IJobTypeRepository, JobTypeRepository>();
+        services.AddScoped<IEmployeeSalaryRepository, EmployeeSalaryRepository>();
         services.AddScoped<IAttendanceSettingsRepository, AttendanceSettingsRepository>();
         services.AddScoped<IPayrollRepository, PayrollRepository>();
         services.AddScoped<IPayrollSheetRepository, PayrollSheetRepository>();
@@ -172,7 +173,6 @@ public static class DependencyInjection
         services.AddScoped<IProductDisposalRepository, ProductDisposalRepository>();
         services.AddScoped<ISalesOrderRepository, SalesOrderRepository>();
         services.AddScoped<IHarvestPlanRepository, HarvestPlanRepository>();
-        services.AddScoped<IHarvestPlanStaffRepository, HarvestPlanStaffRepository>();
         services.AddScoped<IInputStockRepository, InputStockRepository>();
         services.AddScoped<IInputUnitRepository, InputUnitRepository>();
         services.AddScoped<IInputItemCategoryRepository, InputItemCategoryRepository>();
@@ -223,7 +223,7 @@ public static class DependencyInjection
         services.AddSingleton<IReportDocumentRenderer, ReportDocumentPdfRenderer>();
 
         services.AddScoped<AddressCodeBackfill>();
-        services.AddScoped<SeasonalAccountBackfill>();
+        services.AddScoped<RetiredSeasonalPasswordCleanup>();
         services.AddScoped<DeploymentBootstrapper>();
         services.AddScoped<OwnerPasswordReset>();
 
@@ -236,6 +236,9 @@ public static class DependencyInjection
         services.AddOptions<WaterMeasurementOverdueOptions>().Bind(configuration.GetSection(WaterMeasurementOverdueOptions.SectionName));
         services.AddSingleton<WaterMeasurementOverdueJob>();
         services.AddHostedService<WaterMeasurementOverdueHostedService>();
+
+        // Work-day plans: the check-in and recording gates (on unless WorkPlans:RequirePlan is false)
+        services.AddOptions<OMTS.Application.Features.WorkDayPlans.WorkPlanOptions>().Bind(configuration.GetSection(OMTS.Application.Features.WorkDayPlans.WorkPlanOptions.SectionName));
 
         // LABOR-01: Left from the day after the last working day
         services.AddOptions<EmploymentEndOptions>().Bind(configuration.GetSection(EmploymentEndOptions.SectionName));
@@ -265,6 +268,11 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<LoginSessionCleanupJob>();
         services.AddHostedService<LoginSessionCleanupHostedService>();
+
+        // Invitations to a work-day plan that were not answered before their deadline expire, every minute
+        services.AddOptions<WorkDayPlanExpiryOptions>().Bind(configuration.GetSection(WorkDayPlanExpiryOptions.SectionName));
+        services.AddSingleton<WorkDayPlanExpiryJob>();
+        services.AddHostedService<WorkDayPlanExpiryHostedService>();
         services.AddHealthChecks().AddReadinessChecks();
 
         return services;

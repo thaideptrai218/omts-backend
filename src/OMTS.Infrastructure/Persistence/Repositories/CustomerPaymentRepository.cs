@@ -60,6 +60,12 @@ internal sealed class CustomerPaymentRepository(OmtsDbContext db) : ICustomerPay
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<CustomerPayment>> WithoutInvoiceForEditAsync(string invoiceCode, CancellationToken cancellationToken) =>
+        await db.CustomerPayments
+            .Where(p => p.TransferInvoiceCode == invoiceCode && p.InvoiceId == null && p.CustomerId == null && p.StatusId == StatusIds.CustomerPayment.AwaitingConfirmation)
+            .OrderBy(p => p.TransferredAt)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyDictionary<string, decimal>> ReceivedWithoutInvoiceAsync(IReadOnlyCollection<string> invoiceCodes, CancellationToken cancellationToken)
     {
         var codes = invoiceCodes.Distinct().ToList();

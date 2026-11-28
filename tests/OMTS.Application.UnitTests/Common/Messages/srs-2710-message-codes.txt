@@ -175,5 +175,7 @@ MSG-PLAN-07
 MSG-PLAN-08
 # A sale waiting for its VietQR transfer stopped by the system (OMTS-224, PM 17/11), added after the SRS 27/10 catalogue
 MSG-SALE-24
+MSG-SALE-25
+MSG-SALE-26
 # The Owner is told when the supplier payment SMS reach 80 % of the daily budget (OMTS-218, PM 17/11), added after the SRS 27/10 catalogue
 MSG-PURCHASE-11

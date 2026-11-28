@@ -46,6 +46,9 @@ public interface ICustomerPaymentRepository
     /// For each invoice code: Σ of the transfers recorded with it and no invoice (GFR-08) that are still Awaiting confirmation (not cancelled, not settled by the Accountant,
     /// DEBT-02.6), i.e. transfers short of the sale awaiting them; one query for every code. A code with none is left out.
     /// </summary>
+    /// <summary>The transfers that arrived with the invoice code and no invoice, still Awaiting confirmation, tracked: a sale paid by transfer takes them when its invoice is saved.</summary>
+    Task<IReadOnlyList<CustomerPayment>> WithoutInvoiceForEditAsync(string invoiceCode, CancellationToken cancellationToken);
+
     Task<IReadOnlyDictionary<string, decimal>> ReceivedWithoutInvoiceAsync(IReadOnlyCollection<string> invoiceCodes, CancellationToken cancellationToken);
 
     /// <summary>

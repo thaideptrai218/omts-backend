@@ -11,12 +11,15 @@ using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Cultivation.Seeding;
 using OMTS.Application.Features.Farming;
 using OMTS.Application.Features.Files;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Workforce;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Identity;
+using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Entities.Purchasing;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Cultivation.Nursery;
 
@@ -39,6 +42,7 @@ public sealed class NurseryBatchService(
     ResponsiblePersonService responsiblePeople,
     RecordCrewService crews,
     RecordCrewAssignmentService crewAssignments,
+    WorkDayPlanGates planGates,
     ZoneAccessGuard zoneAccess,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -63,6 +67,13 @@ public sealed class NurseryBatchService(
             return AppError.NotUsableChoice($"Farming zone {zone.Code}", "Discontinued", NurseryValues.ZoneField);
         }
 
+        // The batch is started from a nursery work-day plan of the zone that has its people; its crew is the crew of the plan.
+        var (planned, planError) = await planGates.ForRecordAsync(request.WorkDayPlanId, WorkDayPlanKind.Nursery, zone.Id, null, cancellationToken);
+        if (planError is not null)
+        {
+            return planError;
+        }
+
         var today = timeProvider.Today();
         var check = new FieldCheck();
         var lot = await seedLots.LotAsync(request.SeedLotId, null, cancellationToken);
@@ -76,7 +87,10 @@ public sealed class NurseryBatchService(
             return check.ToError();
         }
 
-        var (crew, crewError) = await crews.ReadAsync(request.Crew, request.CrewUnreadable, cancellationToken);
+        // With a plan the crew sent is ignored: the people of the plan worked on it.
+        var (crew, crewError) = planned is null
+            ? await crews.ReadAsync(request.Crew, request.CrewUnreadable, cancellationToken)
+            : ((IReadOnlyList<Employee>?)planned.Crew, (AppError?)null);
         if (crewError is not null)
         {
             return crewError;
@@ -107,7 +121,7 @@ public sealed class NurseryBatchService(
             return uploaded.Error!;
         }
 
-        var prepared = await photoStore.PrepareSaveAsync(uploaded.Value!, () => PrepareAsync(zone, lot!, quantity, start, note, responsible, crew, uploaded.Value!, actor, cancellationToken));
+        var prepared = await photoStore.PrepareSaveAsync(uploaded.Value!, () => PrepareAsync(zone, lot!, quantity, start, note, responsible, crew, planned?.Plan, uploaded.Value!, actor, cancellationToken));
         if (!prepared.IsSuccess)
         {
             return prepared.Error!;
@@ -117,21 +131,21 @@ public sealed class NurseryBatchService(
         var saved = UserMessages.Saved("Nursery batch");
         var view = await views.ViewAsync(prepared.Value!, cancellationToken);
         // A separate step after the save: the batch stays saved whatever the assignment does.
-        var assignment = crew is { Count: > 0 }
+        var assignment = crew is { Count: > 0 } && planned is null
             ? await crewAssignments.AssignAsync(prepared.Value!.StartDate, zone.Id, null, RecordCrewJobs.Nursery, crew, cancellationToken)
             : null;
         return new NurseryBatchSaved(view, saved.Text, saved.Code, assignment);
     }
 
     private async Task<Result<NurseryBatch>> PrepareAsync(
-        FarmingZone zone, PurchaseReceiptLine lot, decimal quantity, DateOnly start, string? note, Guid? responsible, IReadOnlyList<Employee>? crew, IReadOnlyList<string> keys, Guid actor,
+        FarmingZone zone, PurchaseReceiptLine lot, decimal quantity, DateOnly start, string? note, Guid? responsible, IReadOnlyList<Employee>? crew, WorkDayPlan? plan, IReadOnlyList<string> keys, Guid actor,
         CancellationToken cancellationToken)
     {
         var number = await numbers.NextAsync(DocumentSequenceKeys.NurseryBatch, cancellationToken);
         var batch = new NurseryBatch
         {
             Code = $"{DocumentSequenceKeys.NurseryBatch}{number.ToString("000000", CultureInfo.InvariantCulture)}",
-            ZoneId = zone.Id, Zone = zone, SeedLotLineId = lot.Id, SeedLotLine = lot, QuantityIn = quantity, StartDate = start, Note = note, ResponsibleAccountId = responsible,
+            ZoneId = zone.Id, Zone = zone, SeedLotLineId = lot.Id, SeedLotLine = lot, QuantityIn = quantity, StartDate = start, Note = note, ResponsibleAccountId = responsible, WorkDayPlanId = plan?.Id,
         };
         nurseries.Add(batch);
         if (crew is not null)
@@ -146,6 +160,11 @@ public sealed class NurseryBatchService(
         }
 
         unitOfWork.MarkChanged(lot.Receipt);
+        if (plan is not null)
+        {
+            planGates.Complete(plan, "Lô ươm đã được tạo từ kế hoạch.");
+        }
+
         audit.Record(NurseryValues.Entry(NurseryValues.Created, batch) with { After = NurseryValues.Snapshot(batch) });
         await notifier.StartedAsync(batch, actor, cancellationToken);
         return batch;

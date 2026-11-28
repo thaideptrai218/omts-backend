@@ -136,7 +136,7 @@ public sealed class ReceivingBankAccountSqlServerTests
         await migrator.MigrateAsync(previous);
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO Cooperatives (Id, FullName, CreatedAt, BankAccount_BankName, BankAccount_AccountNumber, BankAccount_AccountHolderName)
-            VALUES (NEWID(), N'HTX', SYSDATETIMEOFFSET(), N'BIDV', N'TEST00000001', N'HTX')
+            VALUES (NEWID(), N'HTX', SYSDATETIMEOFFSET(), N'BIDV', N'900000000001', N'HTX')
             """);
         await db.Database.MigrateAsync();
 

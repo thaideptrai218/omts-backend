@@ -177,7 +177,7 @@ public class HarvestPlanApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var plan = await raft.Owner.Client.CreatePlanAsync(PlanBody(PlanLine(raft.RaftId, [1])));
         await factory.CloseCycleAsync(raft.CycleId);
 
-        var response = await raft.Owner.Client.PostAsJsonAsync($"{PlanRoute}/{plan.Id()}/assign", new { });
+        var response = await raft.Owner.Client.AssignPlanAsync(plan.Id(), plan);
 
         await response.PlanProblemAsync(HttpStatusCode.Conflict, "MSG-GEN-09");
     }

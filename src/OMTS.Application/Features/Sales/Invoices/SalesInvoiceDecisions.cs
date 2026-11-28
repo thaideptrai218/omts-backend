@@ -99,6 +99,20 @@ internal static class SalesInvoiceDecisions
         var total = fullTotal - advance;
         var rest = total - Math.Min(entries.Cash, total);
         var term = SalesPaymentTerm.PayNow;
+        if (entries.Rest == SalesInvoiceRestPayment.Transfer)
+        {
+            // "Chuyển khoản": the cash pays first, the transfers that arrived with the invoice code pay the rest; what has not arrived yet stays on the debt until the transfer pays the invoice.
+            var waiting = rest - facts.ReceivedTransferAmount;
+            if (waiting > 0m && facts.Customer is null)
+            {
+                // A walk-in customer owes nothing (SALE-05.2): the sale is saved once the money has arrived.
+                return AppError.Conflict(UserMessages.TransferNotReceivedYet(entries.Code!, facts.ReceivedTransferAmount, waiting));
+            }
+
+            var paid = InvoiceMoney.SplitCash(total, entries.Cash, 0m, subtractExtraFromDebt: false);
+            return new SalesInvoiceDecision(lines, subtotal, fullTotal, paid, term, 0m, 0m, advance);
+        }
+
         if (rest > 0m && entries.RestByVietQr)
         {
             // BR-SALE-07 (1), (5): the VietQR code of the invoice is for the rest; the invoice is saved Pay now when the transfer arrives (SALE-05 steps 7-8).

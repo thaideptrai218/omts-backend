@@ -61,6 +61,9 @@ public static class UserMessages
     /// </summary>
     public static UserMessage HarvestRefused(string text) => new(Gen09, text, Legacy.Msg61);
 
+    /// <summary>MSG-GEN-09 in Vietnamese for the work-day plans: the same code and legacy code as <see cref="WrongStatus"/>, with a text the screen can show as it is. The caller adds a <c>reasonCode</c>.</summary>
+    public static UserMessage WorkPlanRefused(string text) => new(Gen09, text, Legacy.Msg61);
+
     /// <summary>MSG-GEN-09 in Vietnamese for the VAT rate list: the same code and legacy code as <see cref="WrongStatus"/>, with a text the settings screen can show as it is. The caller adds a <c>reasonCode</c>.</summary>
     public static UserMessage VatRateRefused(string text) => new(Gen09, text, Legacy.Msg61);
 
@@ -473,6 +476,20 @@ public static class UserMessages
         Harvest07, $"Lô {lotCode} chưa cân tại cảng nên chưa thể bán. Hãy cân lô trước khi lập hóa đơn.")
     {
         Parameters = new Dictionary<string, object?> { ["lot_code"] = lotCode },
+    };
+
+    /// <summary>MSG-SALE-25: the kg asked of a product on a lot are more than the lot holds; the weighed kg are the truth, so the sale or disposal is refused (owner decision of 29/11/2026).</summary>
+    public static UserMessage HarvestLotNotEnoughKg(string lotCode, decimal availableKg, decimal requestedKg) => new(
+        Sale25, $"Lô {lotCode} chỉ còn {Kg(availableKg)} kg, không thể lấy {Kg(requestedKg)} kg. Hãy giảm số kg hoặc chọn thêm lô khác.")
+    {
+        Parameters = new Dictionary<string, object?> { ["lot_code"] = lotCode, ["available_kg"] = availableKg, ["requested_kg"] = requestedKg },
+    };
+
+    /// <summary>MSG-SALE-26: a walk-in customer owes nothing, so a sale paid by transfer waits until the money arrived with the invoice code.</summary>
+    public static UserMessage TransferNotReceivedYet(string invoiceCode, decimal receivedAmount, decimal waitingAmount) => new(
+        Sale26, $"Chưa nhận đủ tiền chuyển khoản cho hóa đơn {invoiceCode}: đã nhận {Vnd(receivedAmount)} đ, còn thiếu {Vnd(waitingAmount)} đ. Khách lẻ không ghi nợ được: chờ tiền về hoặc thu phần còn lại bằng tiền mặt.")
+    {
+        Parameters = new Dictionary<string, object?> { ["invoice_code"] = invoiceCode, ["received_amount"] = receivedAmount, ["waiting_amount"] = waitingAmount },
     };
 
     /// <summary>MSG-HARVEST-05 (GFR-05): the next daily close check closes this lot still for sale.</summary>
@@ -1462,32 +1479,11 @@ public static class UserMessages
         Parameters = new Dictionary<string, object?> { ["plan_code"] = planCode, ["raft_code"] = raftCode, ["lane_numbers"] = laneNumbers.ToList(), ["reason"] = reason },
     };
 
-    /// <summary>MSG-GEN-09 in Vietnamese: the plan is over (Completed or Cancelled), so its crew is no longer chosen.</summary>
-    public static UserMessage PlanStaffingClosed(string planCode, string status) => new(
-        Gen09, $"Kế hoạch thu hoạch {planCode} đang ở trạng thái {status} nên không thể chọn hay đổi nhân công.", Legacy.Msg61)
-    {
-        Parameters = new Dictionary<string, object?> { ["plan_code"] = planCode, ["status"] = status },
-    };
-
     /// <summary>MSG-GEN-09 in Vietnamese: the job type "Thu hoạch" is not in the catalogue of job types or is not in use.</summary>
     public static UserMessage PlanStaffingJobMissing(string jobName) => new(
         Gen09, $"Chưa có loại công việc \"{jobName}\" đang sử dụng. Hãy thêm hoặc dùng lại loại công việc này trong Lao động rồi chọn nhân công.", Legacy.Msg61)
     {
         Parameters = new Dictionary<string, object?> { ["job_name"] = jobName },
-    };
-
-    /// <summary>MSG-GEN-09 in Vietnamese: the crew of a plan whose harvest day has passed is not changed.</summary>
-    public static UserMessage PlanStaffingPastDate(string planCode, DateOnly date) => new(
-        Gen09, $"Ngày thu hoạch {Date(date)} của kế hoạch {planCode} đã qua nên không thể chọn hay đổi nhân công.", Legacy.Msg61)
-    {
-        Parameters = new Dictionary<string, object?> { ["plan_code"] = planCode, ["date"] = date },
-    };
-
-    /// <summary>MSG-GEN-09 in Vietnamese: a plan with a crew cannot move to a day that has passed.</summary>
-    public static UserMessage PlanStaffingNewDatePast(string planCode, DateOnly date) => new(
-        Gen09, $"Kế hoạch thu hoạch {planCode} đã có nhân công nên không thể chuyển sang ngày {Date(date)} đã qua. Hãy bỏ nhân công khỏi kế hoạch trước.", Legacy.Msg61)
-    {
-        Parameters = new Dictionary<string, object?> { ["plan_code"] = planCode, ["date"] = date },
     };
 
     /// <summary>MSG-GEN-09 in Vietnamese: the crew follows the plan to its new day, but an employee already has other work that day.</summary>

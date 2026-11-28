@@ -4,6 +4,7 @@ using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.Sales.Debts;
+using OMTS.Application.Features.Sales.Products;
 using OMTS.Domain.Entities.Harvest;
 using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
@@ -35,6 +36,7 @@ public sealed class SalesInvoiceEditPlanner(
     IHarvestLotRepository lots,
     HarvestLotStatusService lotStatuses,
     HarvestLotAgreementGuard agreements,
+    ProductLotStockGuard lotStock,
     CustomerDebtReader debts)
 {
     internal async Task<Result<SalesInvoiceEditPlan>> PlanAsync(SalesInvoice invoice, SalesInvoiceEditEntries entries, CancellationToken cancellationToken)
@@ -150,6 +152,21 @@ public sealed class SalesInvoiceEditPlanner(
         if (await agreements.EnsureAgreedAsync(added, cancellationToken) is { } notAgreed)
         {
             return notAgreed;
+        }
+
+        // As at SALE-05: a lot split per product sells only those products, else the sale would leave the ledger while the lot figures count it.
+        if (entries.Lines.FirstOrDefault(l => byId[l.LotId].ProductLines.Count > 0 && byId[l.LotId].ProductLines.All(p => p.ProductId != l.ProductId)) is { } stranger)
+        {
+            return AppError.Invalid($"Line {stranger.LineNumber} product", "The product is not one of the products of the harvest lot.");
+        }
+
+        // The weighed kg are the truth (owner decision of 29/11/2026): what the invoice took before is available again, and no line may take more than the lot then holds.
+        if (await lotStock.EnsureAvailableAsync(
+                entries.Lines.Select(l => new ProductLotTake(l.ProductId, byId[l.LotId], l.Kg)),
+                invoice.Lines.Select(l => (l.ProductId, l.HarvestLotId, l.Kg)),
+                cancellationToken) is { } notEnough)
+        {
+            return notEnough;
         }
 
         var lines = new List<EditedLine>();

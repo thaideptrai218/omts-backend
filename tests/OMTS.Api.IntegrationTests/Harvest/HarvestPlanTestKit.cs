@@ -96,7 +96,7 @@ public static class HarvestPlanTestKit
         }
 
         var plan = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("plan");
-        var assigned = await owner.PostAsJsonAsync($"{PlanRoute}/{plan.Id()}/assign", new { });
+        var assigned = await owner.AssignPlanAsync(plan.Id(), plan);
         if (!assigned.IsSuccessStatusCode)
         {
             return null;
@@ -128,9 +128,48 @@ public static class HarvestPlanTestKit
 
     public static async Task<JsonElement> GetPlanAsync(this HttpClient client, Guid planId) => await (await client.GetAsync($"{PlanRoute}/{planId}")).ReadAsync(HttpStatusCode.OK);
 
-    /// <summary>A command on the plan (assign, finish); the answer is the saved plan.</summary>
-    public static async Task<JsonElement> PlanCommandAsync(this HttpClient client, Guid planId, string command) =>
-        (await (await client.PostAsJsonAsync($"{PlanRoute}/{planId}/{command}", new { })).ReadAsync(HttpStatusCode.OK)).GetProperty("plan");
+    /// <summary>A command on the plan (assign, finish); the answer is the saved plan. "Giao" is asked after every work-day plan of the harvest plan has its people.</summary>
+    public static async Task<JsonElement> PlanCommandAsync(this HttpClient client, Guid planId, string command)
+    {
+        if (command == "assign")
+        {
+            await client.StaffPlansAsync(planId);
+        }
+
+        return (await (await client.PostAsJsonAsync($"{PlanRoute}/{planId}/{command}", new { })).ReadAsync(HttpStatusCode.OK)).GetProperty("plan");
+    }
+
+    /// <summary>
+    /// Gives every work-day plan of the harvest plan its people so "Giao" is not refused (409 PLAN_SHORT_OF_PEOPLE): people hired outside at no pay count towards the people needed, so no employee is needed. <paramref name="plan"/>
+    /// is the plan as the last answer showed it; without it the plan is read.
+    /// </summary>
+    public static async Task StaffPlansAsync(this HttpClient owner, Guid planId, JsonElement? plan = null)
+    {
+        var view = plan ?? await owner.GetPlanAsync(planId);
+        foreach (var line in view.GetProperty("lines").EnumerateArray())
+        {
+            if (!line.TryGetProperty("workPlan", out var work) || work.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var missing = work.GetProperty("missing").GetInt32();
+            if (missing == 0)
+            {
+                continue;
+            }
+
+            var hired = await owner.PostAsJsonAsync($"/api/work-day-plans/{work.Id()}/outsiders", new { people = missing, ratePerSession = 0 });
+            Assert.True(hired.IsSuccessStatusCode, await hired.Content.ReadAsStringAsync());
+        }
+    }
+
+    /// <summary>"Giao" after the work-day plans of the harvest plan have their people; the body names the executor when it is sent.</summary>
+    public static async Task<HttpResponseMessage> AssignPlanAsync(this HttpClient owner, Guid planId, JsonElement? plan = null, object? body = null)
+    {
+        await owner.StaffPlansAsync(planId, plan);
+        return await owner.PostAsJsonAsync($"{PlanRoute}/{planId}/assign", body ?? new { });
+    }
 
     public static async Task<JsonElement> AssignedPlanAsync(this HttpClient client, object body)
     {
@@ -142,7 +181,7 @@ public static class HarvestPlanTestKit
     public static async Task<JsonElement> OwnerExecutedPlanAsync(this HttpClient owner, object body)
     {
         var plan = await owner.CreatePlanAsync(body);
-        return (await (await owner.PostAsJsonAsync($"{PlanRoute}/{plan.Id()}/assign", new { executor = "Owner" })).ReadAsync(HttpStatusCode.OK)).GetProperty("plan");
+        return (await (await owner.AssignPlanAsync(plan.Id(), plan, new { executor = "Owner" })).ReadAsync(HttpStatusCode.OK)).GetProperty("plan");
     }
 
     /// <summary>An assigned plan that was received too ("Nhận"), pressed by <paramref name="receiver"/> (the Owner when none): lots can be recorded from it.</summary>
