@@ -56,7 +56,8 @@ public sealed class ProductStockLedger(IProductStockRepository stock, ICurrentUs
             .Where(l => l.StatusId == StatusIds.HarvestLot.Closed).DistinctBy(l => l.Id).ToList();
         foreach (var lot in closedLots)
         {
-            await PostLotCloseAsync(lot, cancellationToken);
+            // The reversal took off kg that the close had already taken off, so this close gives them back: the closed lot holds nothing again.
+            await PostLotCloseAsync(lot, cancellationToken, giveBackBelowZero: true);
         }
     }
 
@@ -68,9 +69,11 @@ public sealed class ProductStockLedger(IProductStockRepository stock, ICurrentUs
 
     /// <summary>
     /// The LotClose rows of a lot being closed: for each product the lot is split into, the kg that is left of it on the lot (the ledger of the lot, with the rows this request has already added) taken off, so a
-    /// closed lot holds no stock. A product with nothing left writes no row. A lot with no product lines writes nothing.
+    /// closed lot holds no stock. A product with nothing left writes no row, and neither does one already below zero: adding kg there would make up oysters that were never weighed and hide
+    /// the oversale. A lot with no product lines writes nothing.
     /// </summary>
-    public async Task PostLotCloseAsync(HarvestLot lot, CancellationToken cancellationToken)
+    /// <param name="giveBackBelowZero">A close written again after a cancelled sales return brings a product below zero back to zero, as those kg are the ones the earlier close took off.</param>
+    public async Task PostLotCloseAsync(HarvestLot lot, CancellationToken cancellationToken, bool giveBackBelowZero = false)
     {
         var productIds = lot.ProductLines.Select(l => l.ProductId).Distinct().ToList();
         if (productIds.Count == 0)
@@ -81,7 +84,7 @@ public sealed class ProductStockLedger(IProductStockRepository stock, ICurrentUs
         var balances = await stock.LotBalancesAsync(productIds, [lot.Id], cancellationToken);
         Post(
             ProductStockMovementKind.LotClose, lot.Id, lot.LotCode, timeProvider.GetUtcNow(), null, null,
-            productIds.Select(id => new ProductPosting(id, lot.Id, lot.LotCode, -balances.GetValueOrDefault((id, lot.Id)), null)).Where(p => p.Kg != 0m).ToList());
+            productIds.Select(id => new ProductPosting(id, lot.Id, lot.LotCode, -balances.GetValueOrDefault((id, lot.Id)), null)).Where(p => p.Kg < 0m || (giveBackBelowZero && p.Kg != 0m)).ToList());
     }
 
     /// <summary>Undoes the rows of a document that are not undone yet: a reversal row with the opposite kg, naming the row, at the time of that row.</summary>

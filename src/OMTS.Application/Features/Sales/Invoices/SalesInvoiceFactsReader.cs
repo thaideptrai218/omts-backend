@@ -9,6 +9,7 @@ using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Sales.Customers;
 using OMTS.Application.Features.Sales.Debts;
 using OMTS.Application.Features.Sales.Orders;
+using OMTS.Application.Features.Sales.Products;
 using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Harvest;
@@ -50,6 +51,7 @@ public sealed class SalesInvoiceFactsReader(
     IFarmingZoneRepository zones,
     HarvestLotStatusService lotStatuses,
     HarvestLotAgreementGuard agreements,
+    ProductLotStockGuard lotStock,
     ZoneAccessGuard zoneAccess,
     CustomerDebtReader debts,
     CustomerDebtStandings standings,
@@ -128,6 +130,13 @@ public sealed class SalesInvoiceFactsReader(
         if (await agreements.EnsureAgreedAsync(lineLots.Value!, cancellationToken) is { } notAgreed)
         {
             return notAgreed;
+        }
+
+        // The weighed kg are the truth: no line takes more of its product off its lot than the lot holds (owner decision of 29/11/2026).
+        var lotsById = lineLots.Value!.ToDictionary(l => l.Id);
+        if (await lotStock.EnsureAvailableAsync(entries.Lines.Select(l => new ProductLotTake(l.ProductId, lotsById[l.LotId], l.Kg)), [], cancellationToken) is { } notEnough)
+        {
+            return notEnough;
         }
 
         var byOwner = await zoneAccess.IsCooperativeOwnerAsync(cancellationToken);

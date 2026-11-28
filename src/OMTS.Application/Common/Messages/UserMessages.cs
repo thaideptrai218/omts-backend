@@ -475,6 +475,13 @@ public static class UserMessages
         Parameters = new Dictionary<string, object?> { ["lot_code"] = lotCode },
     };
 
+    /// <summary>MSG-SALE-25: the kg asked of a product on a lot are more than the lot holds; the weighed kg are the truth, so the sale or disposal is refused (owner decision of 29/11/2026).</summary>
+    public static UserMessage HarvestLotNotEnoughKg(string lotCode, decimal availableKg, decimal requestedKg) => new(
+        Sale25, $"Lô {lotCode} chỉ còn {Kg(availableKg)} kg, không thể lấy {Kg(requestedKg)} kg. Hãy giảm số kg hoặc chọn thêm lô khác.")
+    {
+        Parameters = new Dictionary<string, object?> { ["lot_code"] = lotCode, ["available_kg"] = availableKg, ["requested_kg"] = requestedKg },
+    };
+
     /// <summary>MSG-HARVEST-05 (GFR-05): the next daily close check closes this lot still for sale.</summary>
     /// <param name="closeDate">The day of that check: the lot is closed at its start.</param>
     public static UserMessage HarvestLotAutoCloseWarning(string lotCode, string raftCode, DateOnly closeDate) => new(

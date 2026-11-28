@@ -341,6 +341,7 @@ public static class DependencyInjection
         services.AddScoped<ProductCodeService>();
         services.AddScoped<ProductViews>();
         services.AddScoped<ProductStockLedger>();
+        services.AddScoped<ProductLotStockGuard>();
         services.AddScoped<ProductMovementService>();
         services.AddScoped<ProductCategoryService>();
         services.AddScoped<ProductFileService>();
