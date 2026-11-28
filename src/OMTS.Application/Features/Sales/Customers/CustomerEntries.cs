@@ -113,7 +113,7 @@ internal sealed partial record CustomerEntries(
                 bankName = bank.ShortName;
             }
 
-            if (string.IsNullOrEmpty(number) || !ReceivingBankAccountRules.IsValidAccountNumber(number))
+            if (string.IsNullOrEmpty(number) || !ReceivingBankAccountRules.IsEnterableAccountNumber(number))
             {
                 invalid.Add("Bank account number");
             }

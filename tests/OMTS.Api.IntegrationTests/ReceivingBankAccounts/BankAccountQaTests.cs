@@ -24,7 +24,7 @@ namespace OMTS.Api.IntegrationTests.ReceivingBankAccounts;
 /// <summary>QA of DEBT-01: the flow step by step, what each failure of the service leaves behind, the audit row, the logs.</summary>
 public sealed class BankAccountQaTests
 {
-    private const string NewNumber = "QANEW0000099";
+    private const string NewNumber = "900000000099";
     private const string ProviderReason = "QA_REASON_7731";
     private const string ProviderText = "QA_PROVIDER_TEXT_SECRET";
 
@@ -257,8 +257,8 @@ public sealed class BankAccountQaTests
     {
         using var factory = new AuthApiFactory();
         var owner = await OwnerAsync(factory);
-        await owner.PutAsJsonAsync(Route, Body(await RowVersionAsync(owner), number: "TESTAAAA0001"));
-        await owner.PutAsJsonAsync(Route, Body(await RowVersionAsync(owner), number: "TESTBBBB0001"));
+        await owner.PutAsJsonAsync(Route, Body(await RowVersionAsync(owner), number: "900011110001"));
+        await owner.PutAsJsonAsync(Route, Body(await RowVersionAsync(owner), number: "900022220001"));
 
         var audit = await factory.QueryAsync(db => db.AuditEvents.SingleAsync(e => e.Action == AuditAction && e.Before != null));
 
@@ -268,8 +268,8 @@ public sealed class BankAccountQaTests
     }
 
     [Theory]
-    [InlineData("T001")]
-    [InlineData("T1")]
+    [InlineData("9001")]
+    [InlineData("91")]
     public async Task L2_a_short_account_number_is_masked_in_the_audit_row(string number)
     {
         using var factory = new AuthApiFactory();
@@ -289,9 +289,9 @@ public sealed class BankAccountQaTests
         await using var api = WithService(factory, ScriptedPaymentService.Answering(AccountAcceptanceResult.Rejected("NO")));
         var owner = await OwnerAsync(factory, api);
 
-        await owner.PutAsJsonAsync(Route, Body(await RowVersionAsync(owner), number: "T002"));
+        await owner.PutAsJsonAsync(Route, Body(await RowVersionAsync(owner), number: "9002"));
 
-        Assert.DoesNotContain("account T002", string.Join('\n', factory.Logs.Lines));
+        Assert.DoesNotContain("account 9002", string.Join('\n', factory.Logs.Lines));
     }
 
     // On the test server this depends on where the abort runs, so the proof is without HTTP and on a real socket.

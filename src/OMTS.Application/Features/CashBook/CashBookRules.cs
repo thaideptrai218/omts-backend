@@ -124,7 +124,9 @@ public static class CashBookRules
         }
 
         var number = SupplierPaymentRules.Trimmed(request.AccountNumber);
-        if (number is null || number.Length > MaxAccountNumberLength || number.Any(char.IsWhiteSpace))
+        // A bank account number is digits only; an e-wallet may be named by something else.
+        if (number is null || number.Length > MaxAccountNumberLength || number.Any(char.IsWhiteSpace)
+            || (request.Kind == CashAccountKind.Bank && !number.All(char.IsAsciiDigit)))
         {
             invalid.Add("Account number");
         }

@@ -25,7 +25,7 @@ namespace OMTS.Api.IntegrationTests.ReceivingBankAccounts;
 /// <summary>QA of the ReceivingBankAccount migration (Up, Down, Up with its hand-written SQL) and of the demo step on a real SQL Server.</summary>
 public sealed class BankAccountQaTestsMigrationAndDemo
 {
-    private const string Demo = "DEMO00000001";
+    private const string Demo = "000000000001";
 
     [SqlServerFact]
     public async Task Up_down_up_adds_only_the_two_columns_and_leaves_employees_alone()

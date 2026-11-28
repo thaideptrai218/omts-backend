@@ -17,10 +17,10 @@ internal static class ReceivingBankAccountTestKit
     public const string AuditAction = "Cooperative.ReceivingBankAccountChanged";
     public const string Vietcombank = "970436";
     public const string Bidv = "970418";
-    public const string FirstNumber = "TEST00000001";
-    public const string SecondNumber = "TEST00000002";
-    public const string RefusedByFake = "REJECT000001";
-    public const string SilentForFake = "TIMEOUT00001";
+    public const string FirstNumber = "900000000001";
+    public const string SecondNumber = "900000000002";
+    public const string RefusedByFake = "999999999999";
+    public const string SilentForFake = "888888888888";
 
     public static object Body(string? rowVersion, string? bankBin = Vietcombank, string? number = FirstNumber, string? holder = "HTX TRUNG NAM", bool confirm = true) =>
         new { bankBin, accountNumber = number, accountHolderName = holder, confirmAccount = confirm, rowVersion };
