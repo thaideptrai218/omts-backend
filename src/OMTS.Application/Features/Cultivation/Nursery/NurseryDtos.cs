@@ -11,8 +11,9 @@ namespace OMTS.Application.Features.Cultivation.Nursery;
 /// <param name="OtherFilePart">The request carried a file part not named <c>photos</c>.</param>
 /// <param name="Crew">The employees who worked on the batch (decision of 17/11/2026), optional: null when none was sent (an edit then leaves the crew as it is); an empty list clears it.</param>
 /// <param name="CrewUnreadable">An id was sent that is not a GUID.</param>
+/// <param name="WorkDayPlanId">The nursery work-day plan (Kế hoạch ngày làm, kind Ươm giống) of the zone the batch is started from: required while the plan requirement is on (409 PLAN_REQUIRED). The crew is then the people of the plan and <paramref name="Crew"/> is ignored; the plan is completed by the batch.</param>
 public sealed record StartNurseryRequest(Guid? SeedLotId, decimal? Quantity, DateOnly? StartDate, string? Note, bool OtherFilePart = false,
-    IReadOnlyList<Guid>? Crew = null, bool CrewUnreadable = false, Guid? ResponsibleAccountId = null);
+    IReadOnlyList<Guid>? Crew = null, bool CrewUnreadable = false, Guid? ResponsibleAccountId = null, Guid? WorkDayPlanId = null);
 
 /// <summary>
 /// NURSERY-02 edit while Nursing: a field left out stays as it is; a note sent empty is cleared. The photos change only when <paramref name="ReplacePhotos"/> is true (the form sent

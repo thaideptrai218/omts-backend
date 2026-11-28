@@ -225,6 +225,7 @@ public static class DependencyInjection
 
         services.AddScoped<AddressCodeBackfill>();
         services.AddScoped<RetiredSeasonalPasswordCleanup>();
+        services.AddScoped<WorkDayPlanDataMove>();
         services.AddScoped<DeploymentBootstrapper>();
         services.AddScoped<OwnerPasswordReset>();
 
@@ -237,6 +238,9 @@ public static class DependencyInjection
         services.AddOptions<WaterMeasurementOverdueOptions>().Bind(configuration.GetSection(WaterMeasurementOverdueOptions.SectionName));
         services.AddSingleton<WaterMeasurementOverdueJob>();
         services.AddHostedService<WaterMeasurementOverdueHostedService>();
+
+        // Work-day plans: the check-in and recording gates (on unless WorkPlans:RequirePlan is false)
+        services.AddOptions<OMTS.Application.Features.WorkDayPlans.WorkPlanOptions>().Bind(configuration.GetSection(OMTS.Application.Features.WorkDayPlans.WorkPlanOptions.SectionName));
 
         // LABOR-01: Left from the day after the last working day
         services.AddOptions<EmploymentEndOptions>().Bind(configuration.GetSection(EmploymentEndOptions.SectionName));
@@ -266,6 +270,11 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<LoginSessionCleanupJob>();
         services.AddHostedService<LoginSessionCleanupHostedService>();
+
+        // Invitations to a work-day plan that were not answered before their deadline expire, every minute
+        services.AddOptions<WorkDayPlanExpiryOptions>().Bind(configuration.GetSection(WorkDayPlanExpiryOptions.SectionName));
+        services.AddSingleton<WorkDayPlanExpiryJob>();
+        services.AddHostedService<WorkDayPlanExpiryHostedService>();
         services.AddHealthChecks().AddReadinessChecks();
 
         return services;

@@ -43,6 +43,9 @@ public sealed class NurseryBatchForm
     /// <summary>"Người phụ trách": an account id from `responsible-people`. Left out: unchanged when editing, nobody on a new record.</summary>
     public Guid? ResponsibleAccountId { get; set; }
 
+    /// <summary>When starting: the nursery work-day plan (Kế hoạch ngày làm, kind Ươm giống) of the zone. Required while the plan requirement is on; the crew is then the people of the plan and <c>crew</c> is ignored. Not used when editing or completing.</summary>
+    public Guid? WorkDayPlanId { get; set; }
+
     /// <summary>One part per photo, 1 to 3 when starting or completing: JPEG or PNG, at most 10 MB each.</summary>
     public List<IFormFile>? Photos { get; set; }
 
@@ -50,7 +53,7 @@ public sealed class NurseryBatchForm
     {
         FormNumbers.TryDecimal(Quantity, out var quantity);
         var crew = FormNumbers.Crew(Crew, ReplaceCrew, out var crewUnreadable);
-        return new StartNurseryRequest(Guid.TryParse(SeedLotId, out var lot) ? lot : null, quantity, Date(StartDate), Note, otherFilePart, crew, crewUnreadable, ResponsibleAccountId);
+        return new StartNurseryRequest(Guid.TryParse(SeedLotId, out var lot) ? lot : null, quantity, Date(StartDate), Note, otherFilePart, crew, crewUnreadable, ResponsibleAccountId, WorkDayPlanId);
     }
 
     public EditNurseryRequest ToEdit(bool otherFilePart)

@@ -9,8 +9,11 @@ using OMTS.Application.Features.Cultivation.Cycles;
 using OMTS.Application.Features.Cultivation.Nursery;
 using OMTS.Application.Features.Cultivation.Progress;
 using OMTS.Application.Features.Files;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Workforce;
 using OMTS.Domain.Entities.Cultivation;
+using OMTS.Domain.Entities.Identity;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Cultivation.Seeding;
 
@@ -37,6 +40,7 @@ public sealed class SeedingRecordService(
     ResponsiblePersonService responsiblePeople,
     RecordCrewService crews,
     RecordCrewAssignmentService crewAssignments,
+    WorkDayPlanGates planGates,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
@@ -72,6 +76,13 @@ public sealed class SeedingRecordService(
             return NurseryRules.SeedingCompletedRefusal(cycle.Raft.Code);
         }
 
+        // The session is recorded from a work-day plan of the raft that has its people; its crew is the crew of the plan.
+        var (planned, planError) = await planGates.ForRecordAsync(request.WorkDayPlanId, WorkDayPlanKind.Seeding, cycle.Raft.ZoneId, cycle.RaftId, cancellationToken);
+        if (planError is not null)
+        {
+            return planError;
+        }
+
         var others = (await records.ListByCycleAsync(cycle.Id, cancellationToken)).Sum(r => r.Quantity);
 
         var input = new SeedingInput(request.SeedingDate, request.SeedLotId, request.LaneNumbers, request.Quantity, batch?.SeedLotLine);
@@ -81,7 +92,10 @@ public sealed class SeedingRecordService(
             return invalid;
         }
 
-        var (crew, crewError) = await crews.ReadAsync(request.Crew, request.CrewUnreadable, cancellationToken);
+        // With a plan the crew sent is ignored: the people of the plan worked on it.
+        var (crew, crewError) = planned is null
+            ? await crews.ReadAsync(request.Crew, request.CrewUnreadable, cancellationToken)
+            : ((IReadOnlyList<Employee>?)planned.Crew, (AppError?)null);
         if (crewError is not null)
         {
             return crewError;
@@ -130,6 +144,7 @@ public sealed class SeedingRecordService(
             OverPlanReason = overPlanReason,
             RecordedByAccountId = recorder,
             ResponsibleAccountId = responsible,
+            WorkDayPlanId = planned?.Plan.Id,
             Lanes = fields.Lanes.Select(l => new SeedingRecordLane { LaneId = l.Id, Lane = l, SeededPercent = shares.Value![l.Id] }).ToList(),
         };
 
@@ -170,13 +185,18 @@ public sealed class SeedingRecordService(
             unitOfWork.MarkChanged(fields.Lot.Receipt);
         }
 
+        if (planned is not null)
+        {
+            planGates.Complete(planned.Plan, "Phiên thả giống đã được ghi nhận từ kế hoạch.");
+        }
+
         audit.Record(SeedingValues.Entry(SeedingValues.Created, record) with { After = SeedingValues.Snapshot(record) });
         await fileSaver.SaveAsync(uploaded.Value!, [], cancellationToken);
 
         var raft = await rafts.GetForEditAsync(cycle.RaftId, cancellationToken) ?? cycle.Raft;
         var result = await views.SavedAsync(record, raft, laneStates, timeProvider.Today(), cancellationToken);
         // A separate step after the save: the session stays saved whatever the assignment does.
-        return crewAdded.Count == 0
+        return crewAdded.Count == 0 || planned is not null
             ? result
             : result with { CrewAssignment = await crewAssignments.AssignAsync(record.SeedingDate, cycle.Raft.ZoneId, cycle.RaftId, RecordCrewJobs.Seeding, crewAdded, cancellationToken) };
     }

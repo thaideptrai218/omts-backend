@@ -45,6 +45,9 @@ public sealed class SeedingRecordForm
     /// <summary>"Người phụ trách": an account id from `responsible-people`. Left out: unchanged when editing, nobody on a new record.</summary>
     public Guid? ResponsibleAccountId { get; set; }
 
+    /// <summary>When recording: the work-day plan (Kế hoạch ngày làm, kind Thả giống) of the raft. Required while the plan requirement is on; the crew is then the people of the plan and <c>crew</c> is ignored. Not used by a correction.</summary>
+    public Guid? WorkDayPlanId { get; set; }
+
     /// <summary>One part per photo, 1 to 3: JPEG or PNG, at most 10 MB each.</summary>
     public List<IFormFile>? Photos { get; set; }
 
@@ -52,7 +55,7 @@ public sealed class SeedingRecordForm
     {
         var (numbers, quantity, lot, percents, unreadable) = Read();
         var crew = FormNumbers.Crew(Crew, ReplaceCrew, out var crewUnreadable);
-        return new RecordSeedingRequest(Date(SeedingDate), lot, numbers, quantity, ConfirmOverPlan, OverPlanReason, percents, unreadable, otherFilePart, crew, crewUnreadable, ResponsibleAccountId);
+        return new RecordSeedingRequest(Date(SeedingDate), lot, numbers, quantity, ConfirmOverPlan, OverPlanReason, percents, unreadable, otherFilePart, crew, crewUnreadable, ResponsibleAccountId, WorkDayPlanId);
     }
 
     public CorrectSeedingRequest ToCorrect(bool otherFilePart)

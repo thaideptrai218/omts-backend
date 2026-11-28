@@ -9,6 +9,7 @@ using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Farming;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
@@ -27,6 +28,8 @@ public sealed class AttendanceRecordingService(
     IAttendanceRepository attendances,
     IWorkEmployeeReader employeeReader,
     IEmployeeRequestRepository requests,
+    IWorkDayPlanRepository workPlans,
+    WorkDayPlanGates planGates,
     ZoneAccessGuard zones,
     PayPeriodLock payPeriods,
     IAttendanceQrCodes qrCodes,
@@ -64,9 +67,8 @@ public sealed class AttendanceRecordingService(
         // The row names the first job period of the day; the worker may have been moved since. Attendance belongs to the zone of the CURRENT period, so that is the zone checked (a1 to a3 of the
         // review of 13/11/2026), the same period the crew start reads.
         var periods = await assignments.ListOfEmployeesAsync([assignment.EmployeeId], assignment.Date, cancellationToken);
-        var currentZone = periods.Count == 0
-            ? assignment.ZoneId
-            : periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last().ZoneId;
+        var current = periods.Count == 0 ? assignment : periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last();
+        var currentZone = current.ZoneId;
         if (!await zones.AllowsAsync(PermissionFunctions.Attendance, PermissionAction.Create, currentZone, cancellationToken))
         {
             return AppError.Forbidden;
@@ -78,6 +80,12 @@ public sealed class AttendanceRecordingService(
         if (day != today && !await IsOpenOvernightShiftAsync(assignment, isCheckIn, today, cancellationToken))
         {
             return AppError.Invalid("Date (today only)");
+        }
+
+        // A field job is checked in only on a work-day plan that has its people (409 with a reasonCode); a check-out is never refused.
+        if (isCheckIn && await planGates.CheckInAsync([current], cancellationToken) is { } noPlan)
+        {
+            return noPlan;
         }
 
         var employee = (await employeeReader.GetForWorkAsync([assignment.EmployeeId], cancellationToken))[0];
@@ -177,6 +185,13 @@ public sealed class AttendanceRecordingService(
             return AppError.Forbidden;
         }
 
+        // The crew starts only when every person is on a work-day plan that has its people: all or none, as the check-in is.
+        var latest = crew.GroupBy(p => p.EmployeeId).Select(g => g.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last()).ToList();
+        if (await planGates.CheckInAsync(latest, cancellationToken) is { } noPlan)
+        {
+            return noPlan;
+        }
+
         var people = await employeeReader.GetForWorkAsync(ids, cancellationToken);
         foreach (var employee in people.OrderBy(e => e.FullName))
         {
@@ -266,6 +281,11 @@ public sealed class AttendanceRecordingService(
         {
             RecordId = record.Id, RecordCode = employee.Code, ZoneId = zoneId, Before = before, After = Snapshot(record), Reason = reason,
         });
+        if (isCheckIn)
+        {
+            await StartPlansAsync(employee.Id, day, cancellationToken);
+        }
+
         if (save)
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -276,6 +296,28 @@ public sealed class AttendanceRecordingService(
             ? WorkMessages.CheckOutWithoutCheckIn(employee.FullName, time)
             : UserMessages.Saved($"{name} of {employee.FullName} at {BusinessClock.Format(time)[..5]}");
         return new RecordedTime(record, message);
+    }
+
+    /// <summary>The first check-in of a person on a work-day plan starts the plan: Staffing or Ready becomes InProgress. Nothing is saved.</summary>
+    private async Task StartPlansAsync(Guid employeeId, DateOnly day, CancellationToken cancellationToken)
+    {
+        var planIds = (await assignments.ListOfEmployeesAsync([employeeId], day, cancellationToken)).Select(a => a.WorkDayPlanId).OfType<Guid>().Distinct().ToList();
+        foreach (var planId in planIds)
+        {
+            if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } plan)
+            {
+                continue;
+            }
+
+            var from = plan.Status;
+            plan.Status = WorkDayPlanStatus.InProgress;
+            unitOfWork.MarkChanged(plan);
+            audit.Record(new AuditEntry("WorkDayPlan.StatusChanged", nameof(WorkDayPlan))
+            {
+                RecordId = plan.Id, RecordCode = plan.Code, ZoneId = plan.ZoneId, Before = new { Status = from.ToString() }, After = new { Status = plan.Status.ToString() },
+                Reason = "First check-in on the plan.",
+            });
+        }
     }
 
     private static AppError Recorded(Employee employee, string what, DateTimeOffset time) => AppError.Conflict(

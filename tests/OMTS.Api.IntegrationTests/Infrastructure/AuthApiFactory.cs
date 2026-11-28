@@ -39,6 +39,9 @@ public class AuthApiFactory : WebApplicationFactory<Program>
 
     public const string PublicBaseUrl = "http://localhost:3000";
 
+    /// <summary>The setting that turns the gates of the work-day plans on or off.</summary>
+    public const string WorkPlanRequireKey = "WorkPlans:RequirePlan";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Jwt:SigningKey", _signingKey);
@@ -61,6 +64,8 @@ public class AuthApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jobs:HarvestLotAutoClose:CatchUpOnStart", "false");
         builder.UseSetting("Jobs:OrphanFileCleanup:Enabled", "false");
         builder.UseSetting("Checkout:ReportRetryEnabled", "false");
+        // The check-in and recording gates of the work-day plans are off by default in tests, so the older suites that record work without a plan keep their meaning; WorkDayPlanGateTests turns them on.
+        builder.UseSetting(WorkPlanRequireKey, "false");
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureServices((context, services) =>
         {
