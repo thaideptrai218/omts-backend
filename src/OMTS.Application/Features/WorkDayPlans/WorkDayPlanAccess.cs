@@ -2,7 +2,6 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Workforce;
-using OMTS.Application.Features.Workforce.Dtos;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;

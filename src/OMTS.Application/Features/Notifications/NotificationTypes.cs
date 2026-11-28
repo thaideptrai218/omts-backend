@@ -134,12 +134,6 @@ public static class NotificationTypes
     /// <summary>A Zone Manager handed a harvest plan over ("Bàn giao"), to the Owners (not to an Owner who did it); not mandatory.</summary>
     public const string HarvestPlanHandedOver = "HARVEST_PLAN_HANDED_OVER";
 
-    /// <summary>An employee (staff or seasonal worker) was chosen to harvest a plan and is asked to answer in the mobile app; to the employee. Opens the harvest plan.</summary>
-    public const string HarvestShiftInvited = "HARVEST_SHIFT_INVITED";
-
-    /// <summary>An employee accepted or declined a harvest plan; to the Owners and, for a plan harvested by Zone Managers, the Zone Managers of its zones. Opens the harvest plan.</summary>
-    public const string HarvestShiftResponded = "HARVEST_SHIFT_RESPONDED";
-
     /// <summary>An employee was invited to a work-day plan and has until the deadline to answer; to the employee (the answer is given by phone or Zalo until the Mini App answers).</summary>
     public const string WorkDayPlanInvited = "WORK_DAY_PLAN_INVITED";
 
@@ -154,8 +148,6 @@ public static class NotificationTypes
         new("WORK_ASSIGNMENT", "work assignment", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
         new("NEW_ORDER", "new order", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
         new("TRACE_QR_SENT", "trace qr sent", NeverPush, [Trader], NotificationOpenAccess.TraderOfTheRecord),
-        new("WORK_PLAN_REQUESTED", "work plan requested", Default, [ZoneManager], NotificationOpenAccess.InZone(PermissionFunctions.WorkAssignments, PermissionAction.View)),
-        new("WORK_PLAN_RESPONDED", "work plan responded", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
         new("WORK_PLAN_STAFF_RESPONDED", "work plan staff responded", Default, [ZoneManager], NotificationOpenAccess.InZone(PermissionFunctions.WorkAssignments, PermissionAction.View)),
         new("PURCHASE_SHIFT_INVITED", "purchase shift invited", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
         new("PURCHASE_SHIFT_ASSIGNED", "purchase shift assigned", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
@@ -240,9 +232,6 @@ public static class NotificationTypes
             NotificationOpenAccess.InZone(PermissionFunctions.HarvestPlans, PermissionAction.View)),
         new(HarvestPlanHandedOver, "Harvest plan handed over", Default, [CooperativeOwner],
             NotificationOpenAccess.InZone(PermissionFunctions.HarvestPlans, PermissionAction.View)),
-        new(HarvestShiftInvited, "Harvest shift invited", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
-        new(HarvestShiftResponded, "Harvest shift responded", Default, [CooperativeOwner, ZoneManager],
-            NotificationOpenAccess.InZone(PermissionFunctions.HarvestPlans, PermissionAction.View)),
         new(WorkDayPlanInvited, "Work-day plan invited", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
         new(WorkDayPlanStaffing, "Work-day plan staffing", Default, [CooperativeOwner, ZoneManager],
             NotificationOpenAccess.InZone(PermissionFunctions.WorkAssignments, PermissionAction.View)),
@@ -274,11 +263,7 @@ public static class NotificationTypes
         [WaterMeasurementOverdue] = NotificationCategories.DeadlineReminders,
         [ZoneLicenseExpiry] = NotificationCategories.DeadlineReminders,
         [WorkAssignment] = NotificationCategories.Work,
-        ["WORK_PLAN_REQUESTED"] = NotificationCategories.Work,
-        ["WORK_PLAN_RESPONDED"] = NotificationCategories.Work,
         ["WORK_PLAN_STAFF_RESPONDED"] = NotificationCategories.Work,
-        [HarvestShiftInvited] = NotificationCategories.Work,
-        [HarvestShiftResponded] = NotificationCategories.Work,
         [WorkDayPlanInvited] = NotificationCategories.Work,
         [WorkDayPlanStaffing] = NotificationCategories.Work,
         ["PURCHASE_SHIFT_INVITED"] = NotificationCategories.Work,

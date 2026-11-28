@@ -42,6 +42,11 @@ public sealed record AssignmentView(
     DateTimeOffset? CheckedOutAt)
 {
     public string? EmployeeCode { get; init; }
+
+    /// <summary>The work-day plan of the current job period (the latest of the day) and its code; null when the work was assigned on its own.</summary>
+    public Guid? WorkDayPlanId { get; init; }
+    public string? PlanCode { get; init; }
+
     public bool Complete { get; init; }
     public bool OnLeave { get; init; }
 
