@@ -33,6 +33,7 @@ public sealed class WorkDayPlanCrudService(
     WorkDayPlanStaffingService staffing,
     WorkDayPlanSettler settler,
     WorkDayPlanNotifier notifier,
+    WorkDayPlanSeedingChecks seedingChecks,
     RowVersionGuard rowVersions,
     ICurrentUser user,
     AuditLogService audit,
@@ -106,6 +107,19 @@ public sealed class WorkDayPlanCrudService(
         return Result<IReadOnlyList<WorkDayPlanResponsible>>.Success(await access.ResponsiblesAsync(who, zoneId, cancellationToken));
     }
 
+    /// <summary>The rafts of the zone a Seeding plan can be made for (each with <c>canSeed</c> and the reason when not) and whether the zone has seed lots: the same rules the seeding session and the create of a Seeding plan use.</summary>
+    public async Task<Result<WorkDayPlanSeedingOptions>> SeedingOptionsAsync(WorkDayPlanSeedingOptionsQuery query, CancellationToken cancellationToken)
+    {
+        var who = await access.CurrentAsync(cancellationToken);
+        if (who is null || !who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.ZoneScoped, query.ZoneId))
+        {
+            return AppError.Forbidden;
+        }
+
+        var zone = (await zones.GetByIdsAsync([query.ZoneId], cancellationToken)).FirstOrDefault();
+        return zone is null || zone.StatusId != StatusIds.Usage.InUse ? AppError.NotFound : await seedingChecks.OptionsAsync(query.ZoneId, query.Date, cancellationToken);
+    }
+
     private async Task<Result<IReadOnlyList<WorkDayPlanItem>>> ReadAsync(
         AccountAccess who, DateOnly from, DateOnly to, Guid[]? zoneIds, WorkDayPlanKind? kind, WorkDayPlanStatus? status, CancellationToken cancellationToken)
     {
@@ -173,6 +187,11 @@ public sealed class WorkDayPlanCrudService(
         if (request.ClientOperationId is not null && await plans.FindOperationForEditAsync(who.AccountId, operationId, cancellationToken) is { } made)
         {
             return await views.DetailAsync(made, cancellationToken);
+        }
+
+        if (request.Kind == WorkDayPlanKind.Seeding && await seedingChecks.RefusalAsync(place.Raft!, date, cancellationToken) is { } cannotSeed)
+        {
+            return cannotSeed;
         }
 
         var responsible = await ResponsibleAsync(who, request.ResponsibleAccountId, place.ZoneId, cancellationToken);
@@ -281,6 +300,12 @@ public sealed class WorkDayPlanCrudService(
         if (!harvest && !who!.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Edit, PermissionScope.ZoneScoped, place!.ZoneId))
         {
             return AppError.Forbidden;
+        }
+
+        // A plan moved to another raft is checked like a new one; a plan kept on its raft is not, so its note or people can still be changed after the lanes were seeded.
+        if (plan.Kind == WorkDayPlanKind.Seeding && place!.Raft is { } newRaft && newRaft.Id != plan.RaftId && await seedingChecks.RefusalAsync(newRaft, date, cancellationToken) is { } cannotSeed)
+        {
+            return cannotSeed;
         }
 
         var responsible = request.ResponsibleAccountId is null || request.ResponsibleAccountId == plan.ResponsibleAccountId
