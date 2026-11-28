@@ -131,7 +131,13 @@ internal static class SalesInvoiceEntryReader
                 invalid.Add("Pay later");
             }
 
-            if (payment.Rest == SalesInvoiceRestPayment.VietQr && code?.Length > MaxVietQrCodeLength)
+            if (payment.Rest == SalesInvoiceRestPayment.Transfer && code is null)
+            {
+                // The transfer content is the invoice code kept when the VietQR code was shown.
+                invalid.Add("Code");
+            }
+
+            if (payment.Rest is SalesInvoiceRestPayment.VietQr or SalesInvoiceRestPayment.Transfer && code?.Length > MaxVietQrCodeLength)
             {
                 // The code is the content of the transfer: the banks cut it at 25 characters.
                 invalid.Add("Code");

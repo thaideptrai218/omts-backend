@@ -89,6 +89,9 @@ public class CustomerPaymentQaTestsSqlServer
         public Task<CustomerPayment?> FindRecordedTransferAsync(string bankReference, CancellationToken cancellationToken) =>
             inner.FindRecordedTransferAsync(bankReference, cancellationToken);
 
+        public Task<IReadOnlyList<CustomerPayment>> WithoutInvoiceForEditAsync(string invoiceCode, CancellationToken cancellationToken) =>
+            inner.WithoutInvoiceForEditAsync(invoiceCode, cancellationToken);
+
         public Task<IReadOnlyDictionary<string, decimal>> ReceivedWithoutInvoiceAsync(IReadOnlyCollection<string> invoiceCodes, CancellationToken cancellationToken) =>
             inner.ReceivedWithoutInvoiceAsync(invoiceCodes, cancellationToken);
     }

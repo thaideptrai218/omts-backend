@@ -33,9 +33,15 @@ internal sealed record SalesInvoiceOrderFacts(SalesOrder Order, IReadOnlyList<Cu
 /// <param name="Order">Null for a sale that was awaiting its transfer before invoices came from orders.</param>
 /// <param name="Standing">Where the customer stands against the debt limit; null for a walk-in customer, or while the debt warning is off.</param>
 /// <param name="AllowMoreDebtOverLimit">False: an invoice that leaves a debt for a customer over the limit is refused.</param>
+/// <param name="ReceivedTransfers">With the rest paid by transfer: what already arrived with the invoice code and no invoice, tracked, for the invoice to take.</param>
 internal sealed record SalesInvoiceFacts(
     Customer? Customer, PurchaseRequest? Request, IReadOnlyDictionary<Guid, Product> Products, IReadOnlyList<HarvestLot> Lots, Guid ZoneId, bool ByOwner, decimal DebtBefore,
-    IReadOnlyDictionary<int, ResolvedLine> Resolved, SalesInvoiceOrderFacts? Order = null, CustomerDebtStanding? Standing = null, bool AllowMoreDebtOverLimit = true);
+    IReadOnlyDictionary<int, ResolvedLine> Resolved, SalesInvoiceOrderFacts? Order = null, CustomerDebtStanding? Standing = null, bool AllowMoreDebtOverLimit = true,
+    IReadOnlyList<CustomerPayment>? ReceivedTransfers = null)
+{
+    /// <summary>What arrived by transfer for this sale before its invoice was saved.</summary>
+    public decimal ReceivedTransferAmount => ReceivedTransfers?.Sum(p => p.Amount) ?? 0m;
+}
 
 /// <summary>
 /// SALE-05 steps 2 to 6 against the database: the profile, the request (SALE-05.3), the products In Use (GBR-01), the lots for sale in zones the user can access (BR-SALE-06, BR-FARM-08)
@@ -43,6 +49,7 @@ internal sealed record SalesInvoiceFacts(
 /// </summary>
 public sealed class SalesInvoiceFactsReader(
     ICustomerRepository customers,
+    ICustomerPaymentRepository payments,
     IPurchaseRequestRepository requests,
     IPurchaseRequestFulfilment fulfilment,
     ISalesOrderRepository orders,
@@ -143,7 +150,10 @@ public sealed class SalesInvoiceFactsReader(
         var debt = customer is null ? 0m : (await debts.AllocationAsync(customer.Id, cancellationToken)).DebtApartFromReserved;
         var policy = await standings.PolicyAsync(cancellationToken);
         var standing = customer is not null && policy.Enabled ? (await standings.ForAsync([customer.Id], policy, cancellationToken))[customer.Id] : null;
-        return new SalesInvoiceFacts(customer, request.Value, lineProducts.Value!, lineLots.Value!, zoneId, byOwner, debt, resolved.Value!, orderFacts, standing, policy.AllowMoreOverLimit);
+        // "Chuyển khoản": the money that arrived with the invoice code before the sale was saved is taken by the invoice.
+        var received = entries.Rest == SalesInvoiceRestPayment.Transfer && entries.Code is { } transferCode ? await payments.WithoutInvoiceForEditAsync(transferCode, cancellationToken) : [];
+        return new SalesInvoiceFacts(
+            customer, request.Value, lineProducts.Value!, lineLots.Value!, zoneId, byOwner, debt, resolved.Value!, orderFacts, standing, policy.AllowMoreOverLimit, received);
     }
 
     /// <summary>
