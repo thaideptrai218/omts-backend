@@ -486,6 +486,8 @@ An account whose access is limited to some zones (a Zone Manager, or an Accounta
 
 ### Purchase request staffing with the staff's agreement (owner decision of 25/11/2026)
 
+> Since the removal of the old plan routes the plan this flow starts from can no longer be made: `/api/work-plans` (make, change, answer, assign) is gone, and so are the Zone Manager's accept step and the roster routes of a harvest plan (`/api/harvest-plans/{id}/staffing...`, `/api/me/harvest-shifts`). What stays is what the screens still call: `/api/purchase-requests/{id}/staffing`, `staffing-employees` and `/api/me/purchase-shifts`, for requests that already have their plan and invitations. The Owner accepts a request by hand after looking at the work plan; accepting while the people who agreed are short is allowed and is not checked. People for harvest, nursery and seeding work are staffed on work-day plans (`/api/work-day-plans`).
+
 The decision of 25/11/2026 brings back the flow of 31/10/2026 in place of the staffing without waiting of 24/11/2026. The Owner makes the
 work-day plan of the request (`POST /api/work-plans` with `purchaseRequestId`) for itself, approved at once, or for a Zone Manager, who
 accepts or refuses it (`POST /api/work-plans/{id}/response`). The person responsible then invites employees with
