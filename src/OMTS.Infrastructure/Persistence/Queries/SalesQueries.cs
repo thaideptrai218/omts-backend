@@ -38,10 +38,18 @@ internal sealed class HarvestLotSalesQuery(OmtsDbContext db) : IHarvestLotSalesQ
                 .GroupBy(l => l.HarvestLotId)
                 .Select(g => new { LotId = g.Key, Returned = g.Sum(l => l.ReturnedKg), Discarded = g.Sum(l => l.DiscardedKg) })
                 .ToDictionaryAsync(x => x.LotId, cancellationToken);
+        var disposed = ids.Count == 0
+            ? []
+            : await db.ProductDisposalLines.AsNoTracking()
+                .Where(l => ids.Contains(l.HarvestLotId) && db.ProductDisposals.Any(d => d.Id == l.DisposalId && d.StatusId == StatusIds.ProductDisposal.Completed))
+                .GroupBy(l => l.HarvestLotId)
+                .Select(g => new { LotId = g.Key, Kg = g.Sum(l => l.Kg) })
+                .ToDictionaryAsync(x => x.LotId, x => x.Kg, cancellationToken);
         return ids.ToDictionary(id => id, id =>
         {
             var back = returned.GetValueOrDefault(id);
-            return new LotSalesFigures(invoiced.GetValueOrDefault(id), back?.Returned ?? 0m, (back?.Returned ?? 0m) - (back?.Discarded ?? 0m), back?.Discarded ?? 0m);
+            return new LotSalesFigures(
+                invoiced.GetValueOrDefault(id), back?.Returned ?? 0m, (back?.Returned ?? 0m) - (back?.Discarded ?? 0m), back?.Discarded ?? 0m, disposed.GetValueOrDefault(id));
         });
     }
 

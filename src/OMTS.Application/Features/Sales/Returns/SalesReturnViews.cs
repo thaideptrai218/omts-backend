@@ -28,7 +28,7 @@ public sealed class SalesReturnViews(
 {
     /// <summary>The remaining kg of a lot after the cancellation of a return that put <paramref name="backForSaleKg"/> into it: not clamped, as MSG-CLAIM-06 shows it (BR-HARVEST-07).</summary>
     public static decimal RemainingAfterCancel(HarvestLot lot, LotSalesFigures figures, decimal backForSaleKg) =>
-        lot.EstimatedKg - figures.InvoicedKg + figures.BackForSaleKg - backForSaleKg;
+        lot.EstimatedKg - figures.InvoicedKg + figures.BackForSaleKg - backForSaleKg - figures.DisposedKg;
 
     /// <summary>The return, read back as saved: the caller has already decided who may see it.</summary>
     public async Task<SalesReturnView> ViewAsync(Guid returnId, CancellationToken cancellationToken)
