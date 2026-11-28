@@ -14,7 +14,6 @@ using OMTS.Application.Features.Notifications;
 using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Workforce;
 using OMTS.Application.UnitTests.Fakes;
-using OMTS.Application.UnitTests.Features.Harvest;
 using OMTS.Application.UnitTests.Features.Purchasing;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Farming;
@@ -52,7 +51,7 @@ public sealed class WorkDayPlanStaffingServiceTests
         public Employee Minh { get; } = Worker("NV002", "Minh");
         public Employee Nam { get; } = Worker("NV003", "Nam");
         public JobType Job { get; } = new() { Name = RecordCrewJobs.Seeding, StatusId = StatusIds.Usage.InUse };
-        public HarvestPlanStaffingServiceTests.Store Store { get; }
+        public AssignmentStore Store { get; }
         public WorkDayPlan Plan { get; }
         public List<WorkDayPlanMember> Removed { get; } = [];
         public List<string> Notices { get; } = [];
@@ -137,7 +136,7 @@ public sealed class WorkDayPlanStaffingServiceTests
             StubProxy.Create<IEmployeeRequestRepository>(_ => { }),
             StubProxy.Create<IRaftRepository>(h => h["GetByIdsAsync"] = a => (IReadOnlyList<Raft>)new[] { f.Raft, f.OtherRaft }.Where(r => ((IReadOnlyCollection<Guid>)a[0]!).Contains(r.Id)).ToList()),
             StubProxy.Create<IFarmingZoneRepository>(h => h["GetByIdsAsync"] = a => (IReadOnlyList<FarmingZone>)new[] { f.Zone }.Where(z => ((IReadOnlyCollection<Guid>)a[0]!).Contains(z.Id)).ToList()),
-            guard, payPeriods, catalog, user, audit, uow, clock);
+            guard, payPeriods, catalog, user, new WorkDayPlanGates(Microsoft.Extensions.Options.Options.Create(new WorkPlanOptions()), StubProxy.Create<IWorkDayPlanRepository>(_ => { }), audit, uow, clock), audit, uow, clock);
         var plansStub = StubProxy.Create<IWorkDayPlanRepository>(h =>
         {
             h["GetForEditAsync"] = a => (Guid)a[0]! == f.Plan.Id ? f.Plan : null;

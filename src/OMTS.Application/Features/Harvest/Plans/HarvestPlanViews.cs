@@ -112,14 +112,14 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
 
     /// <summary>
     /// The people of a plan: the sum over the work-day plans of its lines (the people needed, confirmed, invited, declined and hired outside; ready when every plan is staffed). A plan whose lines have no work-day plan yet
-    /// (made before them) still reads its old roster.
+    /// (made before them) has no people and no number needed.
     /// </summary>
     private static HarvestPlanStaffingSummary StaffingOf(HarvestPlan plan)
     {
         var works = plan.Lines.Select(l => l.WorkDayPlan).OfType<WorkDayPlan>().Where(w => w.Status != WorkDayPlanStatus.Cancelled).ToList();
         if (works.Count == 0)
         {
-            return HarvestPlanRosterRules.Summary(plan);
+            return new HarvestPlanStaffingSummary(null, 0, 0, 0, 0, 0, true);
         }
 
         var confirmed = works.Sum(w => w.Members.Count(m => m.IsConfirmed));

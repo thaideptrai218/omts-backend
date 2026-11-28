@@ -14,7 +14,6 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
         b.HasIndex(x => x.Code).IsUnique();
         b.Property(x => x.Note).HasMaxLength(500);
         b.Property(x => x.CancelReason).HasMaxLength(Lengths.Reason);
-        b.Property(x => x.ResponseReason).HasMaxLength(500);
         b.HasOne(x => x.CreatorAccount).WithMany().HasForeignKey(x => x.CreatorAccountId);
         b.HasOne(x => x.ResponsibleAccount).WithMany().HasForeignKey(x => x.ResponsibleAccountId);
         b.HasOne(x => x.Zone).WithMany().HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
@@ -31,8 +30,6 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
         b.HasIndex(x => x.NurseryBatchId);
         b.ToTable("WorkDayPlans", t =>
         {
-            t.HasCheckConstraint("CK_WorkDayPlan_Response",
-                "([Approved] IS NULL AND [RespondedAt] IS NULL) OR ([Approved] IS NOT NULL AND [RespondedAt] IS NOT NULL AND ([Approved] = 1 OR ([ResponseReason] IS NOT NULL AND LEN(LTRIM(RTRIM([ResponseReason]))) > 0)))");
             t.HasCheckConstraint("CK_WorkDayPlan_Kind", "[Kind] IN ('Harvest', 'Nursery', 'Seeding')");
             t.HasCheckConstraint("CK_WorkDayPlan_Status", "[Status] IN ('Staffing', 'Ready', 'InProgress', 'Completed', 'Cancelled')");
             t.HasCheckConstraint("CK_WorkDayPlan_RequiredPeople", "[RequiredPeople] BETWEEN 1 AND 500");

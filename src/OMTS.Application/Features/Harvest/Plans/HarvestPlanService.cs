@@ -32,7 +32,6 @@ public sealed class HarvestPlanService(
     HarvestPlanViews views,
     HarvestPlanProgress progress,
     HarvestPlanNotifier notifier,
-    HarvestPlanStaffingService staffing,
     WorkDayPlanHarvestLink workPlans,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
@@ -179,18 +178,12 @@ public sealed class HarvestPlanService(
             orderCodes[order.Id] = order.Code;
         }
 
-        // The crew chosen for the lines goes with them: to the new day, and off a line that is taken out or moved to another raft. Checked before the plan changes.
+        // The people of the work-day plan of each line go with it: to the new day, and off a line that is taken out or moved to another raft. Checked before the plan changes.
         var newDate = BusinessClock.ToBusinessDate(ready.PlannedAt);
-        var leaving = plan.Lines.Where(l => entries.Lines.FirstOrDefault(e => e.Id == l.Id) is not { } kept || kept.RaftId != l.RaftId).Select(l => l.Id).ToHashSet();
         var keptLines = plan.Lines.Where(l => entries.Lines.Any(e => e.Id == l.Id)).ToDictionary(l => l.Id, l => ready.Rafts[entries.Lines.First(e => e.Id == l.Id).RaftId]);
         if (await workPlans.FollowAsync(plan, ready.PlannedAt, newDate, keptLines, cancellationToken) is { } workPlanRefused)
         {
             return workPlanRefused;
-        }
-
-        if (await staffing.FollowAsync(plan, newDate, leaving, cancellationToken) is { } staffingRefused)
-        {
-            return staffingRefused;
         }
 
         var before = Snapshot(plan, orderCodes);
@@ -383,11 +376,6 @@ public sealed class HarvestPlanService(
         if (plan.Lines.Any(l => l.Lot is not null))
         {
             return AppError.Conflict(UserMessages.PlanCannotBeCancelled(plan.Code));
-        }
-
-        if (await staffing.FollowAsync(plan, plan.PlannedDate, plan.Lines.Select(l => l.Id).ToHashSet(), cancellationToken) is { } staffingRefused)
-        {
-            return staffingRefused;
         }
 
         await workPlans.CancelAsync(plan, reason, cancellationToken);

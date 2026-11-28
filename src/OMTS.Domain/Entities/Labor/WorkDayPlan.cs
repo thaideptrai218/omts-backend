@@ -63,14 +63,11 @@ public class WorkDayPlan : AuditableEntity
     public ICollection<WorkDayPlanMember> Members { get; set; } = [];
     public ICollection<PlanOutsiderHire> OutsiderHires { get; set; } = [];
 
-    // The fields below belong to the older plan of one raft and one job type that the person in charge had to accept before assigning; they stay until the old endpoints go.
+    // The two fields below belong to the older plan made for a purchase request (the staffing of a request for cages); they stay while that staffing is still in use.
 
-    /// <summary>The job type chosen on the old form; a new plan takes its job type from <see cref="Kind"/>.</summary>
+    /// <summary>The job type chosen on the old form; a plan of the new kind takes its job type from <see cref="Kind"/>.</summary>
     public Guid? JobTypeId { get; set; }
     public JobType? JobType { get; set; }
     public Guid? PurchaseRequestId { get; set; }
     public PurchaseRequest? PurchaseRequest { get; set; }
-    public bool? Approved { get; set; }
-    public DateTimeOffset? RespondedAt { get; set; }
-    public string? ResponseReason { get; set; }
 }

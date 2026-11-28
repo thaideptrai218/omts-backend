@@ -1,47 +1,37 @@
-using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Nodes;
-using OMTS.Application.Features.Authorization.Dtos;
-using OMTS.Application.Features.Workforce.Dtos;
+using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Api.IntegrationTests.Infrastructure;
 
-/// <summary>Fixture lập kế hoạch bằng API thật trước khi kiểm tra các bước phân công/chấm công cũ.</summary>
+/// <summary>Fixture of the plan a purchase request's staffing is made on: the older plan of one raft and one job type, written straight to the database.</summary>
 public static class WorkPlanTestKit
 {
-    public static async Task<WorkDayPlanView> SelfPlanAsync(HttpClient owner, Guid raftId, Guid jobId, DateOnly day,
-        Guid? purchaseId = null, int? cages = null, int? capacity = null, DateOnly? pickup = null)
+    public static async Task<Guid> PurchasePlanAsync(AuthApiFactory factory, HttpClient owner, Guid raftId, Guid zoneId, Guid jobId, DateOnly day, Guid purchaseId)
     {
         var who = await owner.GetFromJsonAsync<JsonElement>("/api/me");
         var accountId = who.GetProperty("accountId").GetGuid();
-        WorkDayPlanView? existing = null;
-        if (purchaseId is { } id)
-        {
-            var response = await owner.GetAsync($"/api/work-plans/purchase/{id}");
-            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-            if (response.StatusCode != HttpStatusCode.NoContent) existing = await response.Content.ReadFromJsonAsync<WorkDayPlanView>();
-        }
-        else
-            existing = (await owner.GetFromJsonAsync<List<WorkDayPlanView>>($"/api/work-plans?from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}"))!
-                .FirstOrDefault(p => p.PurchaseRequestId is null && p.RaftId == raftId && p.JobTypeId == jobId && p.ResponsibleAccountId == accountId);
-        if (existing is not null) return existing;
-        var created = await owner.PostAsJsonAsync("/api/work-plans", new SaveWorkDayPlan(raftId, jobId, day,
-            accountId, Guid.NewGuid(), purchaseId, cages, capacity, pickup));
-        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
-        return (await created.Content.ReadFromJsonAsync<WorkDayPlanView>())!;
+        return await PurchasePlanAsync(factory, accountId, accountId, raftId, zoneId, jobId, day, purchaseId);
     }
 
-    public static async Task<HttpResponseMessage> AssignAsync(HttpClient client, object input)
+    public static async Task<Guid> PurchasePlanAsync(AuthApiFactory factory, Guid creatorId, Guid responsibleId, Guid raftId, Guid zoneId, Guid jobId, DateOnly day, Guid purchaseId)
     {
-        var body = JsonSerializer.SerializeToNode(input)!.AsObject();
-        var who = await client.GetFromJsonAsync<JsonElement>("/api/me");
-        if (who.GetProperty("subjectType").GetString() == "CooperativeOwner")
+        var plan = new WorkDayPlan
         {
-            var day = DateOnly.Parse(body["date"]!.GetValue<string>());
-            var plan = await SelfPlanAsync(client, body["raftId"]!.GetValue<Guid>(), body["jobTypeId"]!.GetValue<Guid>(), day);
-            body["workDayPlanId"] = JsonValue.Create(plan.Id);
-        }
-        return await client.PostAsJsonAsync("/api/workforce/assignments", body);
+            Code = $"KNL{Random.Shared.Next(100000, 999999)}",
+            Kind = WorkDayPlanKind.Seeding,
+            Status = WorkDayPlanStatus.Staffing,
+            WorkDate = day,
+            ZoneId = zoneId,
+            RaftId = raftId,
+            JobTypeId = jobId,
+            PurchaseRequestId = purchaseId,
+            CreatorAccountId = creatorId,
+            ResponsibleAccountId = responsibleId,
+            ClientOperationId = Guid.NewGuid(),
+        };
+        await factory.UseDbAsync(db => db.Set<WorkDayPlan>().Add(plan));
+        return plan.Id;
     }
 }

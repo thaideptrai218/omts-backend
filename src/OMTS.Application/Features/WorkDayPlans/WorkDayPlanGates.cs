@@ -117,6 +117,12 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             : (new PlanRecording(plan, WorkDayPlanGateRules.CrewOf(plan)), null);
     }
 
+    /// <summary>
+    /// A harvest lot that names no line of a harvest plan (the old raft and lane path). While the plans are required there is always a plan: 409 MSG-GEN-09 <c>PLAN_REQUIRED</c>; otherwise
+    /// <paramref name="whenNotRequired"/>, the refusal that was given before the work-day plans.
+    /// </summary>
+    public AppError HarvestWithoutLine(AppError whenNotRequired) => Required ? WorkDayPlanGateRules.NoPlan(WorkDayPlanKind.Harvest) : whenNotRequired;
+
     /// <summary>A record saved from the plan completes it, audited. Nothing is saved.</summary>
     public void Complete(WorkDayPlan plan, string reason)
     {

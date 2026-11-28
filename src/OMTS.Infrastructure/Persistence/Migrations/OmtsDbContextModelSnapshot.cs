@@ -2204,9 +2204,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("PlannedDate")
                         .HasColumnType("date");
 
-                    b.Property<int?>("RequiredPeople")
-                        .HasColumnType("int");
-
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2237,10 +2234,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("StatusId", "PlannedDate");
 
-                    b.ToTable("HarvestPlans", t =>
-                        {
-                            t.HasCheckConstraint("CK_HarvestPlan_RequiredPeople", "[RequiredPeople] IS NULL OR [RequiredPeople] BETWEEN 1 AND 500");
-                        });
+                    b.ToTable("HarvestPlans");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestPlanLane", b =>
@@ -2310,76 +2304,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("HarvestPlanLines", t =>
                         {
                             t.HasCheckConstraint("CK_HarvestPlanLine_ExpectedCageCount", "[ExpectedCageCount] IS NULL OR [ExpectedCageCount] > 0");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestPlanStaffMember", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("AddedByAccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("ConfirmedByAccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("EmployeeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("InvitedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid>("PlanId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Reason")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.Property<DateTimeOffset?>("RespondedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<string>("State")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AddedByAccountId");
-
-                    b.HasIndex("ConfirmedByAccountId");
-
-                    b.HasIndex("EmployeeId", "State");
-
-                    b.HasIndex("PlanId", "EmployeeId")
-                        .IsUnique();
-
-                    b.ToTable("HarvestPlanStaffMembers", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_HarvestPlanStaffMember_ManualReason", "[State] <> 'ConfirmedManually' OR ([Reason] IS NOT NULL AND [ConfirmedByAccountId] IS NOT NULL)");
-
-                            t.HasCheckConstraint("CK_HarvestPlanStaffMember_State", "[State] IN ('Invited', 'Confirmed', 'ConfirmedManually', 'Declined', 'External')");
                         });
                 });
 
@@ -4410,9 +4334,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("EndsAt")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<Guid?>("HarvestPlanLineId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<Guid>("JobTypeId")
                         .HasColumnType("uniqueidentifier");
 
@@ -4448,8 +4369,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AssignedByAccountId");
 
-                    b.HasIndex("HarvestPlanLineId");
-
                     b.HasIndex("JobTypeId");
 
                     b.HasIndex("RaftId");
@@ -4475,9 +4394,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
-
-                    b.Property<bool?>("Approved")
-                        .HasColumnType("bit");
 
                     b.Property<string>("CancelReason")
                         .HasMaxLength(1000)
@@ -4535,13 +4451,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("RequiredPeople")
                         .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("RespondedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("ResponseReason")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
 
                     b.Property<Guid>("ResponsibleAccountId")
                         .HasColumnType("uniqueidentifier");
@@ -4609,8 +4518,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] <> 'Nursery' AND [RaftId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_RequiredPeople", "[RequiredPeople] BETWEEN 1 AND 500");
-
-                            t.HasCheckConstraint("CK_WorkDayPlan_Response", "([Approved] IS NULL AND [RespondedAt] IS NULL) OR ([Approved] IS NOT NULL AND [RespondedAt] IS NOT NULL AND ([Approved] = 1 OR ([ResponseReason] IS NOT NULL AND LEN(LTRIM(RTRIM([ResponseReason]))) > 0)))");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_Status", "[Status] IN ('Staffing', 'Ready', 'InProgress', 'Completed', 'Cancelled')");
                         });
@@ -9811,35 +9718,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Raft");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestPlanStaffMember", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
-                        .WithMany()
-                        .HasForeignKey("AddedByAccountId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
-                        .WithMany()
-                        .HasForeignKey("ConfirmedByAccountId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
-                        .WithMany()
-                        .HasForeignKey("EmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestPlan", "Plan")
-                        .WithMany("Staff")
-                        .HasForeignKey("PlanId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Employee");
-
-                    b.Navigation("Plan");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestRecordEmployee", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
@@ -10478,11 +10356,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestPlanLine", "HarvestPlanLine")
-                        .WithMany()
-                        .HasForeignKey("HarvestPlanLineId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
                         .WithMany()
                         .HasForeignKey("JobTypeId")
@@ -10506,8 +10379,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Employee");
-
-                    b.Navigation("HarvestPlanLine");
 
                     b.Navigation("JobType");
 
@@ -11785,8 +11656,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Lines");
 
                     b.Navigation("Orders");
-
-                    b.Navigation("Staff");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestPlanLine", b =>

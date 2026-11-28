@@ -25,13 +25,7 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
         .Include(p => p.OutsiderHires)
         .AsSplitQuery();
 
-    public Task<WorkDayPlan?> GetAsync(Guid id, CancellationToken ct) => Plans.FirstOrDefaultAsync(p => p.Id == id && p.JobTypeId != null, ct);
     public Task<WorkDayPlan?> ForPurchaseAsync(Guid purchaseRequestId, CancellationToken ct) => Plans.FirstOrDefaultAsync(p => p.PurchaseRequestId == purchaseRequestId, ct);
-    public Task<WorkDayPlan?> FindOperationAsync(Guid creatorId, Guid operationId, CancellationToken ct) =>
-        Plans.FirstOrDefaultAsync(p => p.CreatorAccountId == creatorId && p.ClientOperationId == operationId, ct);
-    public async Task<IReadOnlyList<WorkDayPlan>> SearchAsync(DateOnly from, DateOnly to, Guid? responsibleId, CancellationToken ct) =>
-        await Plans.Where(p => p.JobTypeId != null && p.WorkDate >= from && p.WorkDate <= to && (responsibleId == null || p.ResponsibleAccountId == responsibleId))
-            .OrderBy(p => p.WorkDate).ThenByDescending(p => p.CreatedAt).ToListAsync(ct);
     public async Task<IReadOnlyList<Account>> ResponsibleCandidatesAsync(CancellationToken ct) =>
         await db.Accounts.Where(a => a.SubjectType == SubjectType.Staff && a.StatusId == StatusIds.Account.Active)
             .OrderBy(a => a.DisplayName).ToListAsync(ct);
