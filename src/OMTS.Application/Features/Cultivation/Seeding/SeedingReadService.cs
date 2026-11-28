@@ -115,9 +115,7 @@ public sealed class SeedingReadService(
             batch is null ? null : ofCycle.Sum(r => r.Quantity),
             batch is null ? null : NurseryRules.PoolRemaining(batch, poolSeeded) ?? 0m,
             batch is null ? legacySeed?.Lot : SeedingViews.LotRef(batch.SeedLotLine),
-            raft.Lanes
-                .Where(l => l.StatusId == StatusIds.Lane.InUse && l.IsUsable && SeedingLaneRules.CanBeSeeded(day.States[l.Id], completed) && progress[l.Id].SeededPercent < 100m)
-                .OrderBy(l => l.LaneNumber).Select(l => l.LaneNumber).ToList(),
+            SeedingLaneRules.SeedableNumbers(raft, day, completed),
             batch is null ? legacySeed?.Label.SeedItemName : batch.SeedLotLine.Item?.Name,
             legacySeed?.Label.SeedItemNames);
     }

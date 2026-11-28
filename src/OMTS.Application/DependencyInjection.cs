@@ -103,6 +103,7 @@ public static class DependencyInjection
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanNotifier>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanSettler>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanGates>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanSeedingChecks>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanViews>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanCrudService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanStaffingService>();
