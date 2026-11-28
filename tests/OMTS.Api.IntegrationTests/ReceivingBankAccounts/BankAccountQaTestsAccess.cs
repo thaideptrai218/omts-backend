@@ -18,7 +18,7 @@ namespace OMTS.Api.IntegrationTests.ReceivingBankAccounts;
 /// <summary>QA of §I.4.4 on every route of DEBT-01, and a sweep of the other routes for the account.</summary>
 public sealed class BankAccountQaTestsAccess
 {
-    private const string SweepNumber = "QASWEEP00077";
+    private const string SweepNumber = "900000000077";
     private const string SweepHolder = "QA KIEM THU KHONG LO";
 
     [Theory]

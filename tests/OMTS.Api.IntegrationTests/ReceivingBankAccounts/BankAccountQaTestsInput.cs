@@ -13,8 +13,8 @@ public sealed class BankAccountQaTestsInput
 {
     [Theory]
     [InlineData("TEST\u200B0001")]
-    [InlineData("\u200BTEST0001")]
-    [InlineData("TEST0001\uFEFF")]
+    [InlineData("\u200B90000001")]
+    [InlineData("90000001\uFEFF")]
     [InlineData("TEST\u00A00001")]
     [InlineData("TEST\u00AD0001")]
     [InlineData("٠١٢٣٤٥")]
@@ -22,7 +22,7 @@ public sealed class BankAccountQaTestsInput
     [InlineData("१२३४५६")]
     [InlineData("１２３４５６")]
     [InlineData("ＴＥＳＴ０１")]
-    [InlineData("TEST0001\u0000")]
+    [InlineData("90000001\u0000")]
     [InlineData("TEST\n0001")]
     [InlineData("TEST-0001")]
     [InlineData("TEST.0001")]
@@ -44,9 +44,9 @@ public sealed class BankAccountQaTestsInput
     }
 
     [Theory]
-    [InlineData("\u00A0TEST0001\u3000")]
-    [InlineData("\tTEST0001\r\n")]
-    [InlineData(" TEST0001 ")]
+    [InlineData("\u00A090000001\u3000")]
+    [InlineData("\t90000001\r\n")]
+    [InlineData(" 90000001 ")]
     public async Task Whitespace_around_the_number_is_trimmed(string number)
     {
         using var api = new AuthApiFactory();
@@ -55,7 +55,7 @@ public sealed class BankAccountQaTestsInput
         var saved = await owner.PutAsJsonAsync(Route, Body(await RowVersionAsync(owner), number: number));
 
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        Assert.Equal("TEST0001", (await AccountAsync(owner)).GetProperty("accountNumber").GetString());
+        Assert.Equal("90000001", (await AccountAsync(owner)).GetProperty("accountNumber").GetString());
     }
 
     // The wallets and the finance company of the published list (api.vietqr.io/v2/banks, read on 05/11/2026).

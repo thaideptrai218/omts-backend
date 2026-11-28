@@ -22,6 +22,12 @@ public static partial class ReceivingBankAccountRules
     /// </summary>
     public static bool IsValidAccountNumber(string? number) => number is not null && AccountNumberPattern().IsMatch(number);
 
+    /// <summary>
+    /// What a user may type from now on: 1 to 19 digits (tester report of 28/11/2026: a bank account number takes no letters).
+    /// <see cref="IsValidAccountNumber"/> stays wider so that an account stored before keeps its VietQR codes.
+    /// </summary>
+    public static bool IsEnterableAccountNumber(string? number) => IsValidAccountNumber(number) && number!.All(char.IsAsciiDigit);
+
     /// <summary>The normalised account (holder name in capitals, as banks print it) and every invalid field, in form order.</summary>
     public static (ReceivingAccountToAccept Account, IReadOnlyList<string> Invalid) Read(SaveReceivingBankAccountRequest request)
     {
@@ -34,7 +40,7 @@ public static partial class ReceivingBankAccountRules
         }
 
         var number = request.AccountNumber?.Trim() ?? string.Empty;
-        if (!IsValidAccountNumber(number))
+        if (!IsEnterableAccountNumber(number))
         {
             invalid.Add(AccountNumberField);
         }

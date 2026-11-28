@@ -31,7 +31,7 @@ public sealed class ReceivingBankAccountAcceptanceTests
             Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
             Assert.Equal("MSG-DEBT-02", problem.GetProperty("code").GetString());
             Assert.Equal(
-                "The payment notification service did not accept account REJECT000001 at Vietcombank. The receiving bank account has not been changed. Please check the account, or try again later.",
+                "The payment notification service did not accept account 999999999999 at Vietcombank. The receiving bank account has not been changed. Please check the account, or try again later.",
                 problem.GetProperty("detail").GetString());
         }
 

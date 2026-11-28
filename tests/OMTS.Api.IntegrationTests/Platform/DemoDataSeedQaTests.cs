@@ -147,7 +147,7 @@ public class DemoDataSeedQaTests
         // DEBT-01: the fictional receiving bank account, through the real service and the fake of Development.
         client.DefaultRequestHeaders.Authorization = new("Bearer", demoLogin.Body.GetProperty("accessToken").GetString());
         var receiving = await client.GetFromJsonAsync<JsonElement>("/api/cooperative/receiving-bank-account");
-        Assert.Equal("DEMO00000001", receiving.GetProperty("account").GetProperty("accountNumber").GetString());
+        Assert.Equal("000000000001", receiving.GetProperty("account").GetProperty("accountNumber").GetString());
     }
 
     // ACS-04 through the API, then a rerun: the Owner, and the staff account that had to change its password at first login.

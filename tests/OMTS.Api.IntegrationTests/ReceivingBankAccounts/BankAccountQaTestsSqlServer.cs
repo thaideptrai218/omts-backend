@@ -275,7 +275,7 @@ public sealed class BankAccountQaTestsSqlServer : IDisposable
     [SqlServerFact]
     public async Task A_database_failure_after_the_acceptance_keeps_the_old_account_and_keeps_the_number_out_of_the_answer_and_the_log()
     {
-        const string blocked = "QAFAILSAVE01";
+        const string blocked = "900000000901";
         await using var database = SqlServerTestDatabase.Create();
         await using var api = await StartAsync(database);
         var (owner, _, _) = await OwnerWithCooperativeAsync(api);

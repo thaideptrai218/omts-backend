@@ -29,7 +29,7 @@ public sealed class ReceivingBankAccountTests
 
         Assert.Equal(HttpStatusCode.Conflict, asked.StatusCode);
         Assert.Equal("MSG-DEBT-01", question.GetProperty("code").GetString());
-        Assert.Equal("Use account TEST00000001 at Vietcombank (HTX TRUNG NAM) for the VietQR codes of the sales invoices?", question.GetProperty("detail").GetString());
+        Assert.Equal("Use account 900000000001 at Vietcombank (HTX TRUNG NAM) for the VietQR codes of the sales invoices?", question.GetProperty("detail").GetString());
         Assert.Equal("confirmAccount", question.GetProperty("confirmFlag").GetString());
         Assert.Equal(FirstNumber, question.GetProperty("accountNumber").GetString());
         Assert.Equal("Vietcombank", question.GetProperty("bankName").GetString());
@@ -76,7 +76,7 @@ public sealed class ReceivingBankAccountTests
         Assert.Equal(3, question.GetProperty("oldCodesCount").GetInt32());
         Assert.Equal(
             "3 unpaid invoices have VietQR codes already sent for the old account. A transfer made with them is not recorded automatically. "
-            + "Use account TEST00000002 at BIDV (HTX TRUNG NAM) for the VietQR codes of the sales invoices?",
+            + "Use account 900000000002 at BIDV (HTX TRUNG NAM) for the VietQR codes of the sales invoices?",
             question.GetProperty("detail").GetString());
         Assert.Equal(FirstNumber, (await AccountAsync(owner)).GetProperty("accountNumber").GetString());
 
