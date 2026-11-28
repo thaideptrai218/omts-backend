@@ -111,7 +111,7 @@ public sealed class ProductDisposalCodeService(IProductDisposalRepository dispos
 
 /// <summary>
 /// The disposals of oysters (Xuất hủy hàu, XHS): kg of a product taken from a harvest lot of one zone and written off. A Draft holds nothing and is removed; completing it writes its kg on the product ledger in the same
-/// save, and the stock may go below zero (the cooperative writes the harvest down after it sells). A Completed disposal stays editable: its rows are undone and written again. Cancelling one with a reason gives the kg
+/// save. A line cannot take more than its lot still holds of the product. A Completed disposal stays editable: its rows are undone and written again. Cancelling one with a reason gives the kg
 /// back. The Owner and the Zone Managers of the zone write; the Accountant reads and exports.
 /// </summary>
 public sealed class ProductDisposalService(
@@ -123,6 +123,7 @@ public sealed class ProductDisposalService(
     ProductDisposalAccess access,
     ProductDisposalCodeService codes,
     ProductStockLedger ledger,
+    IProductStockRepository stock,
     ISpreadsheetWriter spreadsheets,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
@@ -489,9 +490,49 @@ public sealed class ProductDisposalService(
             {
                 return (null, AppError.InvalidFields(missing));
             }
+
+            var over = await LinesOverLotAsync(lines, stored, cancellationToken);
+            if (over.Count > 0)
+            {
+                return (null, AppError.InvalidFields(over));
+            }
         }
 
         return (new Prepared(disposedAt, zone!, string.IsNullOrEmpty(reason) ? null : reason, string.IsNullOrEmpty(notes) ? null : notes, lines), null);
+    }
+
+    /// <summary>
+    /// "Line {n} kg" for each line that takes more than the lot still holds of the product on the ledger (tester report of 28/11/2026): nothing is left on a lot not weighed or Closed. The kg a Completed
+    /// disposal already holds stay allowed, so it can be edited; a Draft holds none.
+    /// </summary>
+    private async Task<List<string>> LinesOverLotAsync(IReadOnlyList<PreparedLine> lines, ProductDisposal? stored, CancellationToken cancellationToken)
+    {
+        var held = stored is { StatusId: StatusIds.ProductDisposal.Completed }
+            ? stored.Lines.GroupBy(l => (l.HarvestLotId, l.ProductId)).ToDictionary(g => g.Key, g => g.Sum(l => l.Kg))
+            : [];
+        var movements = new Dictionary<Guid, IReadOnlyList<ProductStockMovement>>();
+        var over = new List<string>();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            var own = held.GetValueOrDefault((line.Lot.Id, line.ProductId));
+            if (line.Kg <= own)
+            {
+                continue;
+            }
+
+            if (!movements.TryGetValue(line.Lot.Id, out var ofLot))
+            {
+                movements[line.Lot.Id] = ofLot = await stock.ForLotAsync(line.Lot.Id, cancellationToken);
+            }
+
+            if (line.Kg > ofLot.Where(m => m.ProductId == line.ProductId).Sum(m => m.QuantityKg) + own)
+            {
+                over.Add($"Line {i + 1} kg");
+            }
+        }
+
+        return over;
     }
 
     // ---- Applying a save ----

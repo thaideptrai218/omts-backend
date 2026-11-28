@@ -70,13 +70,12 @@ internal sealed partial class HarvestLotRepository
                 Invoiced = g.Sum(r => r.Invoiced),
                 Returned = g.Sum(r => r.Returned),
                 Remaining = g.Sum(r => r.RemainingKg),
-                Leftover = g.Sum(r => r.LeftoverKg ?? 0m),
-                Discarded = g.Sum(r => r.Discarded),
+                Lost = g.Sum(r => r.LostKg),
             })
             .FirstOrDefaultAsync(cancellationToken);
         return sums is null
             ? HarvestLotListSums.None
-            : new HarvestLotListSums(sums.Count, sums.CageCount, sums.EstimatedKg, sums.WeighedKg, sums.Invoiced - sums.Returned, sums.Remaining, sums.Leftover + sums.Discarded);
+            : new HarvestLotListSums(sums.Count, sums.CageCount, sums.EstimatedKg, sums.WeighedKg, sums.Invoiced - sums.Returned, sums.Remaining, sums.Lost);
     }
 
     private IQueryable<HarvestLot> Matching(HarvestLotFilter filter)
@@ -99,7 +98,8 @@ internal sealed partial class HarvestLotRepository
 
     /// <summary>
     /// Each lot with the kg of its invoices that are not cancelled and of its returns that stand (joined from one grouped read of each, never a subquery inside an aggregate), and the remaining kg of
-    /// <c>HarvestLotFigures.Shown</c>: none while the lot waits for its weighing, else the base kg less the invoiced kg plus what went back for sale, never below 0. All of it is SQL.
+    /// <c>HarvestLotFigures.Shown</c>: none while the lot waits for its weighing, else the base kg less the invoiced kg plus what went back for sale less the disposed kg, never below 0, and the lost kg of the
+    /// same rule. All of it is SQL.
     /// </summary>
     private IQueryable<LotWithSales> WithFigures(IQueryable<HarvestLot> lots)
     {
@@ -110,12 +110,18 @@ internal sealed partial class HarvestLotRepository
         var returned = db.SalesReturns.Where(SalesReturn.Standing).SelectMany(x => x.Lines)
             .GroupBy(x => x.HarvestLotId)
             .Select(g => new { LotId = g.Key, Returned = g.Sum(x => x.ReturnedKg), Discarded = g.Sum(x => x.DiscardedKg) });
-        return
+        var disposed = db.ProductDisposalLines
+            .Where(x => db.ProductDisposals.Any(d => d.Id == x.DisposalId && d.StatusId == StatusIds.ProductDisposal.Completed))
+            .GroupBy(x => x.HarvestLotId)
+            .Select(g => new { LotId = g.Key, Kg = g.Sum(x => x.Kg) });
+        var figures =
             from l in lots
             join i in invoiced on l.Id equals i.LotId into invoicedOfLot
             from i in invoicedOfLot.DefaultIfEmpty()
             join r in returned on l.Id equals r.LotId into returnedOfLot
             from r in returnedOfLot.DefaultIfEmpty()
+            join p in disposed on l.Id equals p.LotId into disposedOfLot
+            from p in disposedOfLot.DefaultIfEmpty()
             select new
             {
                 l.Id,
@@ -128,6 +134,26 @@ internal sealed partial class HarvestLotRepository
                 Invoiced = (decimal?)i.Kg ?? 0m,
                 Returned = (decimal?)r.Returned ?? 0m,
                 Discarded = (decimal?)r.Discarded ?? 0m,
+                Disposed = (decimal?)p.Kg ?? 0m,
+            } into x
+            select new
+            {
+                x.Id,
+                x.LotCode,
+                x.CageCount,
+                x.EstimatedKg,
+                x.StatusId,
+                x.WeighedKg,
+                x.LeftoverKg,
+                x.Invoiced,
+                x.Returned,
+                x.Discarded,
+                Left = (x.WeighedKg ?? x.EstimatedKg) - x.Invoiced + (x.Returned - x.Discarded) - x.Disposed,
+                ClosedLost = (x.LeftoverKg ?? 0m) + x.Discarded,
+                // What adding the disposed kg may reach: not above what was not sold.
+                WithDisposed = (x.LeftoverKg ?? 0m) + x.Discarded + x.Disposed < (x.WeighedKg ?? x.EstimatedKg) - (x.Invoiced - x.Returned)
+                    ? (x.LeftoverKg ?? 0m) + x.Discarded + x.Disposed
+                    : (x.WeighedKg ?? x.EstimatedKg) - (x.Invoiced - x.Returned),
             } into x
             select new LotWithSales
             {
@@ -140,12 +166,10 @@ internal sealed partial class HarvestLotRepository
                 Invoiced = x.Invoiced,
                 Returned = x.Returned,
                 Discarded = x.Discarded,
-                RemainingKg = x.StatusId == StatusIds.HarvestLot.AwaitingWeighing && x.WeighedKg == null
-                    ? 0m
-                    : (x.WeighedKg ?? x.EstimatedKg) - x.Invoiced + (x.Returned - x.Discarded) > 0m
-                        ? (x.WeighedKg ?? x.EstimatedKg) - x.Invoiced + (x.Returned - x.Discarded)
-                        : 0m,
+                RemainingKg = x.StatusId == StatusIds.HarvestLot.AwaitingWeighing && x.WeighedKg == null ? 0m : x.Left > 0m ? x.Left : 0m,
+                LostKg = x.WithDisposed > x.ClosedLost ? x.WithDisposed : x.ClosedLost,
             };
+        return figures;
     }
 
     private sealed class LotWithSales
@@ -169,5 +193,7 @@ internal sealed partial class HarvestLotRepository
         public decimal Discarded { get; init; }
 
         public decimal RemainingKg { get; init; }
+
+        public decimal LostKg { get; init; }
     }
 }
