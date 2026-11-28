@@ -7,7 +7,7 @@ using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Workforce;
 
-/// <summary>Quyền vùng chưa đủ: chỉ người được giao kế hoạch đã nhận việc mới được phân công.</summary>
+/// <summary>Quyền vùng chưa đủ: chỉ người phụ trách kế hoạch mới được phân công.</summary>
 public sealed class WorkPlanAccessService(ICurrentUser user, PermissionService permissions)
 {
     public Task<AccountAccess?> CurrentAsync(CancellationToken ct) => user.AccountId is { } id
@@ -25,7 +25,7 @@ public sealed class WorkPlanAccessService(ICurrentUser user, PermissionService p
     public async Task<bool> CanAssignAsync(WorkDayPlan plan, CancellationToken ct)
     {
         var who = await CurrentAsync(ct);
-        return plan.Approved == true && who?.AccountId == plan.ResponsibleAccountId &&
+        return who?.AccountId == plan.ResponsibleAccountId &&
             plan.ResponsibleAccount.StatusId == StatusIds.Account.Active &&
             who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.ZoneScoped, plan.ZoneId);
     }

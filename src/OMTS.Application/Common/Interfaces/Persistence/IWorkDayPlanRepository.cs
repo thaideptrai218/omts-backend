@@ -15,12 +15,9 @@ public sealed record WorkDayPlanRecordRow(Guid PlanId, string Kind, Guid Id, str
 
 public interface IWorkDayPlanRepository
 {
-    // ---- The older plan of one raft and one job type (api/work-plans) ----
+    // ---- The older plan made for a purchase request (the staffing of a request for cages) ----
 
-    Task<WorkDayPlan?> GetAsync(Guid id, CancellationToken ct);
     Task<WorkDayPlan?> ForPurchaseAsync(Guid purchaseRequestId, CancellationToken ct);
-    Task<WorkDayPlan?> FindOperationAsync(Guid creatorId, Guid operationId, CancellationToken ct);
-    Task<IReadOnlyList<WorkDayPlan>> SearchAsync(DateOnly from, DateOnly to, Guid? responsibleId, CancellationToken ct);
     Task<IReadOnlyList<Account>> ResponsibleCandidatesAsync(CancellationToken ct);
     void Add(WorkDayPlan plan);
 

@@ -111,7 +111,7 @@ public sealed class PurchaseRequestTests(AuthApiFactory factory) : IClassFixture
         var workRaft = new OMTS.Domain.Entities.Farming.Raft { ZoneId = workZone.Id, Code = NewCode() };
         var workJob = new OMTS.Domain.Entities.Labor.JobType { Name = NewCode() };
         await factory.UseDbAsync(db => { db.Rafts.Add(workRaft); db.Set<OMTS.Domain.Entities.Labor.JobType>().Add(workJob); });
-        await WorkPlanTestKit.SelfPlanAsync(owner, workRaft.Id, workJob.Id, Today.AddDays(1), row.Id, 8, 20, Today.AddDays(2));
+        await WorkPlanTestKit.PurchasePlanAsync(factory, owner, workRaft.Id, workZone.Id, workJob.Id, Today.AddDays(1), row.Id);
         row = (await trader.GetFromJsonAsync<TraderPurchaseRequestView>($"/api/me/purchase-requests/{row.Id}"))!;
         var plan = await owner.PostAsJsonAsync($"/api/purchase-requests/{row.Id}/staffing",
             new PlanPurchaseStaffing(8, Today.AddDays(1), Today.AddDays(2), 20, [employee.Id], null, row.RowVersion));

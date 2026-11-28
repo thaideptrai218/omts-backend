@@ -173,7 +173,6 @@ public static class DependencyInjection
         services.AddScoped<IProductDisposalRepository, ProductDisposalRepository>();
         services.AddScoped<ISalesOrderRepository, SalesOrderRepository>();
         services.AddScoped<IHarvestPlanRepository, HarvestPlanRepository>();
-        services.AddScoped<IHarvestPlanStaffRepository, HarvestPlanStaffRepository>();
         services.AddScoped<IInputStockRepository, InputStockRepository>();
         services.AddScoped<IInputUnitRepository, InputUnitRepository>();
         services.AddScoped<IInputItemCategoryRepository, InputItemCategoryRepository>();
@@ -225,7 +224,6 @@ public static class DependencyInjection
 
         services.AddScoped<AddressCodeBackfill>();
         services.AddScoped<RetiredSeasonalPasswordCleanup>();
-        services.AddScoped<WorkDayPlanDataMove>();
         services.AddScoped<DeploymentBootstrapper>();
         services.AddScoped<OwnerPasswordReset>();
 

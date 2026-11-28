@@ -102,6 +102,11 @@ public static class WorkDayPlanGateRules
     public static AppError NoPlan(WorkDayPlanKind kind) => Refused(
         $"Cần kế hoạch ngày làm {KindName(kind)}. Hãy tạo kế hoạch, mời đủ người rồi ghi nhận từ kế hoạch đó.", PlanRequired);
 
+    /// <summary>A field job is assigned outside a plan while the plans are required: such an assignment could never check in.</summary>
+    public static AppError AssignmentNeedsPlan(string jobName) => Refused(
+        $"Việc {jobName} chỉ được phân công trong kế hoạch ngày làm, vì người làm chưa thuộc kế hoạch thì không chấm công được. Hãy mời người vào một kế hoạch ngày làm.", PlanRequired,
+        new Dictionary<string, object?> { ["jobName"] = jobName });
+
     /// <summary>The confirmed people of the plan that have an assignment: the crew of a record made from it.</summary>
     public static IReadOnlyList<Employee> CrewOf(WorkDayPlan plan) => plan.Members
         .Where(m => m.IsConfirmed && m.WorkAssignmentId is not null)

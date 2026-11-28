@@ -117,7 +117,7 @@ public static class PurchaseRequestTestKit
         db.Add(new WorkDayPlan
         {
             CreatorAccountId = ownerId, ResponsibleAccountId = ownerId, Raft = raft, JobType = job, WorkDate = day, PurchaseRequestId = requestId,
-            ClientOperationId = Guid.NewGuid(), Approved = true, RespondedAt = DateTimeOffset.UtcNow,
+            ClientOperationId = Guid.NewGuid(),
         });
         db.Add(new PurchaseShiftInvitation { PurchaseRequestId = requestId, Employee = employee, Approved = true, RespondedAt = DateTimeOffset.UtcNow, ReservedWorkDate = day });
         row.PlannedCages = cages;

@@ -63,6 +63,8 @@ internal static class WorkRules
                     current.JobTypeId, current.JobType.Name, first.Date, record?.CheckInAt, record?.CheckOutAt)
                 {
                     EmployeeCode = first.Employee.Code,
+                    WorkDayPlanId = current.WorkDayPlanId,
+                    PlanCode = current.WorkDayPlan?.Code,
                     Complete = record?.IsComplete == true,
                     OnLeave = onLeave.Contains(first.EmployeeId),
                 };

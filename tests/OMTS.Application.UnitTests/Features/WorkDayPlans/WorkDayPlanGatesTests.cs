@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Interfaces.Persistence;
+using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Authorization;
@@ -250,6 +251,33 @@ public sealed class WorkDayPlanGatesTests
 
         Assert.Equal((null, null), gates.ForHarvestLine(line, null));
         Assert.Same(plan, gates.ForHarvestLine(line, plan.Id).Recording!.Plan);
+    }
+
+    [Fact]
+    public void A_harvest_lot_without_a_line_is_refused_with_plan_required_while_plans_are_required()
+    {
+        var older = AppError.Conflict(UserMessages.HarvestNeedsPlan);
+        var h = new Harness();
+
+        var refused = h.Gates(require: true).HarvestWithoutLine(older);
+
+        Assert.Equal(ErrorKind.Conflict, refused.Kind);
+        Assert.Equal(WorkDayPlanGateRules.PlanRequired, Reason(refused));
+        Assert.Same(older, h.Gates(require: false).HarvestWithoutLine(older));
+    }
+
+    [Theory]
+    [InlineData(RecordCrewJobs.Harvest)]
+    [InlineData(RecordCrewJobs.Nursery)]
+    [InlineData(RecordCrewJobs.Seeding)]
+    public void A_field_assignment_outside_a_plan_is_refused_with_plan_required(string job)
+    {
+        var refused = WorkDayPlanGateRules.AssignmentNeedsPlan(job);
+
+        Assert.Equal(ErrorKind.Conflict, refused.Kind);
+        Assert.Equal(WorkDayPlanGateRules.PlanRequired, Reason(refused));
+        Assert.True(WorkDayPlanGateRules.IsFieldJob(job));
+        Assert.False(WorkDayPlanGateRules.IsFieldJob("Vệ sinh"));
     }
 
     [Fact]
