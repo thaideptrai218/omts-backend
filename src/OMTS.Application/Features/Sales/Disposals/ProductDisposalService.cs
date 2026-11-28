@@ -123,6 +123,7 @@ public sealed class ProductDisposalService(
     ProductDisposalAccess access,
     ProductDisposalCodeService codes,
     ProductStockLedger ledger,
+    ProductLotStockGuard lotStock,
     ISpreadsheetWriter spreadsheets,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
@@ -205,6 +206,11 @@ public sealed class ProductDisposalService(
         if (error is not null)
         {
             return error;
+        }
+
+        if (request.Complete && await EnsureStockAsync(prepared!, [], cancellationToken) is { } notEnough)
+        {
+            return notEnough;
         }
 
         var (code, codeError) = await codes.ForNewAsync(request.Code, cancellationToken);
@@ -505,6 +511,14 @@ public sealed class ProductDisposalService(
             return error;
         }
 
+        // A Completed disposal gives back the kg it took before it takes the new ones.
+        var postsLedger = disposal.StatusId == StatusIds.ProductDisposal.Completed || request.Complete;
+        var takenBefore = disposal.StatusId == StatusIds.ProductDisposal.Completed ? disposal.Lines.Select(l => (l.ProductId, l.HarvestLotId, l.Kg)).ToList() : [];
+        if (postsLedger && await EnsureStockAsync(prepared!, takenBefore, cancellationToken) is { } notEnough)
+        {
+            return notEnough;
+        }
+
         var (code, codeError) = await codes.ForEditAsync(request.Code, disposal.Id, disposal.Code, cancellationToken);
         if (codeError is not null)
         {
@@ -548,6 +562,16 @@ public sealed class ProductDisposalService(
         }
 
         return await ViewAsync(await disposals.GetForEditAsync(disposal.Id, cancellationToken) ?? disposal, cancellationToken);
+    }
+
+    /// <summary>
+    /// MSG-SALE-25 when a line would take more kg off its lot than the lot holds (the weighed kg are the truth, owner decision of 29/11/2026). The lots are marked changed, so a parallel sale, disposal or
+    /// close of one of them makes one of the two saves fail instead of both taking the same kg.
+    /// </summary>
+    private async Task<AppError?> EnsureStockAsync(Prepared prepared, IReadOnlyList<(Guid ProductId, Guid LotId, decimal Kg)> givenBack, CancellationToken cancellationToken)
+    {
+        prepared.Lines.Select(l => l.Lot).DistinctBy(l => l.Id).ToList().ForEach(unitOfWork.MarkChanged);
+        return await lotStock.EnsureAvailableAsync(prepared.Lines.Select(l => new ProductLotTake(l.ProductId, l.Lot, l.Kg)), givenBack, cancellationToken);
     }
 
     /// <summary>Draft → Completed: the status and the kg on the ledger, before the one save.</summary>

@@ -124,6 +124,21 @@ public sealed class HarvestLotLifecycleTests
     }
 
     [Fact]
+    public async Task A_close_of_an_oversold_lot_adds_no_kg_so_the_oversale_stays_visible()
+    {
+        var lot = Lot(StatusIds.HarvestLot.Open);
+        await Lines().WeighAsync(lot, "B01", Weighed(100m, 50m), CancellationToken.None);
+        Sell(lot, milky, 130m);
+        Sell(lot, fat, 20m);
+
+        Assert.Null(await Statuses().CloseSoldWholeLotAsync(lot, Day, Guid.NewGuid()));
+
+        var close = Assert.Single(stock.Rows, r => r.Kind == ProductStockMovementKind.LotClose);
+        Assert.Equal((fat, -30m), (close.ProductId, close.QuantityKg));
+        Assert.Equal((-30m, 0m), (OnHand(milky, lot), OnHand(fat, lot)));
+    }
+
+    [Fact]
     public async Task A_sold_whole_lot_close_sees_the_sale_rows_of_the_same_request()
     {
         var lot = Lot(StatusIds.HarvestLot.Open);
