@@ -23,6 +23,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         var who = await access.CurrentAsync(cancellationToken);
         var names = new Dictionary<Guid, string>();
         var vouchers = new Dictionary<Guid, string>();
+        IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records = new Dictionary<Guid, WorkDayPlanRecordRow>();
         if (detail)
         {
             var ids = list.SelectMany(p => p.Members.Select(m => m.ConfirmedByAccountId).Concat(p.OutsiderHires.Select(h => h.PaidByAccountId))).OfType<Guid>().Distinct().ToList();
@@ -33,14 +34,16 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
 
             vouchers = (await plans.VoucherCodesAsync(list.SelectMany(p => p.OutsiderHires).Select(h => h.CashVoucherId).OfType<Guid>().ToList(), cancellationToken))
                 .ToDictionary(x => x.Key, x => x.Value);
+            records = await plans.RecordsOfAsync(list.Select(p => p.Id).ToList(), cancellationToken);
         }
 
         var today = timeProvider.Today();
-        return list.Select(p => ViewOf(p, who, detail, names, vouchers, today)).ToList();
+        return list.Select(p => ViewOf(p, who, detail, names, vouchers, records, today)).ToList();
     }
 
     private static WorkDayPlanItem ViewOf(
-        WorkDayPlan p, AccountAccess? who, bool detail, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers, DateOnly today)
+        WorkDayPlan p, AccountAccess? who, bool detail, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers,
+        IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records, DateOnly today)
     {
         var confirmed = p.Members.Count(m => m.IsConfirmed);
         var outsiders = p.OutsiderHires.Sum(h => h.People);
@@ -67,7 +70,8 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             new WorkDayPlanStaffingView(p.RequiredPeople, confirmed, outsiders, present, Math.Max(0, p.RequiredPeople - present), p.Members.Count(m => m.State == WorkDayMemberState.Invited), present >= p.RequiredPeople),
             p.Note, p.CompletedAt, p.CancelledAt, p.CancelReason, allowed, p.CreatedAt, RowVersionGuard.Encode(p.RowVersion),
             detail ? p.Members.OrderBy(m => m.Employee.FullName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Id).Select(m => MemberOf(m, names)).ToList() : null,
-            detail ? p.OutsiderHires.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).Select(h => OutsiderOf(h, names, vouchers)).ToList() : null);
+            detail ? p.OutsiderHires.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).Select(h => OutsiderOf(h, names, vouchers)).ToList() : null,
+            records.TryGetValue(p.Id, out var record) ? new WorkDayPlanRecordRef(record.Kind, record.Id, record.Code, record.CycleId) : null);
     }
 
     private static WorkDayMemberView MemberOf(WorkDayPlanMember m, IReadOnlyDictionary<Guid, string> names) => new(

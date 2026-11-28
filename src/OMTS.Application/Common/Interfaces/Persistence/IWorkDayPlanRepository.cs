@@ -10,6 +10,9 @@ public sealed record WorkDayPlanFilter(DateOnly From, DateOnly To, IReadOnlyColl
 /// <summary>The outsider lines a list reads: the plan days (null = any), the zones of the plans (null = every zone) and whether they are paid (null = both).</summary>
 public sealed record OutsiderHireFilter(DateOnly? From, DateOnly? To, IReadOnlyCollection<Guid>? ZoneIds, bool? Paid);
 
+/// <summary>The record a seeding or nursery plan produced: <c>Kind</c> is <c>SeedingRecord</c> or <c>NurseryBatch</c>; <c>Code</c> is the batch code (a seeding session has none); <c>CycleId</c> is the cycle of a seeding session.</summary>
+public sealed record WorkDayPlanRecordRow(Guid PlanId, string Kind, Guid Id, string? Code, Guid? CycleId);
+
 public interface IWorkDayPlanRepository
 {
     // ---- The older plan of one raft and one job type (api/work-plans) ----
@@ -58,6 +61,9 @@ public interface IWorkDayPlanRepository
 
     /// <summary>The code of a cash voucher by id, for the answer of an outsider line.</summary>
     Task<IReadOnlyDictionary<Guid, string>> VoucherCodesAsync(IReadOnlyCollection<Guid> voucherIds, CancellationToken ct);
+
+    /// <summary>The seeding session or nursery batch recorded from each of these plans (one at most per plan), untracked.</summary>
+    Task<IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>> RecordsOfAsync(IReadOnlyCollection<Guid> planIds, CancellationToken ct);
 
     void AddMember(WorkDayPlanMember member);
     void RemoveMember(WorkDayPlanMember member);

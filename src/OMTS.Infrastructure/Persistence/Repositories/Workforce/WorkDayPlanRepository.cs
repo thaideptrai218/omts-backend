@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Domain.Constants;
+using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
@@ -136,6 +137,32 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
         return ids.Count == 0
             ? new Dictionary<Guid, string>()
             : await db.CashVouchers.AsNoTracking().Where(v => ids.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.Code, ct);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>> RecordsOfAsync(IReadOnlyCollection<Guid> planIds, CancellationToken ct)
+    {
+        var ids = planIds.Distinct().ToList();
+        var rows = new Dictionary<Guid, WorkDayPlanRecordRow>();
+        if (ids.Count == 0)
+        {
+            return rows;
+        }
+
+        var sessions = await db.Set<SeedingRecord>().AsNoTracking().Where(r => r.WorkDayPlanId != null && ids.Contains(r.WorkDayPlanId.Value))
+            .Select(r => new { PlanId = r.WorkDayPlanId!.Value, r.Id, r.CycleId }).ToListAsync(ct);
+        foreach (var session in sessions)
+        {
+            rows[session.PlanId] = new WorkDayPlanRecordRow(session.PlanId, "SeedingRecord", session.Id, null, session.CycleId);
+        }
+
+        var batches = await db.Set<NurseryBatch>().AsNoTracking().Where(b => b.WorkDayPlanId != null && ids.Contains(b.WorkDayPlanId.Value))
+            .Select(b => new { PlanId = b.WorkDayPlanId!.Value, b.Id, b.Code }).ToListAsync(ct);
+        foreach (var batch in batches)
+        {
+            rows[batch.PlanId] = new WorkDayPlanRecordRow(batch.PlanId, "NurseryBatch", batch.Id, batch.Code, null);
+        }
+
+        return rows;
     }
 
     public void AddMember(WorkDayPlanMember member) => db.Set<WorkDayPlanMember>().Add(member);

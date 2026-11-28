@@ -56,6 +56,7 @@ public sealed class WorkDayPlanStaffingServiceTests
         public WorkDayPlan Plan { get; }
         public List<WorkDayPlanMember> Removed { get; } = [];
         public List<string> Notices { get; } = [];
+        public Dictionary<Guid, WorkDayPlanRecordRow> Records { get; } = [];
         public FakeAuditEventRepository Audit { get; } = new();
         public int Saves { get; private set; }
 
@@ -157,6 +158,7 @@ public sealed class WorkDayPlanStaffingServiceTests
             };
             h["ListMembersOnDayAsync"] = _ => (IReadOnlyList<WorkDayPlanMember>)new List<WorkDayPlanMember>();
             h["VoucherCodesAsync"] = _ => (IReadOnlyDictionary<Guid, string>)new Dictionary<Guid, string>();
+            h["RecordsOfAsync"] = _ => (IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>)f.Records;
             h["ListPlanIdsWithOverdueInvitationsAsync"] = _ => (IReadOnlyList<Guid>)new List<Guid> { f.Plan.Id };
         });
         var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accountsStub, StubProxy.Create<IZoneRecipientQuery>(_ => { }));
@@ -219,6 +221,24 @@ public sealed class WorkDayPlanStaffingServiceTests
 
         Assert.Equal(WorkDayPlanStatus.Ready, done.Value!.Status);
         Assert.Equal(2, f.Store.Rows.Count);
+    }
+
+    [Fact]
+    public async Task The_detail_names_the_record_made_from_the_plan_and_none_before()
+    {
+        var f = new Fixture(required: 1);
+        var lan = f.Invited(f.Lan);
+        var services = Build(f, Owner());
+
+        var before = await services.Staffing.ConfirmAsync(f.Plan.Id, lan.Id, Confirm(), default);
+        Assert.Null(before.Value!.Record);
+
+        var recordId = Guid.NewGuid();
+        var cycleId = Guid.NewGuid();
+        f.Records[f.Plan.Id] = new WorkDayPlanRecordRow(f.Plan.Id, "SeedingRecord", recordId, null, cycleId);
+        var after = await services.Staffing.ConfirmAsync(f.Plan.Id, lan.Id, Confirm(), default);
+
+        Assert.Equal(("SeedingRecord", recordId, cycleId), (after.Value!.Record!.Kind, after.Value.Record.Id, after.Value.Record.CycleId));
     }
 
     [Fact]

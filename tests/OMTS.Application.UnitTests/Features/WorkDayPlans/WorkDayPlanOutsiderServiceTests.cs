@@ -83,6 +83,7 @@ public sealed class WorkDayPlanOutsiderServiceTests
                 };
                 h["RemoveOutsider"] = a => { RemovedHires.Add((PlanOutsiderHire)a[0]!); return null; };
                 h["VoucherCodesAsync"] = a => (IReadOnlyDictionary<Guid, string>)Vouchers.ToDictionary(v => v.Id, v => v.Code);
+                h["RecordsOfAsync"] = _ => (IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>)new Dictionary<Guid, WorkDayPlanRecordRow>();
             });
             var vouchers = StubProxy.Create<ICashVoucherRepository>(h =>
             {
