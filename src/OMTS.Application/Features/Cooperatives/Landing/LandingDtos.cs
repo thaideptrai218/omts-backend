@@ -22,3 +22,6 @@ public sealed record LandingPublicView(
     IReadOnlyList<LandingPublicPhoto> Photos,
     IReadOnlyList<ProvenanceProduct> Products,
     string? FeaturedQrToken);
+
+/// <summary>Where the provenance page of a typed invoice code is: {site}/origin/{QrToken}.</summary>
+public sealed record TraceLookup(string QrToken);

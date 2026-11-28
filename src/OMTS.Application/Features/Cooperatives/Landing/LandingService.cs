@@ -168,6 +168,14 @@ public sealed class LandingService(
         return new LandingPublicView(block, photos, products, token);
     }
 
+    /// <summary>The QR token of the invoice a buyer typed the code of; a cancelled invoice and an invoice without a QR code are not found.</summary>
+    public async Task<Result<TraceLookup>> LookupAsync(string invoiceCode, CancellationToken cancellationToken)
+    {
+        var code = invoiceCode.Trim().ToUpperInvariant();
+        var token = code.Length is > 0 and <= 20 ? await landing.QrTokenOfAsync(code, cancellationToken) : null;
+        return token is null ? AppError.NotFound : new TraceLookup(token);
+    }
+
     private async Task<LandingSettingsView> ViewAsync(Cooperative cooperative, CancellationToken cancellationToken)
     {
         var views = new List<LandingPhotoView>();

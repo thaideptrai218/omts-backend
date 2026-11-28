@@ -22,6 +22,15 @@ public sealed class LandingController(LandingService landing) : ControllerBase
     public async Task<IActionResult> Public(CancellationToken cancellationToken) =>
         (await landing.PublicAsync(cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>The lookup form of the public site. Invoice codes run in sequence, so it has its own, lower limit per client.</summary>
+    [HttpGet("api/public/trace-lookup/{invoiceCode}")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitingExtensions.TraceLookups)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType<TraceLookup>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Lookup(string invoiceCode, CancellationToken cancellationToken) =>
+        (await landing.LookupAsync(invoiceCode, cancellationToken)).ToActionResult(Ok);
+
     [HttpGet("api/cooperative/landing")]
     [Authorize]
     [RequireCooperativeOwner]
