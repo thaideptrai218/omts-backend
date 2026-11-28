@@ -16,6 +16,12 @@ public enum SalesInvoiceRestPayment
 
     /// <summary>The rest is paid with the VietQR code of the invoice: the sale waits for the transfer (SALE-05 steps 7-8, SALE-05.7).</summary>
     VietQr,
+
+    /// <summary>
+    /// The rest is paid by bank transfer to the VietQR code shown before the sale is saved, with the invoice code as the content (POST sales-invoices/transfer-qr). The invoice is saved now and takes what
+    /// already arrived with its code; what has not arrived yet stays on the customer debt until the transfer pays the invoice. A walk-in customer waits for the money.
+    /// </summary>
+    Transfer,
 }
 
 /// <summary>One line as the seller enters it: the unit price is the price of the order line (the sale price of the unit without one) when left out.</summary>

@@ -482,6 +482,13 @@ public static class UserMessages
         Parameters = new Dictionary<string, object?> { ["lot_code"] = lotCode, ["available_kg"] = availableKg, ["requested_kg"] = requestedKg },
     };
 
+    /// <summary>MSG-SALE-26: a walk-in customer owes nothing, so a sale paid by transfer waits until the money arrived with the invoice code.</summary>
+    public static UserMessage TransferNotReceivedYet(string invoiceCode, decimal receivedAmount, decimal waitingAmount) => new(
+        Sale26, $"Chưa nhận đủ tiền chuyển khoản cho hóa đơn {invoiceCode}: đã nhận {Vnd(receivedAmount)} đ, còn thiếu {Vnd(waitingAmount)} đ. Khách lẻ không ghi nợ được: chờ tiền về hoặc thu phần còn lại bằng tiền mặt.")
+    {
+        Parameters = new Dictionary<string, object?> { ["invoice_code"] = invoiceCode, ["received_amount"] = receivedAmount, ["waiting_amount"] = waitingAmount },
+    };
+
     /// <summary>MSG-HARVEST-05 (GFR-05): the next daily close check closes this lot still for sale.</summary>
     /// <param name="closeDate">The day of that check: the lot is closed at its start.</param>
     public static UserMessage HarvestLotAutoCloseWarning(string lotCode, string raftCode, DateOnly closeDate) => new(

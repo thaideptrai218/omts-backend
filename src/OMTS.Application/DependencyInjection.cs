@@ -463,6 +463,7 @@ public static class DependencyInjection
         services.AddScoped<SalesInvoiceEditWriter>();
         services.AddScoped<SalesInvoiceEditService>();
         services.AddScoped<SalesInvoiceDraftService>();
+        services.AddScoped<SalesInvoiceTransferService>();
         services.AddScoped<SalesInvoiceCorrectionPlanner>();
         services.AddScoped<SalesInvoiceCorrectionWriter>();
         services.AddScoped<SalesInvoiceCorrectionService>();

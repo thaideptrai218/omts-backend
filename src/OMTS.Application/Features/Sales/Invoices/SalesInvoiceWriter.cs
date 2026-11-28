@@ -32,6 +32,7 @@ public sealed class SalesInvoiceWriter(
     public const string CreatedAction = "SalesInvoice.Created";
     public const string PaymentRecordedAction = "CustomerPayment.Recorded";
     public const string CodeUnusedAction = "SalesInvoice.CodeUnused";
+    public const string TransferTakenAction = "CustomerPayment.TakenByInvoice";
 
     /// <param name="sellerOnTransfer">
     /// Set when the bank notification saves a sale paid by VietQR (GFR-08): the Zone Manager who sold it, who is then the creator, the collector of the cash part and the actor
@@ -109,6 +110,11 @@ public sealed class SalesInvoiceWriter(
             RecordCash(invoice, decision.Cash.Recorded, paymentCode, today, creator, sellerOnTransfer);
         }
 
+        foreach (var transfer in facts.ReceivedTransfers ?? [])
+        {
+            TakeTransfer(invoice, transfer, now);
+        }
+
         // BR-HARVEST-04: a ticked lot is closed with the reason Sold whole lot and a leftover of 0, naming this invoice, so only it reopens the lot.
         foreach (var lot in facts.Lots.Where(l => !entries.NotSoldWholeLotIds.Contains(l.Id) && (sellerOnTransfer is null || l.IsForSale)))
         {
@@ -134,6 +140,30 @@ public sealed class SalesInvoiceWriter(
             After = new { InvoiceCode = code, PaymentCode = paymentCode },
             Reason = reason,
         });
+
+    /// <summary>
+    /// "Chuyển khoản": a transfer that arrived with the invoice code before the invoice existed (it waited without a customer) becomes a Completed payment of the invoice, as if it had arrived after
+    /// (BankTransferNoticeService pays an existing invoice the same way). It is marked changed, so the Accountant settling it at this moment and this save cannot both win.
+    /// </summary>
+    private void TakeTransfer(SalesInvoice invoice, CustomerPayment transfer, DateTimeOffset now)
+    {
+        var before = statusCatalog.CodeOf(transfer.StatusId);
+        transfer.InvoiceId = invoice.Id;
+        transfer.Invoice = invoice;
+        transfer.CustomerId = invoice.CustomerId;
+        transfer.TransferInvoiceCode = null;
+        transfer.StatusId = StatusIds.CustomerPayment.Completed;
+        transfer.ConfirmedAt = now;
+        unitOfWork.MarkChanged(transfer);
+        invoice.Payments.Add(transfer);
+        audit.Record(new AuditEntry(TransferTakenAction, PaymentRecordType)
+        {
+            RecordId = transfer.Id,
+            RecordCode = transfer.Code,
+            Before = new { Status = before },
+            After = new { Status = statusCatalog.CodeOf(transfer.StatusId), InvoiceCode = invoice.Code, transfer.CustomerId, transfer.Amount, transfer.BankReference },
+        });
+    }
 
     private void RecordCash(SalesInvoice invoice, decimal amount, string code, DateOnly today, Guid collector, Guid? actor)
     {

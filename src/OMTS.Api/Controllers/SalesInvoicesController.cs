@@ -18,7 +18,8 @@ namespace OMTS.Api.Controllers;
 [Authorize]
 public sealed class SalesInvoicesController(
     SalesInvoiceService invoices, SalesInvoiceReadService reads, SalesInvoiceSendingService sending, SalesInvoiceSearchService search, SalesInvoiceExportService exports,
-    SalesInvoiceCorrectionService corrections, SalesInvoiceCancellationService cancellations, SalesInvoiceEditService edits, SalesInvoiceCodeService codes, PendingSaleService pendingSales)
+    SalesInvoiceCorrectionService corrections, SalesInvoiceCancellationService cancellations, SalesInvoiceEditService edits, SalesInvoiceCodeService codes, PendingSaleService pendingSales,
+    SalesInvoiceTransferService transfers)
     : ControllerBase
 {
     /// <summary>
@@ -83,6 +84,23 @@ public sealed class SalesInvoicesController(
     [ProducesResponseType<PendingSaleView>(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> Create(CreateSalesInvoiceRequest request, CancellationToken cancellationToken) =>
         (await invoices.CreateAsync(request, cancellationToken)).ToActionResult(SavedOrAwaiting);
+
+    /// <summary>
+    /// "Chuyển khoản" at the port: keeps the invoice code (the one given, or the next) and makes the VietQR code of the amount for the receiving bank account, with the invoice code as the content.
+    /// Called again with the same code when the amount changes. 409 MSG-SALE-13 without a receiving bank account; 409 MSG-GEN-02 when an invoice already holds the code.
+    /// </summary>
+    [HttpPost("transfer-qr")]
+    [RequirePermission(PermissionFunctions.SalesInvoices, PermissionAction.Create, PermissionScope.AnyZone)]
+    [ProducesResponseType<SalesInvoiceTransferQr>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> TransferQr(SalesInvoiceTransferQrRequest request, CancellationToken cancellationToken) =>
+        (await transfers.QrAsync(request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>Polled by the sale screen: what arrived by transfer with the invoice code and no invoice yet; the screen saves the sale once it is enough.</summary>
+    [HttpGet("transfer-received")]
+    [RequirePermission(PermissionFunctions.SalesInvoices, PermissionAction.Create, PermissionScope.AnyZone)]
+    [ProducesResponseType<SalesInvoiceTransferReceived>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> TransferReceived([FromQuery] string? code, CancellationToken cancellationToken) =>
+        (await transfers.ReceivedAsync(code, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>The sales of the caller's zones still awaiting their VietQR transfer, oldest first.</summary>
     [HttpGet("pending")]
