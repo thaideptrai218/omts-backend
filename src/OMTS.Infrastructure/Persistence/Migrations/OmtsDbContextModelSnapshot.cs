@@ -874,6 +874,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("WorkDayPlanId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("ZoneId")
                         .HasColumnType("uniqueidentifier");
 
@@ -893,6 +896,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("SeedLotLineId");
 
                     b.HasIndex("StatusId");
+
+                    b.HasIndex("WorkDayPlanId");
 
                     b.HasIndex("ZoneId", "StatusId", "StartDate");
 
@@ -1023,6 +1028,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("WorkDayPlanId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("IssueId");
@@ -1034,6 +1042,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("ResponsibleAccountId");
 
                     b.HasIndex("SeedLotLineId");
+
+                    b.HasIndex("WorkDayPlanId");
 
                     b.HasIndex("CycleId", "SeedingDate");
 
@@ -9244,6 +9254,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OMTS.Domain.Entities.Labor.WorkDayPlan", null)
+                        .WithMany()
+                        .HasForeignKey("WorkDayPlanId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
                         .WithMany()
                         .HasForeignKey("ZoneId")
@@ -9323,6 +9338,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SeedLotLineId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Labor.WorkDayPlan", null)
+                        .WithMany()
+                        .HasForeignKey("WorkDayPlanId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Cycle");
 

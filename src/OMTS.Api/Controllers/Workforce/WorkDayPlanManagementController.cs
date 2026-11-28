@@ -18,16 +18,27 @@ namespace OMTS.Api.Controllers.Workforce;
 [Route("api/work-day-plans")]
 public sealed class WorkDayPlanManagementController(WorkDayPlanCrudService plans, WorkDayPlanStaffingService staffing, WorkDayPlanOutsiderService outsiders) : ControllerBase
 {
-    /// <summary>The plans of the days <c>from</c> to <c>to</c> (at most 62 days) in the zones of <c>zoneIds</c> (the header zone filter; none = every zone the caller sees), by date then code, without members.</summary>
+    /// <summary>
+    /// The plans of the days <c>from</c> to <c>to</c> (at most 62 days) in the zones of <c>zoneIds</c> (the header zone filter; none = every zone the caller sees), by date then code, without members. The reads (this list, the
+    /// plan and <c>day-options</c>) are open to the Owner, a Zone Manager (WORK_ASSIGNMENTS in some zone) and the Accountant (read only); the service answers 403 to anyone else.
+    /// </summary>
     [HttpGet]
-    [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.View, PermissionScope.AnyZone)]
     [ProducesResponseType<IReadOnlyList<WorkDayPlanItem>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] WorkDayPlanListQuery query, CancellationToken cancellationToken) =>
         (await plans.ListAsync(query, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>The plans of one day the caller can staff and that are not over: the plans to invite someone into.</summary>
+    /// <summary>
+    /// The outsider lines (people hired outside) with their plan, for the list of lines to pay: <c>paid</c> (false = still to pay; left out = both), <c>from</c> and <c>to</c> (plan days, any when left out) and <c>zoneIds</c>
+    /// (none = every zone). Plans that are cancelled are left out. Needs the right to read payroll: the Owner and the Accountant. Paying is <c>POST {id}/outsiders/{outsiderId}/pay</c>.
+    /// </summary>
+    [HttpGet("outsider-hires")]
+    [RequirePermission(PermissionFunctions.Payroll, PermissionAction.View, PermissionScope.NoZone)]
+    [ProducesResponseType<IReadOnlyList<OutsiderHireListItem>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> OutsiderHires([FromQuery] OutsiderHireListQuery query, CancellationToken cancellationToken) =>
+        (await outsiders.ListAsync(query, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>The plans of one day the caller can staff and that are not over: the plans to invite someone into. The Accountant reads the plans of the day that are not over, though it cannot staff them.</summary>
     [HttpGet("day-options")]
-    [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
     [ProducesResponseType<IReadOnlyList<WorkDayPlanItem>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> DayOptions([FromQuery] WorkDayPlanDayQuery query, CancellationToken cancellationToken) =>
         (await plans.DayOptionsAsync(query, cancellationToken)).ToActionResult(Ok);
@@ -47,7 +58,6 @@ public sealed class WorkDayPlanManagementController(WorkDayPlanCrudService plans
         (await staffing.AvailabilityAsync(date, employeeIds, cancellationToken)).ToActionResult(Ok);
 
     [HttpGet("{id:guid}")]
-    [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.View, PermissionScope.AnyZone)]
     [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) => (await plans.GetAsync(id, cancellationToken)).ToActionResult(Ok);
 

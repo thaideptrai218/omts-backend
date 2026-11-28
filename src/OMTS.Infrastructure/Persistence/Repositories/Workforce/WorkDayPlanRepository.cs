@@ -98,6 +98,35 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
             .Where(h => h.Plan.WorkDate >= from && h.Plan.WorkDate <= to && h.Plan.Status != WorkDayPlanStatus.Cancelled)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<PlanOutsiderHire>> ListOutsiderLinesAsync(OutsiderHireFilter filter, CancellationToken ct)
+    {
+        var lines = db.Set<PlanOutsiderHire>().AsNoTracking()
+            .Include(h => h.Plan).ThenInclude(p => p.Zone)
+            .Include(h => h.Plan).ThenInclude(p => p.Raft)
+            .Where(h => h.Plan.Status != WorkDayPlanStatus.Cancelled);
+        if (filter.From is { } from)
+        {
+            lines = lines.Where(h => h.Plan.WorkDate >= from);
+        }
+
+        if (filter.To is { } to)
+        {
+            lines = lines.Where(h => h.Plan.WorkDate <= to);
+        }
+
+        if (filter.ZoneIds is { } zoneIds)
+        {
+            lines = lines.Where(h => zoneIds.Contains(h.Plan.ZoneId));
+        }
+
+        if (filter.Paid is { } paid)
+        {
+            lines = paid ? lines.Where(h => h.CashVoucherId != null) : lines.Where(h => h.CashVoucherId == null);
+        }
+
+        return await lines.OrderBy(h => h.Plan.WorkDate).ThenBy(h => h.Plan.Code).ThenBy(h => h.CreatedAt).ThenBy(h => h.Id).ToListAsync(ct);
+    }
+
     public Task<PlanOutsiderHire?> GetOutsiderForEditAsync(Guid id, CancellationToken ct) =>
         db.Set<PlanOutsiderHire>().Include(h => h.Plan).FirstOrDefaultAsync(h => h.Id == id, ct);
 

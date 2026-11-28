@@ -239,6 +239,9 @@ public static class DependencyInjection
         services.AddSingleton<WaterMeasurementOverdueJob>();
         services.AddHostedService<WaterMeasurementOverdueHostedService>();
 
+        // Work-day plans: the check-in and recording gates (on unless WorkPlans:RequirePlan is false)
+        services.AddOptions<OMTS.Application.Features.WorkDayPlans.WorkPlanOptions>().Bind(configuration.GetSection(OMTS.Application.Features.WorkDayPlans.WorkPlanOptions.SectionName));
+
         // LABOR-01: Left from the day after the last working day
         services.AddOptions<EmploymentEndOptions>().Bind(configuration.GetSection(EmploymentEndOptions.SectionName));
         services.AddSingleton<EmploymentEndJob>();

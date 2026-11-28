@@ -54,7 +54,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             CanComplete: p.Status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress && p.WorkDate <= today && p.Kind != WorkDayPlanKind.Harvest && mayStaff,
             CanStaff: open && mayStaff,
             CanSetRequiredPeople: open && mayEdit,
-            CanPayOutsiders: open && mayStaff && who is not null && WorkDayPlanAccess.MayPayOutsiders(who));
+            CanPayOutsiders: p.Status != WorkDayPlanStatus.Cancelled && who is not null && WorkDayPlanAccess.MayPayOutsiders(who));
         return new WorkDayPlanItem(
             p.Id, p.Code, p.Kind, p.Status, p.WorkDate, p.StartsAt, p.ExpectedEndAt,
             new WorkDayPlanZoneRef(p.Zone.Id, p.Zone.Code, p.Zone.Name),

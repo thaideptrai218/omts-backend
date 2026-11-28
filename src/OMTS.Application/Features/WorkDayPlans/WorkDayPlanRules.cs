@@ -175,6 +175,13 @@ public static class WorkDayPlanRules
         return false;
     }
 
+    /// <summary>The work of the plan is done: Completed, stamped with the time.</summary>
+    public static void MarkCompleted(WorkDayPlan plan, DateTimeOffset now)
+    {
+        plan.Status = WorkDayPlanStatus.Completed;
+        plan.CompletedAt = now;
+    }
+
     /// <summary>The Vietnamese name of a status, for messages.</summary>
     public static string StatusName(WorkDayPlanStatus status) => status switch
     {

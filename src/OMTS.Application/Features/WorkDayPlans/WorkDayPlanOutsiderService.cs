@@ -5,6 +5,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.CashBook;
 using OMTS.Application.Features.Purchasing.Payments;
 using OMTS.Domain.Constants;
@@ -36,6 +37,45 @@ public sealed class WorkDayPlanOutsiderService(
     TimeProvider timeProvider)
 {
     private const string RecordType = nameof(WorkDayPlan);
+
+    /// <summary>
+    /// The outsider lines of the plans that are not cancelled, with their plan, for the list of lines to pay (<c>paid=false</c>): the Owner and the Accountant (who read payroll). Read only: paying is <see cref="PayAsync"/>.
+    /// Zones as in the list of plans (<c>zoneIds</c>, none = every zone). 400 on <c>Period</c> when <c>to</c> is before <c>from</c>.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<OutsiderHireListItem>>> ListAsync(OutsiderHireListQuery query, CancellationToken cancellationToken)
+    {
+        var who = await access.CurrentAsync(cancellationToken);
+        if (who is null || !(who.IsCooperativeOwner || WorkDayPlanAccess.ReadsAsAccountant(who)))
+        {
+            return AppError.Forbidden;
+        }
+
+        if (query.From is { } from && query.To is { } to && to < from)
+        {
+            return AppError.Invalid("Period");
+        }
+
+        var chosen = PermittedZones.Choose(null, query.ZoneIds);
+        if (!chosen.IsSuccess)
+        {
+            return chosen.Error!;
+        }
+
+        var found = await plans.ListOutsiderLinesAsync(
+            new OutsiderHireFilter(query.From, query.To, chosen.Value!.Count == 0 ? null : chosen.Value, query.Paid), cancellationToken);
+        var names = found.Any(h => h.PaidByAccountId is not null)
+            ? await people.GetDisplayNamesAsync(found.Select(h => h.PaidByAccountId).OfType<Guid>().Distinct().ToList(), cancellationToken)
+            : new Dictionary<Guid, string>();
+        var voucherCodes = found.Any(h => h.CashVoucherId is not null)
+            ? await plans.VoucherCodesAsync(found.Select(h => h.CashVoucherId).OfType<Guid>().Distinct().ToList(), cancellationToken)
+            : new Dictionary<Guid, string>();
+        return Result<IReadOnlyList<OutsiderHireListItem>>.Success(found.Select(h => new OutsiderHireListItem(
+            h.Id, h.PlanId, h.Plan.Code, h.Plan.Kind, h.Plan.Status, h.Plan.WorkDate,
+            new WorkDayPlanZoneRef(h.Plan.Zone.Id, h.Plan.Zone.Code, h.Plan.Zone.Name),
+            h.Plan.Raft is { } raft ? new WorkDayPlanRaftRef(raft.Id, raft.Code) : null,
+            h.People, h.RatePerSession, h.Amount, h.PayeeName, h.Note, h.IsPaid, h.CashVoucherId, h.CashVoucherId is { } v ? voucherCodes.GetValueOrDefault(v) : null,
+            h.PaidAt, h.PaidByAccountId is { } by ? names.GetValueOrDefault(by) : null, RowVersionGuard.Encode(h.RowVersion))).ToList());
+    }
 
     public async Task<Result<WorkDayPlanItem>> AddAsync(Guid planId, SaveOutsiderHireRequest request, CancellationToken cancellationToken)
     {

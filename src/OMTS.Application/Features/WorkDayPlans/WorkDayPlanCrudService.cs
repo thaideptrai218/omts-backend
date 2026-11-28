@@ -47,7 +47,7 @@ public sealed class WorkDayPlanCrudService(
     public async Task<Result<IReadOnlyList<WorkDayPlanItem>>> ListAsync(WorkDayPlanListQuery query, CancellationToken cancellationToken)
     {
         var who = await access.CurrentAsync(cancellationToken);
-        if (who is null)
+        if (who is null || !WorkDayPlanAccess.MayRead(who))
         {
             return AppError.Forbidden;
         }
@@ -64,7 +64,7 @@ public sealed class WorkDayPlanCrudService(
     public async Task<Result<IReadOnlyList<WorkDayPlanItem>>> DayOptionsAsync(WorkDayPlanDayQuery query, CancellationToken cancellationToken)
     {
         var who = await access.CurrentAsync(cancellationToken);
-        if (who is null)
+        if (who is null || !WorkDayPlanAccess.MayReadDay(who))
         {
             return AppError.Forbidden;
         }
@@ -75,16 +75,23 @@ public sealed class WorkDayPlanCrudService(
         }
 
         var all = await ReadAsync(who, query.Date, query.Date, query.ZoneIds, null, null, cancellationToken);
+        // The Accountant reads the plans of the day that are not over, though it cannot staff them.
+        var reader = WorkDayPlanAccess.ReadsAsAccountant(who);
         return all.IsSuccess
-            ? Result<IReadOnlyList<WorkDayPlanItem>>.Success(all.Value!.Where(p => p.Allowed.CanStaff).ToList())
+            ? Result<IReadOnlyList<WorkDayPlanItem>>.Success(all.Value!.Where(p => p.Allowed.CanStaff || reader && WorkDayPlanRules.Open(p.Status)).ToList())
             : all.Error!;
     }
 
     public async Task<Result<WorkDayPlanItem>> GetAsync(Guid id, CancellationToken cancellationToken)
     {
         var who = await access.CurrentAsync(cancellationToken);
-        var plan = who is null ? null : await plans.GetForEditAsync(id, cancellationToken);
-        return plan is null || !WorkDayPlanAccess.MaySee(who!, plan) ? AppError.NotFound : await views.DetailAsync(plan, cancellationToken);
+        if (who is null || !WorkDayPlanAccess.MayRead(who))
+        {
+            return AppError.Forbidden;
+        }
+
+        var plan = await plans.GetForEditAsync(id, cancellationToken);
+        return plan is null || !WorkDayPlanAccess.MaySee(who, plan) ? AppError.NotFound : await views.DetailAsync(plan, cancellationToken);
     }
 
     /// <summary>The people who can be in charge of a plan in the zone (the caller; for the Owner also the Zone Managers of the zone).</summary>
@@ -108,7 +115,8 @@ public sealed class WorkDayPlanCrudService(
             return chosen.Error!;
         }
 
-        var narrowed = who.PermittedZonesFor(PermissionFunctions.WorkAssignments, PermissionAction.View).Narrow(chosen.Value);
+        var permitted = WorkDayPlanAccess.ReadsAsAccountant(who) ? PermittedZones.Everywhere : who.PermittedZonesFor(PermissionFunctions.WorkAssignments, PermissionAction.View);
+        var narrowed = permitted.Narrow(chosen.Value);
         if (narrowed.IsEmpty)
         {
             return Result<IReadOnlyList<WorkDayPlanItem>>.Success([]);

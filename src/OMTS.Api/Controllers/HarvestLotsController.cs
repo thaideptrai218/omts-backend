@@ -55,7 +55,7 @@ public sealed class HarvestLotsController(
             form.ConfirmOverPlan, form.OverPlanReason,
             FormNumbers.Crew(form.Crew, form.ReplaceCrew, out var crewUnreadable), crewUnreadable,
             LanePercents(form.LanePercents, out var percentsUnreadable), percentsUnreadable,
-            productLines, linesAreUnreadable, planLineId, planLineGiven && planLineId is null);
+            productLines, linesAreUnreadable, planLineId, planLineGiven && planLineId is null, form.WorkDayPlanId);
         return (await recording.RecordAsync(raftId, request, await form.Photos.ToIncomingFilesAsync(cancellationToken), cancellationToken))
             .ToActionResult(r => StatusCode(StatusCodes.Status201Created, r));
     }

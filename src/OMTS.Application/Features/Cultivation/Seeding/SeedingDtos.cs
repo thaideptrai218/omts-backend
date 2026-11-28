@@ -12,10 +12,11 @@ namespace OMTS.Application.Features.Cultivation.Seeding;
 /// <param name="OtherFilePart">A file came in a part not named <c>photos</c>: refused, so no photo is dropped without a word.</param>
 /// <param name="Crew">The employees who worked on the session (decision of 17/11/2026), optional: null when none was sent (a correction then leaves the crew as it is); an empty list clears it.</param>
 /// <param name="CrewUnreadable">An id was sent that is not a GUID.</param>
+/// <param name="WorkDayPlanId">The work-day plan (Kế hoạch ngày làm) of the raft the session is recorded from: required while the plan requirement is on (409 PLAN_REQUIRED). The crew is then the people of the plan and <paramref name="Crew"/> is ignored; the plan is completed by the session.</param>
 public sealed record RecordSeedingRequest(
     DateOnly? SeedingDate, Guid? SeedLotId, IReadOnlyList<int>? LaneNumbers, decimal? Quantity, bool ConfirmOverPlan = false, string? OverPlanReason = null,
     IReadOnlyDictionary<int, decimal>? LanePercents = null, bool LanePercentsUnreadable = false, bool OtherFilePart = false,
-    IReadOnlyList<Guid>? Crew = null, bool CrewUnreadable = false, Guid? ResponsibleAccountId = null);
+    IReadOnlyList<Guid>? Crew = null, bool CrewUnreadable = false, Guid? ResponsibleAccountId = null, Guid? WorkDayPlanId = null);
 
 /// <summary>
 /// CYCLE-02.2: the session as it should be, with the reason and the version read (NFR-09). <paramref name="ChangesPhotos"/> is true when the form sent <c>keepPhotoIds</c> or <c>photos</c>: the photos then become exactly the ones

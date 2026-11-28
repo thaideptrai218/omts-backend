@@ -9,6 +9,7 @@ using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Farming;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
@@ -28,6 +29,7 @@ public sealed class AttendanceRecordingService(
     IWorkEmployeeReader employeeReader,
     IEmployeeRequestRepository requests,
     IWorkDayPlanRepository workPlans,
+    WorkDayPlanGates planGates,
     ZoneAccessGuard zones,
     PayPeriodLock payPeriods,
     IAttendanceQrCodes qrCodes,
@@ -65,9 +67,8 @@ public sealed class AttendanceRecordingService(
         // The row names the first job period of the day; the worker may have been moved since. Attendance belongs to the zone of the CURRENT period, so that is the zone checked (a1 to a3 of the
         // review of 13/11/2026), the same period the crew start reads.
         var periods = await assignments.ListOfEmployeesAsync([assignment.EmployeeId], assignment.Date, cancellationToken);
-        var currentZone = periods.Count == 0
-            ? assignment.ZoneId
-            : periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last().ZoneId;
+        var current = periods.Count == 0 ? assignment : periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last();
+        var currentZone = current.ZoneId;
         if (!await zones.AllowsAsync(PermissionFunctions.Attendance, PermissionAction.Create, currentZone, cancellationToken))
         {
             return AppError.Forbidden;
@@ -79,6 +80,12 @@ public sealed class AttendanceRecordingService(
         if (day != today && !await IsOpenOvernightShiftAsync(assignment, isCheckIn, today, cancellationToken))
         {
             return AppError.Invalid("Date (today only)");
+        }
+
+        // A field job is checked in only on a work-day plan that has its people (409 with a reasonCode); a check-out is never refused.
+        if (isCheckIn && await planGates.CheckInAsync([current], cancellationToken) is { } noPlan)
+        {
+            return noPlan;
         }
 
         var employee = (await employeeReader.GetForWorkAsync([assignment.EmployeeId], cancellationToken))[0];
@@ -176,6 +183,13 @@ public sealed class AttendanceRecordingService(
         if (!await zones.AllowsAsync(PermissionFunctions.Attendance, PermissionAction.Create, zoneId, cancellationToken))
         {
             return AppError.Forbidden;
+        }
+
+        // The crew starts only when every person is on a work-day plan that has its people: all or none, as the check-in is.
+        var latest = crew.GroupBy(p => p.EmployeeId).Select(g => g.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last()).ToList();
+        if (await planGates.CheckInAsync(latest, cancellationToken) is { } noPlan)
+        {
+            return noPlan;
         }
 
         var people = await employeeReader.GetForWorkAsync(ids, cancellationToken);

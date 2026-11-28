@@ -38,7 +38,7 @@ public class HarvestPlanOwnerExecutorTests(AuthApiFactory factory) : IClassFixtu
         var raft = await factory.SeededRaftAsync();
         var draft = await raft.Owner.Client.CreatePlanAsync(PlanBody(PlanLine(raft.RaftId, [1])));
 
-        var refused = await raft.Owner.Client.PostAsJsonAsync($"{PlanRoute}/{draft.Id()}/assign", new { executor = 7 });
+        var refused = await raft.Owner.Client.AssignPlanAsync(draft.Id(), draft, new { executor = 7 });
 
         Assert.Equal("Executor", await refused.PlanFieldAsync(HttpStatusCode.BadRequest, "MSG-GEN-01"));
         Assert.Equal(StatusIds.HarvestPlan.Draft, (await raft.Owner.Client.GetPlanAsync(draft.Id())).StatusId());

@@ -41,6 +41,9 @@ public class SeedingRecord : AuditableEntity
     /// <summary>"Người phụ trách": the account named as responsible, a label only. Null when nobody was named.</summary>
     public Guid? ResponsibleAccountId { get; set; }
 
+    /// <summary>The work-day plan (Kế hoạch ngày làm) the session was recorded from; it was completed by this session. Null on a session recorded before the plans or with the plan requirement off.</summary>
+    public Guid? WorkDayPlanId { get; set; }
+
     public const int MaxPhotos = 3;
 
     public ICollection<SeedingRecordLane> Lanes { get; set; } = [];

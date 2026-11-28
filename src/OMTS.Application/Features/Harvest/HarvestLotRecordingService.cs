@@ -12,6 +12,7 @@ using OMTS.Application.Features.Cultivation.Progress;
 using OMTS.Application.Features.Farming.Rafts;
 using OMTS.Application.Features.Files;
 using OMTS.Application.Features.Harvest.Plans;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Workforce;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Constants;
@@ -46,6 +47,7 @@ public sealed class HarvestLotRecordingService(
     HarvestLotViews views,
     RecordCrewService crews,
     RecordCrewAssignmentService crewAssignments,
+    WorkDayPlanGates planGates,
     ZoneAccessGuard zoneAccess,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -89,8 +91,17 @@ public sealed class HarvestLotRecordingService(
             return AppError.Conflict(UserMessages.HarvestNeedsPlan);
         }
 
+        // The lot is recorded from the work-day plan of its line, which must have its people (409 with a reasonCode); the crew is then the people of the plan.
+        PlanRecording? plan = null;
         if (planned.Value is not null)
         {
+            var (recording, gateError) = planGates.ForHarvestLine(planned.Value.Line, request.WorkDayPlanId);
+            if (gateError is not null)
+            {
+                return gateError;
+            }
+
+            plan = recording;
             request = WithPlannedLanes(request, raft, open!.States, planned.Value.Line);
         }
 
@@ -117,7 +128,7 @@ public sealed class HarvestLotRecordingService(
             return wrongProduct;
         }
 
-        if ((await crews.ReadAsync(request.Crew, request.CrewUnreadable, cancellationToken)).Error is { } wrongCrew)
+        if (plan is null && (await crews.ReadAsync(request.Crew, request.CrewUnreadable, cancellationToken)).Error is { } wrongCrew)
         {
             return wrongCrew;
         }
@@ -203,8 +214,16 @@ public sealed class HarvestLotRecordingService(
             return AppError.Conflict(UserMessages.HarvestNeedsPlan);
         }
 
+        PlanRecording? plan = null;
         if (planned.Value is not null)
         {
+            var (recording, gateError) = planGates.ForHarvestLine(planned.Value.Line, request.WorkDayPlanId);
+            if (gateError is not null)
+            {
+                return gateError;
+            }
+
+            plan = recording;
             request = WithPlannedLanes(request, raft, open!.States, planned.Value.Line);
         }
 
@@ -230,7 +249,10 @@ public sealed class HarvestLotRecordingService(
             return wrongProduct;
         }
 
-        var (crew, crewError) = await crews.ReadAsync(request.Crew, request.CrewUnreadable, cancellationToken);
+        // With a plan the crew sent is ignored: the people of the plan worked on it.
+        var (crew, crewError) = plan is null
+            ? await crews.ReadAsync(request.Crew, request.CrewUnreadable, cancellationToken)
+            : ((IReadOnlyList<Employee>?)plan.Crew, (AppError?)null);
         if (crewError is not null)
         {
             return crewError;
@@ -285,7 +307,7 @@ public sealed class HarvestLotRecordingService(
             await notifier.CloseReminderAsync(cycle, raft, recorder, cancellationToken);
         }
 
-        return new PreparedLot(lot, cycle, raft, everyHarvested, planned.Value?.Line.ExpectedCageCount, HarvestPlanCages.Warnings(planned.Value?.Line, fields.CageCount), crewAdded);
+        return new PreparedLot(lot, cycle, raft, everyHarvested, planned.Value?.Line.ExpectedCageCount, HarvestPlanCages.Warnings(planned.Value?.Line, fields.CageCount), plan is null ? crewAdded : []);
     }
 
     /// <summary>The line of the plan the lot is recorded from (none when the form names none); the plan is read again on every attempt, so a line recorded or a lane left out meanwhile is told.</summary>

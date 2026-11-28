@@ -24,8 +24,19 @@ public sealed class WorkDayPlanAccess(WorkPlanAccessService workPlanAccess, IWor
 {
     public Task<AccountAccess?> CurrentAsync(CancellationToken cancellationToken) => workPlanAccess.CurrentAsync(cancellationToken);
 
+    /// <summary>The Accountant (anyone who reads payroll) reads every plan and the lines hired outside, to pay them; it changes nothing.</summary>
+    public static bool ReadsAsAccountant(AccountAccess who) => who.Allows(PermissionFunctions.Payroll, PermissionAction.View, PermissionScope.NoZone, null);
+
+    /// <summary>The caller reads plans: the Owner, the Accountant, or a Zone Manager with WORK_ASSIGNMENTS View in some zone.</summary>
+    public static bool MayRead(AccountAccess who) =>
+        who.IsCooperativeOwner || ReadsAsAccountant(who) || !who.PermittedZonesFor(PermissionFunctions.WorkAssignments, PermissionAction.View).IsEmpty;
+
+    /// <summary>The caller reads the plans of a day for the "invite into a plan" picker: those who staff in some zone, and the Accountant (read only).</summary>
+    public static bool MayReadDay(AccountAccess who) =>
+        who.IsCooperativeOwner || ReadsAsAccountant(who) || !who.PermittedZonesFor(PermissionFunctions.WorkAssignments, PermissionAction.Create).IsEmpty;
+
     public static bool MaySee(AccountAccess who, WorkDayPlan plan) =>
-        who.IsCooperativeOwner || HarvestVisible(plan) && who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.View, PermissionScope.ZoneScoped, plan.ZoneId);
+        who.IsCooperativeOwner || ReadsAsAccountant(who) || HarvestVisible(plan) && who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.View, PermissionScope.ZoneScoped, plan.ZoneId);
 
     /// <summary>Invite, confirm, take off and add outsiders.</summary>
     public static bool MayStaff(AccountAccess who, WorkDayPlan plan) =>

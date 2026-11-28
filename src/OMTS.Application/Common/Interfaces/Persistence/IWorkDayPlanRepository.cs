@@ -7,6 +7,9 @@ namespace OMTS.Application.Common.Interfaces.Persistence;
 /// <summary>The plans a list reads: the days, the zones (null = every zone), and optionally one kind and one status.</summary>
 public sealed record WorkDayPlanFilter(DateOnly From, DateOnly To, IReadOnlyCollection<Guid>? ZoneIds, WorkDayPlanKind? Kind, WorkDayPlanStatus? Status);
 
+/// <summary>The outsider lines a list reads: the plan days (null = any), the zones of the plans (null = every zone) and whether they are paid (null = both).</summary>
+public sealed record OutsiderHireFilter(DateOnly? From, DateOnly? To, IReadOnlyCollection<Guid>? ZoneIds, bool? Paid);
+
 public interface IWorkDayPlanRepository
 {
     // ---- The older plan of one raft and one job type (api/work-plans) ----
@@ -46,6 +49,9 @@ public interface IWorkDayPlanRepository
 
     /// <summary>The outsider lines of the plans of the days that are not cancelled, with their plan, untracked.</summary>
     Task<IReadOnlyList<PlanOutsiderHire>> ListOutsiderHiresAsync(DateOnly from, DateOnly to, CancellationToken ct);
+
+    /// <summary>The outsider lines of the plans that are not cancelled, with their plan, zone and raft, untracked, by plan date, plan code and creation.</summary>
+    Task<IReadOnlyList<PlanOutsiderHire>> ListOutsiderLinesAsync(OutsiderHireFilter filter, CancellationToken ct);
 
     /// <summary>The outsider line with its plan (and the plan's people), tracked.</summary>
     Task<PlanOutsiderHire?> GetOutsiderForEditAsync(Guid id, CancellationToken ct);

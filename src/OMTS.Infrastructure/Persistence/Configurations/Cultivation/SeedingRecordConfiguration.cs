@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Farming;
+using OMTS.Domain.Entities.Labor;
 
 namespace OMTS.Infrastructure.Persistence.Configurations.Cultivation;
 
@@ -17,6 +18,9 @@ internal sealed class SeedingRecordConfiguration : IEntityTypeConfiguration<Seed
         // The nursery batch the seed came from; null on a session of a cycle started the old way.
         builder.HasOne<NurseryBatch>().WithMany().HasForeignKey(x => x.NurseryBatchId);
         builder.HasIndex(x => x.NurseryBatchId);
+        // The work-day plan the session was recorded from; a plan with a record cannot be deleted.
+        builder.HasOne<WorkDayPlan>().WithMany().HasForeignKey(x => x.WorkDayPlanId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.WorkDayPlanId);
         builder.ReferencesAccount(nameof(SeedingRecord.RecordedByAccountId));
         builder.ReferencesAccount(nameof(SeedingRecord.ResponsibleAccountId));
         builder.Property(x => x.Quantity).HasPrecision(18, 3);

@@ -29,6 +29,14 @@ public sealed record PlanOutsiderHireView(
     Guid Id, int People, decimal RatePerSession, decimal Amount, string? PayeeName, string? Note, bool Paid, Guid? CashVoucherId, string? CashVoucherCode,
     DateTimeOffset? PaidAt, string? PaidBy, string RowVersion);
 
+/// <summary>The outsider lines to list: <c>paid</c> (both when left out), the plan days <c>from</c> and <c>to</c> (any when left out) and the zones <c>zoneIds</c> (every zone when none).</summary>
+public sealed record OutsiderHireListQuery(bool? Paid = null, DateOnly? From = null, DateOnly? To = null, Guid[]? ZoneIds = null);
+
+/// <summary>An outsider line with its plan, for the list of lines to pay: the plan (code, kind, day, raft or zone), the people, rate, amount and payee, and the voucher once paid.</summary>
+public sealed record OutsiderHireListItem(
+    Guid Id, Guid PlanId, string PlanCode, WorkDayPlanKind Kind, WorkDayPlanStatus PlanStatus, DateOnly WorkDate, WorkDayPlanZoneRef Zone, WorkDayPlanRaftRef? Raft,
+    int People, decimal RatePerSession, decimal Amount, string? PayeeName, string? Note, bool Paid, Guid? CashVoucherId, string? CashVoucherCode, DateTimeOffset? PaidAt, string? PaidBy, string RowVersion);
+
 /// <summary>A work-day plan. <c>members</c> and <c>outsiders</c> are filled by the detail routes and null in lists.</summary>
 public sealed record WorkDayPlanItem(
     Guid Id,

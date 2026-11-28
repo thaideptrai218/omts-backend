@@ -21,11 +21,12 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="OverPlanReason">As <paramref name="ConfirmOverPlan"/>: accepted and ignored.</param>
 /// <param name="Crew">The employees who worked on the trip (decision of 12/11/2026), optional: null when none was sent (a correction then leaves the crew as it is); an empty list clears it.</param>
 /// <param name="CrewUnreadable">An id was sent that is not a GUID.</param>
+/// <param name="WorkDayPlanId">The work-day plan of the line the lot is recorded from; optional, it can only be the plan of that line (409 PLAN_MISMATCH otherwise). The crew is the people of the line's plan and <paramref name="Crew"/> is ignored.</param>
 public sealed record RecordHarvestRequest(
     IReadOnlyList<int>? LaneNumbers, IReadOnlyList<int>? FinishedLaneNumbers, decimal? CageCount, decimal? EstimatedKg, bool EstimatedKgIsUnreadable = false, bool OtherFilePart = false,
     bool ConfirmOverPlan = false, string? OverPlanReason = null, IReadOnlyList<Guid>? Crew = null, bool CrewUnreadable = false,
     IReadOnlyDictionary<int, decimal>? LanePercents = null, bool LanePercentsUnreadable = false,
-    IReadOnlyList<HarvestProductLineInput>? ProductLines = null, bool ProductLinesAreUnreadable = false, Guid? HarvestPlanLineId = null, bool HarvestPlanLineIsUnreadable = false);
+    IReadOnlyList<HarvestProductLineInput>? ProductLines = null, bool ProductLinesAreUnreadable = false, Guid? HarvestPlanLineId = null, bool HarvestPlanLineIsUnreadable = false, Guid? WorkDayPlanId = null);
 
 /// <summary>The harvest plan (KHT) a lot was recorded from; the lot code does not change.</summary>
 public sealed record HarvestLotPlanRef(Guid Id, string Code);

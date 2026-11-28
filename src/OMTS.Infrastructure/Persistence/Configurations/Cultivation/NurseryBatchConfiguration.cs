@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OMTS.Domain.Entities.Cultivation;
+using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Entities.Purchasing;
 
 namespace OMTS.Infrastructure.Persistence.Configurations.Cultivation;
@@ -26,6 +27,9 @@ internal sealed class NurseryBatchConfiguration : IEntityTypeConfiguration<Nurse
         builder.Property(x => x.CancelReason).HasMaxLength(Lengths.Reason);
         builder.HasIndex(x => new { x.ZoneId, x.StatusId, x.StartDate });
         builder.HasIndex(x => x.SeedLotLineId);
+        // The work-day plan the batch was started from; a plan with a batch cannot be deleted.
+        builder.HasOne<WorkDayPlan>().WithMany().HasForeignKey(x => x.WorkDayPlanId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.WorkDayPlanId);
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_NurseryBatch_QuantityIn", "[QuantityIn] > 0");
