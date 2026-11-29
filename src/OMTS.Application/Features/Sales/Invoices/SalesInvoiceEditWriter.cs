@@ -50,6 +50,7 @@ public sealed class SalesInvoiceEditWriter(
         invoice.Code = plan.Code;
         invoice.Note = plan.Note;
         invoice.Subtotal = plan.Subtotal;
+        invoice.VatTotal = plan.VatTotal;
         invoice.DiscountAmount = plan.Discount;
         invoice.DiscountDecidedByOwner = plan.Discount > 0m;
         invoice.OtherCharges = plan.OtherCharges;
@@ -138,6 +139,8 @@ public sealed class SalesInvoiceEditWriter(
             line.ListPrice = edited.ListPrice;
             line.PriceSource = edited.PriceSource;
             line.Amount = edited.Amount;
+            edited.Vat.ApplyTo(line);
+            line.VatAmount = edited.VatAmount;
             line.SoldWholeLot = edited.SoldWholeLot;
             line.HarvestLot = edited.Lot;
             if (i >= existing.Count)
@@ -166,13 +169,14 @@ public sealed class SalesInvoiceEditWriter(
         invoice.Note,
         invoice.CustomerId,
         invoice.Subtotal,
+        invoice.VatTotal,
         Discount = invoice.DiscountAmount,
         invoice.OtherCharges,
         invoice.PriceCutTotal,
         invoice.Total,
         Lines = lines.OrderBy(l => l.LineNumber).Select(l => new
         {
-            l.LineNumber, l.ProductId, l.HarvestLotId, l.SalesOrderLineId, l.UnitId, l.Quantity, l.Kg, l.UnitPrice, l.ListPrice, l.PriceSource, l.Amount, l.SoldWholeLot,
+            l.LineNumber, l.ProductId, l.HarvestLotId, l.SalesOrderLineId, l.UnitId, l.Quantity, l.Kg, l.UnitPrice, l.ListPrice, l.PriceSource, l.Amount, l.VatRateName, l.VatPercent, l.VatAmount, l.SoldWholeLot,
         }).ToList(),
     };
 }

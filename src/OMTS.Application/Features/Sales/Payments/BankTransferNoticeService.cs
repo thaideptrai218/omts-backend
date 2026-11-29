@@ -35,7 +35,6 @@ public sealed class BankTransferNoticeService(
     ISalesInvoiceRepository invoices,
     IPendingSaleRepository pendingSales,
     ICustomerRepository customers,
-    ICashAccountRepository cashAccounts,
     PendingSaleCompletion completion,
     TransferPaymentWriter transferWriter,
     CustomerPaymentCodeService paymentCodes,
@@ -222,11 +221,9 @@ public sealed class BankTransferNoticeService(
         return BankTransferOutcome.CompletedPayment;
     }
 
-    /// <summary>The cash account that is the cooperative's receiving bank account, the one every VietQR code pays into; null when the cash book holds none.</summary>
+    /// <summary>The cash account the cooperative chose as its receiving bank account, the one every VietQR code pays into; null while none is chosen.</summary>
     private async Task<Guid?> ReceivingCashAccountAsync(CancellationToken cancellationToken) =>
-        (await cooperatives.GetCurrentAsync(cancellationToken))?.BankAccount is { } receiving
-            ? (await cashAccounts.FindBankAccountAsync(receiving.BankBin, receiving.AccountNumber, cancellationToken))?.Id
-            : null;
+        (await cooperatives.GetCurrentAsync(cancellationToken))?.ReceivingCashAccountId;
 
     private async Task<BankTransferOutcome> RecordAsync(BankTransferNotice notice, string code, string paymentCode, CancellationToken cancellationToken)
     {

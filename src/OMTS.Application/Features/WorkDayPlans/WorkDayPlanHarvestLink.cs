@@ -11,9 +11,12 @@ using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.WorkDayPlans;
 
+/// <summary>What a harvest plan line asks of its work-day plan: the people needed and the person in charge; null = leave as it is (a new plan starts with 1 person and the default person in charge).</summary>
+public sealed record HarvestLineStaffing(int? RequiredPeople, Guid? ResponsibleAccountId);
+
 /// <summary>
 /// Each line of a harvest plan (KHT) has exactly one work-day plan of kind Harvest, made, moved and cancelled with the line: its day and time are the planned time of the harvest plan, its place the raft of the line, its
-/// person in charge the Zone Manager of the raft's zone when the Zone Managers harvest (the Owner otherwise or when the zone has none). The harvest plan cannot be handed out ("Giao") until every one of its plans is full
+/// person in charge the one the Owner names on the line (an Owner or a Zone Manager of the raft's zone), else the Zone Manager of the zone (the Owner when the zone has none). The harvest plan cannot be handed out ("Giao") until every one of its plans is full
 /// (<see cref="GateAssign"/>). Nothing here saves: the harvest plan service saves with its own change.
 /// </summary>
 public sealed class WorkDayPlanHarvestLink(
@@ -28,26 +31,38 @@ public sealed class WorkDayPlanHarvestLink(
     IUnitOfWork unitOfWork)
 {
     /// <summary>
-    /// Makes the plan of every line that has none, and gives a line the number of people asked for (<paramref name="requiredByLine"/> by line number; a new plan starts with 1, which keeps it short until people are chosen).
-    /// The lines come with their plan (<see cref="HarvestPlanLine.WorkDayPlan"/>) loaded.
+    /// Makes the plan of every line that has none, and gives a line the people and the person in charge asked for (<paramref name="staffingByLine"/> by line number; a new plan starts with 1 person, which keeps it short until
+    /// people are chosen, and with the Zone Manager of the raft's zone in charge, the Owner when the zone has none). The lines come with their plan (<see cref="HarvestPlanLine.WorkDayPlan"/>) loaded.
     /// </summary>
-    public async Task EnsurePlansAsync(HarvestPlan harvest, IReadOnlyDictionary<int, int?> requiredByLine, CancellationToken cancellationToken)
+    public async Task EnsurePlansAsync(HarvestPlan harvest, IReadOnlyDictionary<int, HarvestLineStaffing> staffingByLine, CancellationToken cancellationToken)
     {
         foreach (var line in harvest.Lines.OrderBy(l => l.LineNumber))
         {
-            var asked = requiredByLine.GetValueOrDefault(line.LineNumber);
+            var (asked, inCharge) = staffingByLine.GetValueOrDefault(line.LineNumber) ?? new HarvestLineStaffing(null, null);
             if (line.WorkDayPlan is { } existing)
             {
-                if (asked is { } people && people != existing.RequiredPeople && WorkDayPlanRules.Open(existing.Status))
+                if (!WorkDayPlanRules.Open(existing.Status))
+                {
+                    continue;
+                }
+
+                if (asked is { } people && people != existing.RequiredPeople)
                 {
                     existing.RequiredPeople = people;
                     await settler.SettleAsync(existing, cancellationToken);
                 }
 
+                if (inCharge is { } who && who != existing.ResponsibleAccountId && await access.InChargeOfHarvestAsync(existing.ZoneId, who, cancellationToken) is { } account)
+                {
+                    (existing.ResponsibleAccountId, existing.ResponsibleAccount) = (account.Id, account);
+                    unitOfWork.MarkChanged(existing);
+                }
+
                 continue;
             }
 
-            var responsible = await access.ResponsibleForHarvestAsync(line.Raft.ZoneId, harvest.Executor, user.AccountId, cancellationToken) ?? harvest.CreatedByAccountId;
+            var chosen = inCharge is { } named ? await access.InChargeOfHarvestAsync(line.Raft.ZoneId, named, cancellationToken) : null;
+            var responsible = chosen?.Id ?? await access.ResponsibleForHarvestAsync(line.Raft.ZoneId, harvest.Executor, user.AccountId, cancellationToken) ?? harvest.CreatedByAccountId;
             var plan = new WorkDayPlan
             {
                 Code = await codes.NextAsync(cancellationToken),
@@ -63,6 +78,7 @@ public sealed class WorkDayPlanHarvestLink(
                 HarvestPlanLine = line,
                 CreatorAccountId = user.AccountId ?? harvest.CreatedByAccountId,
                 ResponsibleAccountId = responsible,
+                ResponsibleAccount = chosen!,
                 RequiredPeople = asked ?? 1,
                 ClientOperationId = Guid.NewGuid(),
             };
@@ -123,23 +139,9 @@ public sealed class WorkDayPlanHarvestLink(
         }
     }
 
-    /// <summary>The harvest plan is handed out, so its person in charge is known: the Zone Manager of each raft's zone for the Zone Managers, the Owner for the Owner's own harvest.</summary>
-    public async Task ApplyExecutorAsync(HarvestPlan harvest, CancellationToken cancellationToken)
-    {
-        foreach (var line in harvest.Lines)
-        {
-            if (line.WorkDayPlan is not { } plan || !WorkDayPlanRules.Open(plan.Status))
-            {
-                continue;
-            }
-
-            if (await access.ResponsibleForHarvestAsync(plan.ZoneId, harvest.Executor, user.AccountId, cancellationToken) is { } responsible && responsible != plan.ResponsibleAccountId)
-            {
-                plan.ResponsibleAccountId = responsible;
-                unitOfWork.MarkChanged(plan);
-            }
-        }
-    }
+    /// <summary>The account named to be in charge of a line in <paramref name="zoneId"/>, when it may be (an active Owner or Zone Manager of the zone); otherwise null.</summary>
+    public Task<Domain.Entities.Identity.Account?> InChargeOfHarvestAsync(Guid zoneId, Guid accountId, CancellationToken cancellationToken) =>
+        access.InChargeOfHarvestAsync(zoneId, accountId, cancellationToken);
 
     /// <summary>"Giao" is refused (409 MSG-GEN-09, <c>reasonCode</c> PLAN_SHORT_OF_PEOPLE, the short plans in <c>plans</c>) while any plan of the harvest plan is short of people.</summary>
     public static AppError? GateAssign(HarvestPlan harvest)

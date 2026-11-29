@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Domain.Entities.Purchasing;
+using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Infrastructure.Persistence.Repositories;
@@ -153,6 +154,13 @@ internal sealed class VatRateRepository(OmtsDbContext db) : IVatRateRepository
 
     public async Task<IReadOnlyList<FarmingInputItem>> ItemsOfAsync(Guid rateId, CancellationToken cancellationToken) =>
         await db.FarmingInputItems.Where(i => i.PurchaseVatRateId == rateId).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, int>> ProductCountsAsync(CancellationToken cancellationToken) =>
+        await db.Products.AsNoTracking().Where(p => !p.IsHidden)
+            .GroupBy(p => p.SalesVatRateId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
+
+    public async Task<IReadOnlyList<Product>> ProductsOfAsync(Guid rateId, CancellationToken cancellationToken) =>
+        await db.Products.Where(p => p.SalesVatRateId == rateId).ToListAsync(cancellationToken);
 
     public void Add(VatRate rate) => db.VatRates.Add(rate);
 }

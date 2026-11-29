@@ -35,14 +35,14 @@ public sealed class SalesInvoiceCorrectionPlanner(SalesInvoiceFactsReader factsR
         var customer = chosen.Value ?? invoice.Customer;
         var customerChanged = customer?.Id != invoice.CustomerId;
         var priceCutTotal = invoice.PriceCutTotal + entries.PriceCutAmount;
-        var total = InvoiceMoney.Total(invoice.Subtotal, invoice.DiscountAmount, invoice.OtherCharges, priceCutTotal);
+        var total = InvoiceMoney.Total(invoice.Subtotal, invoice.DiscountAmount, invoice.OtherCharges, priceCutTotal, invoice.VatTotal);
         if (total < 0m)
         {
             return AppError.Invalid("Price cut amount");
         }
 
         // SALE-07.0.E2: amounts that fit their fields one by one can still overflow the columns of the invoice together.
-        if (!InvoiceMoney.TotalsFit(invoice.Subtotal, total, priceCutTotal))
+        if (!InvoiceMoney.TotalsFit(invoice.Subtotal, total, priceCutTotal, invoice.VatTotal))
         {
             return AppError.Invalid("Total");
         }

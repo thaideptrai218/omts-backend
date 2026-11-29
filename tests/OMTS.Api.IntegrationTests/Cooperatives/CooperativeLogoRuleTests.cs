@@ -103,7 +103,7 @@ public class CooperativeLogoRuleTests
     {
         using var api = new AuthApiFactory();
         var cooperative = await api.EnsureCooperativeAsync();
-        await api.UpdateAsync<Cooperative>(cooperative.Id, c => c.BankAccount = new ReceivingBankAccount { BankBin = "970418", BankName = "BIDV", AccountNumber = "TEST00112233", AccountHolderName = "HTX TRUNG NAM" });
+        await api.UseDbAsync(db => db.SetReceivingAccount("970418", "BIDV", "TEST00112233", "HTX TRUNG NAM"));
         var owner = await OwnerAsync(api);
 
         var uploaded = await (await UploadLogoAsync(owner, Png, "logo.png")).Content.ReadFromJsonAsync<JsonElement>();
@@ -116,7 +116,7 @@ public class CooperativeLogoRuleTests
             Assert.DoesNotContain("TEST00112233", body.GetRawText());
         }
 
-        var stored = await api.QueryAsync(db => db.Cooperatives.AsNoTracking().SingleAsync());
+        var stored = await api.QueryAsync(db => db.Cooperatives.AsNoTracking().Include(c => c.ReceivingCashAccount).SingleAsync());
         Assert.Equal(("BIDV", "TEST00112233", "HTX TRUNG NAM"), (stored.BankAccount?.BankName, stored.BankAccount?.AccountNumber, stored.BankAccount?.AccountHolderName));
         Assert.Null(stored.LogoUrl);
     }

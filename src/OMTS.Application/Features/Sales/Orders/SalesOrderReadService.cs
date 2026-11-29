@@ -151,17 +151,17 @@ public sealed class SalesOrderReadService(
         {
             Row("Code", view.Code), Row("Status", view.Status), Row("Ordered at", Local(view.OrderedAt)), Row("Pickup at", view.PickupAt is { } pickup ? Local(pickup) : null),
             Row("Customer code", view.Customer?.Code), Row("Customer", view.Customer?.Name ?? "Walk-in"), Row("Phone", view.Customer?.PhoneNumber),
-            Row("Source", view.Source.ToString()), Row("Received by", view.ReceivedBy.Name), Row("Note", view.Note), Row("Subtotal", view.Subtotal), Row("Discount", view.Discount),
+            Row("Source", view.Source.ToString()), Row("Received by", view.ReceivedBy.Name), Row("Note", view.Note), Row("Subtotal", view.Subtotal), Row("VAT", view.VatTotal), Row("Discount", view.Discount),
             Row("Total", view.Total), Row("Customer paid", view.CustomerPaid),
         };
         var lines = view.Lines.Select(l => (IReadOnlyList<object?>)new List<object?>
         {
-            l.LineNumber, l.ProductCode, l.ProductName, l.UnitName, l.Quantity, l.UnitPrice, l.Amount, l.Note,
+            l.LineNumber, l.ProductCode, l.ProductName, l.UnitName, l.Quantity, l.UnitPrice, l.Amount, l.VatRateName, l.VatAmount, l.Note,
         }).ToList();
         return Write($"sales-order-{view.Code}.xlsx",
         [
             new SpreadsheetSheet("Order", ["Field", "Value"], header),
-            new SpreadsheetSheet("Lines", ["No.", "Product code", "Product", "Unit", "Quantity", "Unit price", "Amount", "Note"], lines),
+            new SpreadsheetSheet("Lines", ["No.", "Product code", "Product", "Unit", "Quantity", "Unit price", "Amount", "VAT rate", "VAT", "Note"], lines),
         ]);
     }
 

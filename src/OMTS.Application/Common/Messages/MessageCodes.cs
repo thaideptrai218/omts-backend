@@ -178,6 +178,9 @@ public static class MessageCodes
     public const string Cash01 = "MSG-CASH-01";
     public const string Cash02 = "MSG-CASH-02";
 
+    /// <summary>Not in the SRS list of 27/10: the bank, number or holder name of the receiving account cannot change while it is chosen (owner decision of 30/11/2026); to be added to the SRS.</summary>
+    public const string Cash03 = "MSG-CASH-03";
+
     public const string Input01 = "MSG-INPUT-01";
     public const string Input02 = "MSG-INPUT-02";
 
@@ -224,7 +227,7 @@ public static class MessageCodes
     /// MSG-SALE-17/18/19/20/21/22/23, the correction and the cancellation of a sales invoice: money owed back and its notice, the profile of a walk-in buyer, the sales return that blocks them, the
     /// total of a walk-in invoice, the cancellation notice and the question on cash collected (SALE-07 and SALE-08 are new in PR 10);
     /// MSG-CLAIM-01/02/03, the new quality claim, its response and a claim that cannot be accepted (CLAIM-01 and CLAIM-02 are new in PR 12);
-    /// MSG-CASH-01/02, the cash book refusals: the VietQR account and the system voucher types are protected;
+    /// MSG-CASH-01/02/03, the cash book refusals: the VietQR account and the system voucher types are protected, and the details of the receiving account cannot change;
     /// MSG-INPUT-01/02, the input issue refusals: an item or seed lot would go below zero, and the system issue types are protected;
     /// MSG-CUSTOMER-01, an invoice that leaves a debt for a customer over the debt limit while the settings do not allow more debt;
     /// MSG-ORDER-01/02/03/04/05/06, the order of goods (DH): an order with an invoice cannot be cancelled, a purchase request already made into an order, a quantity below what was delivered, the notice to the trader that the request became an order, an order that cannot be invoiced any more, and an invoice whose customer or zone is not the order's;
@@ -234,7 +237,7 @@ public static class MessageCodes
     public static readonly IReadOnlySet<string> NewWithoutLegacyCode = new HashSet<string>(StringComparer.Ordinal)
     {
         Account01, Account22, Cycle01, Cycle02, Cycle03, Cycle04, Cycle05, Cycle06, Cycle07, Cycle08, Harvest01, Harvest02, Harvest03, Harvest04, Harvest05, Harvest06, Harvest07, Trace01, Trace02, Trace03, Trace04, Trace05, Trace06,
-        Origin01, Origin02, Origin03, Origin04, Origin05, Gen11, Purchase01, Purchase02, Purchase04, Purchase05, Purchase06, Purchase07, Purchase08, Purchase10, Purchase11, Labor01, Labor02, Labor04, Labor06, Labor07, Labor12, Labor13, Labor14, Labor16, Labor22, Labor23, Labor25, Labor26, Sale01, Sale02, Sale03, Sale04, Sale05, Sale06, Sale07, Sale08, Sale10, Sale11, Sale12, Sale13, Sale14, Sale15, Sale16, Debt01, Debt02, Debt03, Debt04, Debt05, Debt06, Water02, Water04, Claim01, Claim02, Claim03, Claim04, Claim05, Claim06, Cash01, Cash02, Input01, Input02, Customer01, Sale17, Sale18, Sale19, Sale20, Sale21, Sale22, Sale23, Sale24, Sale25, Sale26, Sale27, Sale28, Sale29, Sale30, Labor08, Labor09, Labor17, Labor18, Labor19, Order01, Order02, Order03, Order04, Order05, Order06, Order07, Plan01, Plan02, Plan03, Plan04, Plan05, Plan06, Plan07, Plan08, Labor37,
+        Origin01, Origin02, Origin03, Origin04, Origin05, Gen11, Purchase01, Purchase02, Purchase04, Purchase05, Purchase06, Purchase07, Purchase08, Purchase10, Purchase11, Labor01, Labor02, Labor04, Labor06, Labor07, Labor12, Labor13, Labor14, Labor16, Labor22, Labor23, Labor25, Labor26, Sale01, Sale02, Sale03, Sale04, Sale05, Sale06, Sale07, Sale08, Sale10, Sale11, Sale12, Sale13, Sale14, Sale15, Sale16, Debt01, Debt02, Debt03, Debt04, Debt05, Debt06, Water02, Water04, Claim01, Claim02, Claim03, Claim04, Claim05, Claim06, Cash01, Cash02, Cash03, Input01, Input02, Customer01, Sale17, Sale18, Sale19, Sale20, Sale21, Sale22, Sale23, Sale24, Sale25, Sale26, Sale27, Sale28, Sale29, Sale30, Labor08, Labor09, Labor17, Labor18, Labor19, Order01, Order02, Order03, Order04, Order05, Order06, Order07, Plan01, Plan02, Plan03, Plan04, Plan05, Plan06, Plan07, Plan08, Labor37,
     };
 
     /// <summary>

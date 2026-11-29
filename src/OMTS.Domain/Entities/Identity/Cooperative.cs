@@ -1,4 +1,5 @@
 using OMTS.Domain.Common;
+using OMTS.Domain.Entities.CashBook;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
@@ -52,8 +53,27 @@ public class Cooperative : AuditableEntity
     /// <summary>Introduction in English; the page shows the Vietnamese one when it is empty (BR-ORIGIN-02).</summary>
     public string? IntroductionEn { get; set; }
 
-    /// <summary>The receiving bank account (DEBT-01); null until one is accepted and saved.</summary>
-    public ReceivingBankAccount? BankAccount { get; set; }
+    /// <summary>
+    /// The receiving bank account (DEBT-01): the one active Bank account of the cash book that the VietQR codes pay into; null until one is chosen and accepted. The cash book holds the bank, the number and
+    /// the holder name, so there is no second copy to keep in step.
+    /// </summary>
+    public Guid? ReceivingCashAccountId { get; set; }
+    public CashAccount? ReceivingCashAccount { get; set; }
+
+    /// <summary>When the Payment Notification Service last accepted the receiving account.</summary>
+    public DateTimeOffset? ReceivingAcceptedAt { get; set; }
+
+    /// <summary>The details of the chosen cash account, as the VietQR code and the bank notifications read them; null while none is chosen. Needs <see cref="ReceivingCashAccount"/> loaded.</summary>
+    public ReceivingBankAccount? BankAccount => ReceivingCashAccount is { Kind: CashAccountKind.Bank, BankBin: { } bin } account
+        ? new ReceivingBankAccount
+        {
+            BankBin = bin,
+            BankName = account.ProviderName,
+            AccountNumber = account.AccountNumber,
+            AccountHolderName = account.HolderName,
+            AcceptedAt = ReceivingAcceptedAt ?? default,
+        }
+        : null;
 
     /// <summary>HARVEST-03: greater than 0, 50 when OMTS is first set up. Used only for lots recorded after a change (BR-HARVEST-06).</summary>
     public decimal AverageKgPerCage { get; set; } = 50m;

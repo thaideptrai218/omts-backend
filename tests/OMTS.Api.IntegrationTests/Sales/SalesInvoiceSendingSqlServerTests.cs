@@ -116,10 +116,7 @@ public class SalesInvoiceSendingSqlServerTests
     {
         var setup = await StartAsync();
         await using var _ = setup.Host;
-        await setup.Host.UseDbAsync(db => db.Cooperatives.Single().BankAccount = new ReceivingBankAccount
-        {
-            BankBin = "970000", BankName = SalesInvoiceSendingTestKit.DemoBankName, AccountNumber = SalesInvoiceSendingTestKit.DemoAccountNumber, AccountHolderName = "DEMO", AcceptedAt = DateTimeOffset.UtcNow,
-        });
+        await setup.Host.UseDbAsync(db => db.SetReceivingAccount("970000", SalesInvoiceSendingTestKit.DemoBankName, SalesInvoiceSendingTestKit.DemoAccountNumber, "DEMO"));
         var debtor = await setup.Owner.CreateCustomerAsync();
         var refused = await setup.Owner.CreateCustomerAsync();
         var unpaid = await SellAsync(setup, debtor.Id(), cash: 100_000m, rest: "PayLater");
@@ -142,7 +139,7 @@ public class SalesInvoiceSendingSqlServerTests
         Assert.Equal(((int?)StatusIds.MessageDelivery.NotSent, (string?)null),(nothingSentRow.DeliveryStatusId, nothingSentRow.PhoneNumber));
 
         // A message sent with another account does not count for the current one.
-        await setup.Host.UseDbAsync(db => db.Cooperatives.Single().BankAccount!.AccountNumber = "999900000009");
+        await setup.Host.UseDbAsync(db => db.Cooperatives.Include(c => c.ReceivingCashAccount).Single().ReceivingCashAccount!.AccountNumber = "999900000009");
         Assert.Equal(0, await CountAsync(setup.Host));
     }
 

@@ -21,6 +21,7 @@ namespace OMTS.Application.Features.Sales.Orders;
 public sealed class SalesOrderFromRequestService(
     ISalesOrderRepository orders,
     IProductRepository products,
+    IVatRateRepository vatRates,
     ICooperativeRepository cooperatives,
     ICooperativeOwnerQuery owners,
     SalesOrderCodeService codes,
@@ -68,6 +69,9 @@ public sealed class SalesOrderFromRequestService(
         }
 
         var unit = product.Units.First(u => u.UnitId == line.UnitId);
+        // The price is without VAT: the line takes the sales VAT rate of the product, and the order is the goods plus that VAT.
+        var vat = SalesVat.ProductRate(product.SalesVatRateId, await vatRates.CatalogueAsync(cancellationToken));
+        var vatAmount = SalesVat.LineVat(amount, vat.Percent);
         var pickupAt = BusinessClock.FromLocal(request.PickupDate.ToDateTime(TimeOnly.MinValue));
         var order = new SalesOrder
         {
@@ -83,7 +87,8 @@ public sealed class SalesOrderFromRequestService(
             ReceivedByAccountId = receiver.Value,
             CreatedByAccountId = traderAccountId,
             Subtotal = amount,
-            Total = amount,
+            VatTotal = vatAmount,
+            Total = amount + vatAmount,
             Note = request.Note,
             Code = await codes.NextAsync(cancellationToken),
         };
@@ -100,6 +105,10 @@ public sealed class SalesOrderFromRequestService(
             UnitPrice = line.UnitPrice,
             ListPrice = unit.SalePrice,
             Amount = amount,
+            VatRateId = vat.RateId,
+            VatRateName = vat.Name,
+            VatPercent = vat.Percent,
+            VatAmount = vatAmount,
         });
         orders.Add(order);
         foreach (var added in order.Lines)
@@ -183,8 +192,10 @@ public sealed class SalesOrderFromRequestService(
         line.Quantity = terms.Quantity;
         line.UnitPrice = terms.UnitPrice;
         line.Amount = amount;
+        line.VatAmount = SalesVat.LineVat(amount, line.VatPercent);
         order.Subtotal = amount;
-        order.Total = SalesOrderRules.Total(amount, order.DiscountAmount);
+        order.VatTotal = line.VatAmount;
+        order.Total = SalesOrderRules.Total(amount, order.DiscountAmount, line.VatAmount);
         order.PickupDate = pickupDate;
         order.PickupAt = BusinessClock.FromLocal(pickupDate.ToDateTime(TimeOnly.MinValue));
         unitOfWork.MarkChanged(order);

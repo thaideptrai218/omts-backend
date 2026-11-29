@@ -1,4 +1,5 @@
 using OMTS.Domain.Entities.Purchasing;
+using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Common.Interfaces.Persistence;
@@ -89,6 +90,12 @@ public interface IVatRateRepository
 
     /// <summary>Every item (deleted ones too) that has the rate, tracked: they move to another rate when the rate is deactivated.</summary>
     Task<IReadOnlyList<FarmingInputItem>> ItemsOfAsync(Guid rateId, CancellationToken cancellationToken);
+
+    /// <summary>How many products (not deleted) have each rate as their sales VAT rate; a rate with none is absent.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> ProductCountsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Every product (hidden ones too) that has the rate as its sales VAT rate, tracked: they move to another rate when the rate is deactivated.</summary>
+    Task<IReadOnlyList<Product>> ProductsOfAsync(Guid rateId, CancellationToken cancellationToken);
 
     void Add(VatRate rate);
 }

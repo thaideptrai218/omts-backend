@@ -88,6 +88,7 @@ public sealed class SalesInvoiceCorrectionWriter(
         invoice.CustomerId,
         invoice.PurchaseRequestId,
         invoice.Subtotal,
+        invoice.VatTotal,
         Discount = invoice.DiscountAmount,
         invoice.OtherCharges,
         invoice.PriceCutTotal,

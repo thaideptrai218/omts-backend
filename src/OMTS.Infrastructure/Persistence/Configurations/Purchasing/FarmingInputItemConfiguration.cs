@@ -43,7 +43,7 @@ internal sealed class VatRateConfiguration : IEntityTypeConfiguration<VatRate>
         // SQL Server compares case-insensitively: "kct" and "KCT" are one rate.
         builder.HasIndex(x => x.Name).IsUnique();
         builder.HasData(
-            Seed(VatRateIds.Kct, "KCT", null, isSystem: true, isDefault: false, sortOrder: 0),
+            Seed(VatRateIds.Kct, "KCT", null, isSystem: true, isDefault: false, sortOrder: 0, isSalesDefault: true),
             Seed(VatRateIds.Zero, "0%", 0m, isSystem: false, isDefault: false, sortOrder: 1),
             Seed(VatRateIds.Five, "5%", 5m, isSystem: false, isDefault: false, sortOrder: 2),
             Seed(VatRateIds.Eight, "8%", 8m, isSystem: false, isDefault: false, sortOrder: 3),
@@ -51,7 +51,7 @@ internal sealed class VatRateConfiguration : IEntityTypeConfiguration<VatRate>
     }
 
     // Anonymous objects: the key has no public setter.
-    private static object Seed(Guid id, string name, decimal? percent, bool isSystem, bool isDefault, int sortOrder) => new
+    private static object Seed(Guid id, string name, decimal? percent, bool isSystem, bool isDefault, int sortOrder, bool isSalesDefault = false) => new
     {
         Id = id,
         Name = name,
@@ -59,6 +59,7 @@ internal sealed class VatRateConfiguration : IEntityTypeConfiguration<VatRate>
         IsExempt = percent is null,
         IsSystem = isSystem,
         IsDefault = isDefault,
+        IsSalesDefault = isSalesDefault,
         IsActive = true,
         SortOrder = sortOrder,
         CreatedAt = SeededAt,

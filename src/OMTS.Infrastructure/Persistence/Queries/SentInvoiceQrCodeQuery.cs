@@ -19,7 +19,7 @@ internal sealed class SentInvoiceQrCodeQuery(OmtsDbContext db, CustomerDebtReade
 {
     public async Task<int> CountUnpaidInvoicesWithSentCodesAsync(CancellationToken cancellationToken)
     {
-        var cooperative = await db.Cooperatives.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var cooperative = await db.Cooperatives.AsNoTracking().Include(c => c.ReceivingCashAccount).FirstOrDefaultAsync(cancellationToken);
         if (cooperative?.BankAccount is not { } account)
         {
             return 0;

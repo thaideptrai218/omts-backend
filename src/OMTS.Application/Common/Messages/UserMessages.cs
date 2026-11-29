@@ -1379,9 +1379,13 @@ public static class UserMessages
 
     // ---- MSG-CASH ----
 
-    /// <summary>MSG-CASH-01: the account of the VietQR codes cannot be deleted or put out of use.</summary>
-    public static readonly UserMessage CashAccountIsVietQr = new(
-        Cash01, "Tài khoản đang dùng để nhận VietQR, không thể xóa hoặc ngừng dùng.");
+    /// <summary>MSG-CASH-01: the receiving account of the VietQR codes cannot be deleted or put out of use.</summary>
+    public static readonly UserMessage CashAccountIsReceiving = new(
+        Cash01, "Tài khoản đang là ngân hàng nhận tiền VietQR, không thể xóa hoặc ngừng dùng. Hãy chọn tài khoản khác ở mục Ngân hàng nhận tiền trước.");
+
+    /// <summary>MSG-CASH-03: the bank, the number and the holder name of the receiving account cannot be changed while it is chosen.</summary>
+    public static readonly UserMessage CashAccountReceivingDetailsLocked = new(
+        Cash03, "Tài khoản đang là ngân hàng nhận tiền VietQR, không thể đổi ngân hàng, số tài khoản hoặc tên chủ tài khoản. Hãy chọn tài khoản khác ở mục Ngân hàng nhận tiền, rồi sửa tài khoản này.");
 
     /// <summary>MSG-CASH-02: a system voucher type cannot be edited or deleted.</summary>
     public static readonly UserMessage CashSystemVoucherType = new(

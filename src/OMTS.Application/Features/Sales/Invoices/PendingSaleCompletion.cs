@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Common.Constants;
 using OMTS.Application.Common.Interfaces.Persistence;
@@ -77,12 +78,13 @@ public sealed class PendingSaleCompletion(
         var lines = entries.Lines.Select(e =>
         {
             var price = prices[e.LineNumber];
-            return new PricedLine(e, lineProducts[e.ProductId], byId[e.LotId], resolved.Value![e.LineNumber], price.UnitPrice, price.PriceSource, price.Amount, price.ListPrice);
+            var vat = price.VatRateId is null ? VatSnapshot.Kct : new VatSnapshot(price.VatRateId, price.VatRateName, price.VatPercent);
+            return new PricedLine(e, lineProducts[e.ProductId], byId[e.LotId], resolved.Value![e.LineNumber], price.UnitPrice, price.PriceSource, price.Amount, price.ListPrice, vat, price.VatAmount);
         }).ToList();
         // What the advance of the order covered when the code was shown: the total less the cash and the transfer.
         var advance = customer is null || orderFacts is null ? 0m : Math.Min(orderFacts.AdvanceLeft, Math.Max(0m, snapshot.Total - snapshot.CashRecorded - sale.ToPayAmount));
         var decision = new SalesInvoiceDecision(
-            lines, snapshot.Subtotal, snapshot.Total, new PortCashSplit(sale.CashAmount, 0m, 0m, sale.ToPayAmount), SalesPaymentTerm.PayNow, 0m, sale.ToPayAmount, advance);
+            lines, snapshot.Subtotal, snapshot.Total, new PortCashSplit(sale.CashAmount, 0m, 0m, sale.ToPayAmount), SalesPaymentTerm.PayNow, 0m, sale.ToPayAmount, advance, snapshot.VatTotal);
         var facts = new SalesInvoiceFacts(customer, request, lineProducts, lineLots, sale.ZoneId, snapshot.ByOwner, 0m, resolved.Value!, orderFacts);
 
         var cashCode = sale.CashAmount > 0m ? await paymentCodes.NextAsync(cancellationToken) : null;

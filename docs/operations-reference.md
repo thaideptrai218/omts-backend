@@ -8,7 +8,7 @@ A password you change stays changed: the seed never resets it. The Owner gets `D
 bootstrap temporary password. To get every demo login back, reset the environment with `docker compose down -v`.
 
 The demo data also holds the cooperative profile (with a logo, a cover photo and two certifications: one Valid, one
-expiring within 30 days), a fictional receiving bank account (`000000000001`; skipped with a message when `Payments:Provider` does not accept it, as `None` does not), the zones `DEMO-01`/`DEMO-02` (In Use) and `DEMO-03` (Discontinued), zone licenses (`DEMO-01`:
+expiring within 30 days), a fictional receiving bank account (`000000000001`, made as a Bank account of the cash book and chosen as the receiving one; skipped with a message when `Payments:Provider` does not accept it, as `None` does not), the zones `DEMO-01`/`DEMO-02` (In Use) and `DEMO-03` (Discontinued), zone licenses (`DEMO-01`:
 an expired license replaced by one expiring within 30 days; `DEMO-02`: a valid license and an older expired one), about 10 rafts with lanes per zone (the first five of each In Use zone with an Open cultivation cycle, the first three with cultivation logs by the zone manager), 4 job types with hourly rates (one with a rate still
 to come, one Discontinued), two versions of the attendance settings, 9 employees (codes NV000001–NV000009; one Left, one without a phone number; the 3 seasonal workers have job types),
 payroll headers of the last two months without lines (Finalized: a date up to the end of last month answers `MSG-LABOR-04`),

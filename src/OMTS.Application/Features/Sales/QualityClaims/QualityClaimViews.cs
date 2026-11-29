@@ -28,7 +28,8 @@ public sealed class QualityClaimViews(IQualityClaimRepository claims, IFileStora
                 invoice.Id, invoice.Code, invoice.InvoiceDate, invoice.ZoneId, invoice.Zone.Name, invoice.StatusId, statusCatalog.DisplayNameOf(invoice.StatusId),
                 invoice.Subtotal, invoice.DiscountAmount, invoice.OtherCharges, invoice.PriceCutTotal, invoice.Total,
                 Lines(invoice, withPrices: true),
-                invoice.PriceCuts.OrderBy(p => p.CutDate).Select(p => new QualityClaimPriceCutView(p.CutDate, p.Amount, p.Reason)).ToList()),
+                invoice.PriceCuts.OrderBy(p => p.CutDate).Select(p => new QualityClaimPriceCutView(p.CutDate, p.Amount, p.Reason)).ToList(),
+                invoice.VatTotal),
             sendings.Select(s => new QualityClaimSendingView(
                 s.Channel.ToString(), s.PhoneNumber, s.DeliveryStatusId, s.DeliveryStatusId is { } id ? statusCatalog.DisplayNameOf(id) : null, s.DeliveryStatusAt)).ToList(),
             RowVersionGuard.Encode(claim.RowVersion));

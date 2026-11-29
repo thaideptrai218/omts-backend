@@ -62,12 +62,12 @@ public sealed class MyInvoiceService(
         var allocation = await debts.AllocationAsync(customer.Id, cancellationToken);
         var state = SalesInvoicePaidState.Of(invoice.Id, invoice.StatusId, invoice.Total, customer.Id, ownPayments: 0m, allocation);
         var lines = invoice.Lines.OrderBy(l => l.LineNumber).Select(l => new MyInvoiceLineView(
-            l.LineNumber, l.Product.Name, l.HarvestLot.LotCode, l.Kg, l.UnitPrice, l.Amount)).ToList();
+            l.LineNumber, l.Product.Name, l.HarvestLot.LotCode, l.Kg, l.UnitPrice, l.Amount, l.VatRateName, l.VatPercent, l.VatAmount)).ToList();
         var payments = invoice.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment).OrderBy(p => p.CreatedAt).ThenBy(p => p.Code).Select(p => new MyInvoicePaymentView(
             p.Code, p.Kind, p.Method, p.Amount, p.PaymentDate, p.StatusId, statusCatalog.DisplayNameOf(p.StatusId))).ToList();
         return new MyInvoiceView(
             invoice.Id, invoice.Code, invoice.InvoicedAt, invoice.InvoiceDate, invoice.Zone.Name, invoice.PurchaseRequestId, invoice.PurchaseRequest?.Code, lines,
-            lines.Sum(l => l.Kg), invoice.Subtotal, invoice.DiscountAmount, invoice.OtherCharges, invoice.PriceCutTotal, invoice.Total, invoice.PaymentTerm,
+            lines.Sum(l => l.Kg), invoice.Subtotal, invoice.VatTotal, invoice.DiscountAmount, invoice.OtherCharges, invoice.PriceCutTotal, invoice.Total, invoice.PaymentTerm,
             invoice.StatusId, statusCatalog.DisplayNameOf(invoice.StatusId), state.IsPaid, state.Covered, state.Unpaid, payments, views.QrUrlOf(invoice));
     }
 

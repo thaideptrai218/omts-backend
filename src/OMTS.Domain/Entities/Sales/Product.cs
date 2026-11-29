@@ -1,6 +1,7 @@
 using OMTS.Domain.Common;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Platform;
+using OMTS.Domain.Entities.Purchasing;
 
 namespace OMTS.Domain.Entities.Sales;
 
@@ -36,6 +37,13 @@ public class Product : AuditableEntity, IHasStatus
     /// <summary>Commercial size (shell length, cm), optional: the minimum alone is an exact size, with the maximum a range ("8-12 cm"). 0 &lt; min &lt;= max &lt;= 60.</summary>
     public decimal? SizeMinCm { get; set; }
     public decimal? SizeMaxCm { get; set; }
+
+    /// <summary>
+    /// The output VAT rate a new order line or invoice line of this product starts with ("thuế bán ra"); the list price is without VAT. KCT until the Owner chooses another. A line copies the rate, so editing the
+    /// product or the rate changes no document that exists.
+    /// </summary>
+    public Guid SalesVatRateId { get; set; } = VatRateIds.Kct;
+    public VatRate SalesVatRate { get; set; } = null!;
 
     /// <summary>A deleted product that had history: no list shows it, its documents still name it.</summary>
     public bool IsHidden { get; set; }

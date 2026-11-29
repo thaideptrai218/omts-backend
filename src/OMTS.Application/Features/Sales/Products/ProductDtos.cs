@@ -18,6 +18,7 @@ public sealed record ProductUnitInput(Guid? Id, Guid? UnitId, string? UnitName, 
 /// <param name="Code">1–30 ASCII letters, digits, "-", "_" or "."; unique among product codes and unit codes regardless of letter case.</param>
 /// <param name="CategoryId">A user group, optional.</param>
 /// <param name="Units">The extra units (lồng, thùng…) with their factor in kg; one not listed is removed.</param>
+/// <param name="SalesVatRateId">The output VAT rate of the product ("thuế bán ra"): an active rate of the VAT list (400 MSG-GEN-01 on <c>VAT rate</c> otherwise). The price is without VAT. Left out: an update keeps the rate the product has, a new product takes the sales default rate.</param>
 public sealed record SaveProductRequest(
     string? Name,
     decimal? UnitPrice,
@@ -30,7 +31,8 @@ public sealed record SaveProductRequest(
     decimal? MaxKg = null,
     IReadOnlyList<ProductUnitInput>? Units = null,
     decimal? SizeMinCm = null,
-    decimal? SizeMaxCm = null);
+    decimal? SizeMaxCm = null,
+    Guid? SalesVatRateId = null);
 
 /// <param name="SalePrice">The price of one of this unit; the base unit (kg) carries the list price. Null for a trader.</param>
 public sealed record ProductUnitView(Guid Id, Guid UnitId, string Name, decimal Factor, string Code, bool IsBase, decimal? SalePrice);
@@ -44,6 +46,7 @@ public sealed record ProductPhotoView(Guid Id, string Url);
 /// <param name="Unit">The name of the base unit (kg).</param>
 /// <param name="PhotoUrl">A temporary address of the first photo; null without one (the paged list only).</param>
 /// <param name="OnHandKg">Σ of the ledger in kg; null for a trader.</param>
+/// <param name="SalesVatRateId">The output VAT rate of the product with its name and percent (null percent: KCT); null for a trader, who sees no price.</param>
 /// <param name="IsUsed">On an invoice line, a purchase request, a harvest lot, a disposal or the ledger: deleting the product then hides it.</param>
 public sealed record ProductView(
     Guid Id,
@@ -67,7 +70,10 @@ public sealed record ProductView(
     decimal? OnHandKg,
     bool IsUsed,
     DateTimeOffset CreatedAt,
-    string? CreatedBy);
+    string? CreatedBy,
+    Guid? SalesVatRateId = null,
+    string? SalesVatRateName = null,
+    decimal? SalesVatPercent = null);
 
 /// <summary>A Seed item the product is grown from; read-only, derived from the seed items that name this product.</summary>
 public sealed record ProductSourceSeedView(Guid Id, string Code, string Name);
@@ -97,11 +103,14 @@ public sealed record ProductDetailView(
     DateTimeOffset CreatedAt,
     string? CreatedBy,
     IReadOnlyList<ProductPhotoView> Photos,
-    IReadOnlyList<ProductSourceSeedView> SourceSeeds)
+    IReadOnlyList<ProductSourceSeedView> SourceSeeds,
+    Guid? SalesVatRateId = null,
+    string? SalesVatRateName = null,
+    decimal? SalesVatPercent = null)
 {
     public static ProductDetailView Of(ProductView p, IReadOnlyList<ProductPhotoView> photos, IReadOnlyList<ProductSourceSeedView> sourceSeeds) => new(
         p.Id, p.Name, p.UnitPrice, p.StatusId, p.Status, p.RowVersion, p.Code, p.CategoryId, p.CategoryName, p.Unit, p.Units, p.Description, p.Note,
-        photos.Count > 0 ? photos[0].Url : null, p.MinKg, p.MaxKg, p.SizeMinCm, p.SizeMaxCm, p.OnHandKg, p.IsUsed, p.CreatedAt, p.CreatedBy, photos, sourceSeeds);
+        photos.Count > 0 ? photos[0].Url : null, p.MinKg, p.MaxKg, p.SizeMinCm, p.SizeMaxCm, p.OnHandKg, p.IsUsed, p.CreatedAt, p.CreatedBy, photos, sourceSeeds, p.SalesVatRateId, p.SalesVatRateName, p.SalesVatPercent);
 }
 
 /// <summary>A saved product with MSG-GEN-05 (SALE-11 step 5).</summary>

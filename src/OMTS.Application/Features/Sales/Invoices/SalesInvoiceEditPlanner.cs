@@ -17,11 +17,11 @@ internal sealed record SalesInvoiceEditEntries(
 
 /// <summary>One line of the edited invoice. <paramref name="Lot"/> is loaded with its product lines, so the product ledger can post the line.</summary>
 internal sealed record EditedLine(
-    SalesInvoiceLineEntries Entry, ResolvedLine Resolved, decimal UnitPrice, decimal ListPrice, SalesPriceSource PriceSource, decimal Amount, bool SoldWholeLot, HarvestLot Lot);
+    SalesInvoiceLineEntries Entry, ResolvedLine Resolved, decimal UnitPrice, decimal ListPrice, SalesPriceSource PriceSource, decimal Amount, bool SoldWholeLot, HarvestLot Lot, VatSnapshot Vat, decimal VatAmount);
 
 /// <summary>What the edit will write: the money of the invoice, its lines, the lots whose mark changed, the debt after, what is cut from the advance and the order the invoice delivers.</summary>
 internal sealed record SalesInvoiceEditPlan(
-    string Code, decimal Subtotal, decimal Discount, decimal OtherCharges, decimal Total, string? Note, IReadOnlyList<EditedLine> Lines, IReadOnlyList<HarvestLot> LotsToClose,
+    string Code, decimal Subtotal, decimal VatTotal, decimal Discount, decimal OtherCharges, decimal Total, string? Note, IReadOnlyList<EditedLine> Lines, IReadOnlyList<HarvestLot> LotsToClose,
     IReadOnlyList<HarvestLot> LotsToReopen, IReadOnlyList<CustomerDebtAfterChange> DebtsAfter, AdvanceTrim Trim, SalesOrder? Order);
 
 /// <summary>
@@ -37,6 +37,7 @@ public sealed class SalesInvoiceEditPlanner(
     HarvestLotStatusService lotStatuses,
     HarvestLotAgreementGuard agreements,
     ProductLotStockGuard lotStock,
+    IVatRateRepository vatRates,
     CustomerDebtReader debts)
 {
     internal async Task<Result<SalesInvoiceEditPlan>> PlanAsync(SalesInvoice invoice, SalesInvoiceEditEntries entries, CancellationToken cancellationToken)
@@ -64,14 +65,15 @@ public sealed class SalesInvoiceEditPlanner(
         var subtotal = InvoiceMoney.Subtotal(lines.Value!.Lines.Select(l => l.Amount));
         var discount = entries.Discount ?? invoice.DiscountAmount;
         var otherCharges = entries.OtherCharges ?? invoice.OtherCharges;
-        var total = InvoiceMoney.Total(subtotal, discount, otherCharges, invoice.PriceCutTotal);
+        var vatTotal = SalesVat.Total(lines.Value.Lines.Select(l => l.VatAmount));
+        var total = InvoiceMoney.Total(subtotal, discount, otherCharges, invoice.PriceCutTotal, vatTotal);
         if (total < 0m)
         {
             return AppError.Invalid("Discount");
         }
 
         // Amounts that fit their fields one by one can still overflow the columns of the invoice together.
-        if (!InvoiceMoney.TotalsFit(subtotal, total, invoice.PriceCutTotal))
+        if (!InvoiceMoney.TotalsFit(subtotal, total, invoice.PriceCutTotal, vatTotal))
         {
             return AppError.Invalid("Total");
         }
@@ -103,7 +105,7 @@ public sealed class SalesInvoiceEditPlanner(
 
         var note = entries.NoteSent ? entries.Note : invoice.Note;
         return new SalesInvoiceEditPlan(
-            code, subtotal, discount, otherCharges, total, note, lines.Value.Lines, lines.Value.ToClose, lines.Value.ToReopen, debtsAfter, trim, order);
+            code, subtotal, vatTotal, discount, otherCharges, total, note, lines.Value.Lines, lines.Value.ToClose, lines.Value.ToReopen, debtsAfter, trim, order);
     }
 
     // What the customer owes apart from the advances held for open orders, once the invoice has its new total: the part cut from the advance of an open order stays held, so it is not free credit.
@@ -169,6 +171,7 @@ public sealed class SalesInvoiceEditPlanner(
             return notEnough;
         }
 
+        var vatCatalogue = await vatRates.CatalogueAsync(cancellationToken);
         var lines = new List<EditedLine>();
         foreach (var e in entries.Lines)
         {
@@ -185,7 +188,14 @@ public sealed class SalesInvoiceEditPlanner(
                 return AppError.Invalid($"Line {e.LineNumber} amount");
             }
 
-            lines.Add(new EditedLine(e, line, unitPrice, listPrice, source, amount, !entries.NotSoldWholeLotIds.Contains(e.LotId), byId[e.LotId]));
+            // The rate of the line: the one sent, else the one the line of the same product and unit has, else the one of the order line, else the one of the product.
+            var inherited = line.OrderLine is null ? null : VatSnapshot.Of(line.OrderLine);
+            if (SalesVat.ForLine(e.VatRateId, same is null ? null : VatSnapshot.Of(same), inherited, products.Value![e.ProductId].SalesVatRateId, vatCatalogue) is not { } vat)
+            {
+                return AppError.Invalid($"Line {e.LineNumber} VAT rate");
+            }
+
+            lines.Add(new EditedLine(e, line, unitPrice, listPrice, source, amount, !entries.NotSoldWholeLotIds.Contains(e.LotId), byId[e.LotId], vat, SalesVat.LineVat(amount, vat.Percent)));
         }
 
         // BR-HARVEST-04: only a mark that changed acts on a lot; an unchanged tick leaves it alone whatever its status has become since.

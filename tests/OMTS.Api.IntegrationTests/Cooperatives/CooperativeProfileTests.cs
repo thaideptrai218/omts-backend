@@ -21,7 +21,7 @@ public class CooperativeProfileTests
     {
         using var api = new AuthApiFactory();
         var cooperative = await api.EnsureCooperativeAsync();
-        await api.UpdateAsync<Cooperative>(cooperative.Id, c => c.BankAccount = new ReceivingBankAccount { BankBin = "970436", BankName = "VCB", AccountNumber = "DEMO00000002", AccountHolderName = "HTX" });
+        await api.UseDbAsync(db => db.SetReceivingAccount("970436", "VCB", "DEMO00000002", "HTX"));
         var owner = await OwnerAsync(api);
 
         var before = await owner.GetFromJsonAsync<JsonElement>("/api/cooperative/profile");
@@ -41,7 +41,7 @@ public class CooperativeProfileTests
              "coverPhotoUrl", "introductionVi", "introductionEn", "certifications"],
             preview.EnumerateObject().Select(p => p.Name));
 
-        var stored = await api.QueryAsync(db => db.Cooperatives.AsNoTracking().SingleAsync());
+        var stored = await api.QueryAsync(db => db.Cooperatives.AsNoTracking().Include(c => c.ReceivingCashAccount).SingleAsync());
         Assert.Equal("DEMO00000002", stored.BankAccount?.AccountNumber);
         var actions = await api.QueryAsync(db => db.AuditEvents.Where(e => e.RecordId == cooperative.Id).Select(e => e.Action).ToListAsync());
         Assert.Equal(["Cooperative.Updated"], actions);

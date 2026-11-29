@@ -62,10 +62,10 @@ public sealed record CashSourceDocument(string Kind, Guid Id, string Code);
 // ---- Cash accounts ----
 
 /// <param name="ProviderName">The short name of the bank from the bank list (Bank), or the wallet provider as typed (EWallet).</param>
-/// <param name="IsVietQr">Same bank and number as the cooperative's receiving bank account, the one the VietQR codes pay into.</param>
+/// <param name="IsReceivingAccount">The cooperative's receiving bank account, the one the VietQR codes and the bank notifications pay into (chosen in "Ngân hàng nhận tiền"); it cannot be deleted, put out of use or changed while it is chosen.</param>
 public sealed record CashAccountView(
     Guid Id, CashAccountKind Kind, string? BankBin, string ProviderName, string AccountNumber, string HolderName, string? Note,
-    bool IsActive, bool IsVietQr, string RowVersion);
+    bool IsActive, bool IsReceivingAccount, string RowVersion);
 
 /// <param name="BankBin">Required for a Bank account: a bank of the bank list, which gives the provider name.</param>
 /// <param name="ProviderName">Required for an EWallet; ignored for a Bank account.</param>

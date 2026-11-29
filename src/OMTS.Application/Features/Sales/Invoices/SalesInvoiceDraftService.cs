@@ -11,11 +11,13 @@ using OMTS.Domain.Constants;
 
 namespace OMTS.Application.Features.Sales.Invoices;
 
+/// <param name="VatAmount">The VAT of the proposed amount at the rate of the order line.</param>
 /// <param name="Quantity">What the invoice proposes to deliver: the quantity still to deliver, 0 for a line already delivered in full (it stays so the seller can add to it).</param>
 /// <param name="SuggestedLotId">The lot to take it from: a lot recorded from a harvest plan that serves the order first, then the other open lots of any zone the caller may invoice that hold the product; null when none does.</param>
 public sealed record SalesInvoiceDraftLine(
     Guid SalesOrderLineId, int LineNumber, Guid ProductId, string ProductCode, string ProductName, Guid UnitId, string UnitCode, string UnitName, decimal Factor, decimal OrderedQuantity,
-    decimal DeliveredQuantity, decimal Quantity, decimal UnitPrice, decimal ListPrice, decimal Amount, Guid? SuggestedLotId, string? SuggestedLotCode, bool SuggestedByPlan, decimal? SizeMinCm = null, decimal? SizeMaxCm = null);
+    decimal DeliveredQuantity, decimal Quantity, decimal UnitPrice, decimal ListPrice, decimal Amount, Guid? SuggestedLotId, string? SuggestedLotCode, bool SuggestedByPlan, decimal? SizeMinCm = null, decimal? SizeMaxCm = null,
+    Guid? VatRateId = null, string? VatRateName = null, decimal? VatPercent = null, decimal VatAmount = 0m);
 
 /// <summary>"Xử lý đặt hàng": the invoice an order proposes to make now. Nothing is saved.</summary>
 /// <param name="Zone">The zone the invoice would take: the zone of the first lot proposed (an invoice takes the zone of its first lot); null when no lot is proposed.</param>
@@ -24,7 +26,7 @@ public sealed record SalesInvoiceDraftLine(
 /// <param name="AdvanceUse">The part of the proposed total the advance would pay.</param>
 public sealed record SalesInvoiceDraft(
     SalesInvoiceOrderState Order, SalesInvoiceZoneView? Zone, SalesInvoiceCustomerView? Customer, bool WalkInCustomer, IReadOnlyList<SalesInvoiceDraftLine> Lines, decimal Subtotal,
-    decimal OrderDiscount, decimal DiscountShare, decimal Total, decimal AdvanceLeft, decimal AdvanceUse, string NextCode);
+    decimal OrderDiscount, decimal DiscountShare, decimal Total, decimal AdvanceLeft, decimal AdvanceUse, string NextCode, decimal VatTotal = 0m);
 
 /// <summary>
 /// GET sales-orders/{id}/invoice-draft: the lines still to deliver (ordered less delivered, never below 0) at the price of the order line and in its unit, the lot proposed for each (the lots of the harvest
@@ -68,11 +70,13 @@ public sealed class SalesInvoiceDraftService(
             var lot = lots.FirstOrDefault(x => x.Products.Any(p => p.ProductId == l.ProductId));
             return new SalesInvoiceDraftLine(
                 l.Id, l.LineNumber, l.ProductId, l.Product?.Code ?? string.Empty, l.Product?.Name ?? string.Empty, l.UnitId, l.UnitCode, l.UnitName, l.Factor, l.Quantity,
-                delivered.GetValueOrDefault(l.Id), remaining, l.UnitPrice, l.ListPrice, InvoiceMoney.LineAmount(remaining, l.UnitPrice), lot?.Id, lot?.LotCode, lot?.Suggested ?? false, l.Product?.SizeMinCm, l.Product?.SizeMaxCm);
+                delivered.GetValueOrDefault(l.Id), remaining, l.UnitPrice, l.ListPrice, InvoiceMoney.LineAmount(remaining, l.UnitPrice), lot?.Id, lot?.LotCode, lot?.Suggested ?? false, l.Product?.SizeMinCm, l.Product?.SizeMaxCm,
+                l.VatRateId, l.VatRateName, l.VatPercent, SalesVat.LineVat(InvoiceMoney.LineAmount(remaining, l.UnitPrice), l.VatPercent));
         }).ToList();
         var subtotal = InvoiceMoney.Subtotal(lines.Select(l => l.Amount));
         var share = SalesInvoiceOrderShare.DiscountShare(order.DiscountAmount, order.Subtotal, subtotal, shared);
-        var total = Math.Max(0m, subtotal - share);
+        var vatTotal = SalesVat.Total(lines.Select(l => l.VatAmount));
+        var total = Math.Max(0m, subtotal + vatTotal - share);
         var first = lines.FirstOrDefault(l => l.SuggestedLotId is not null)?.SuggestedLotId is { } firstLotId ? lots.First(l => l.Id == firstLotId) : null;
         var state = new SalesInvoiceOrderState(order.Id, order.Code, order.StatusId, statusCatalog.DisplayNameOf(order.StatusId), CanFinish: false);
         return new SalesInvoiceDraft(
@@ -80,6 +84,6 @@ public sealed class SalesInvoiceDraftService(
             first is null ? null : new SalesInvoiceZoneView(first.ZoneId, first.ZoneCode, first.ZoneName),
             order.Customer is { } c ? new SalesInvoiceCustomerView(c.Id, c.Name, c.PhoneNumber, c.Code) : null,
             order.CustomerId is null,
-            lines, subtotal, order.DiscountAmount, share, total, advanceLeft, Math.Min(advanceLeft, total), await codes.PeekAsync(cancellationToken));
+            lines, subtotal, order.DiscountAmount, share, total, advanceLeft, Math.Min(advanceLeft, total), await codes.PeekAsync(cancellationToken), vatTotal);
     }
 }

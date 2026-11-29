@@ -2,6 +2,7 @@ using OMTS.Domain.Common;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Platform;
+using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Domain.Entities.Sales;
@@ -53,7 +54,10 @@ public class SalesOrder : AuditableEntity, IHasStatus
     /// <summary>The sum of the line amounts.</summary>
     public decimal Subtotal { get; set; }
 
-    /// <summary>Subtotal minus the discount, never below 0.</summary>
+    /// <summary>The sum of the output VAT of the lines (whole VND); 0 when every line is KCT.</summary>
+    public decimal VatTotal { get; set; }
+
+    /// <summary>Subtotal plus the VAT of the lines, minus the discount, never below 0.</summary>
     public decimal Total { get; set; }
 
     public string? Note { get; set; }
@@ -104,8 +108,20 @@ public class SalesOrderLine : Entity
     /// <summary>The sale price of the unit when the line was saved.</summary>
     public decimal ListPrice { get; set; }
 
-    /// <summary>Quantity × unit price, rounded half up to the dong.</summary>
+    /// <summary>Quantity × unit price, rounded half up to the dong; the price is without VAT.</summary>
     public decimal Amount { get; set; }
+
+    /// <summary>
+    /// The output VAT rate of the line, with the name and the percent it had when the line took it (a snapshot: editing the rate later does not change the line). Copied from the product (or the order line) and
+    /// editable per line. <see cref="VatPercent"/> is null on KCT.
+    /// </summary>
+    public Guid? VatRateId { get; set; }
+    public VatRate? VatRate { get; set; }
+    public string? VatRateName { get; set; }
+    public decimal? VatPercent { get; set; }
+
+    /// <summary>Whole VND of output VAT of the line: <see cref="Amount"/> × the percent, rounded half up to the dong; 0 on KCT and 0%.</summary>
+    public decimal VatAmount { get; set; }
 
     public string? Note { get; set; }
 }

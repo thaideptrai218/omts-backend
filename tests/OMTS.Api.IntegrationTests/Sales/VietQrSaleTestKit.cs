@@ -31,11 +31,8 @@ public static class VietQrSaleTestKit
     /// <summary>The cooperative's receiving bank account, as DEBT-01 leaves it once the service accepted it.</summary>
     public static async Task UseReceivingAccountAsync(this AuthApiFactory api, string number = AccountNumber)
     {
-        var cooperative = await api.EnsureCooperativeAsync();
-        await api.UpdateAsync<Cooperative>(cooperative.Id, c => c.BankAccount = new ReceivingBankAccount
-        {
-            BankBin = BankBin, BankName = "Vietcombank", AccountNumber = number, AccountHolderName = "HTX DEMO", AcceptedAt = DateTimeOffset.UtcNow,
-        });
+        await api.EnsureCooperativeAsync();
+        await api.UseDbAsync(db => db.SetReceivingAccount(BankBin, "Vietcombank", number, "HTX DEMO"));
     }
 
     /// <summary>The rest after <paramref name="cash"/> is paid with the VietQR code of the invoice.</summary>

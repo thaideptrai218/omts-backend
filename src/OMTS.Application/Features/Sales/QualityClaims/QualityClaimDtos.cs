@@ -45,7 +45,7 @@ public sealed record QualityClaimPriceCutView(DateOnly CutDate, decimal Amount, 
 /// <summary>What CLAIM-02 step 1 shows of the invoice: its lines, harvest lots, kg, amounts, status and any price cut. Data-entry corrections join it with SALE-07.</summary>
 public sealed record QualityClaimInvoiceView(
     Guid Id, string Code, DateOnly InvoiceDate, Guid ZoneId, string ZoneName, int StatusId, string Status, decimal Subtotal, decimal Discount, decimal OtherCharges,
-    decimal PriceCutTotal, decimal Total, IReadOnlyList<QualityClaimInvoiceLineView> Lines, IReadOnlyList<QualityClaimPriceCutView> PriceCuts);
+    decimal PriceCutTotal, decimal Total, IReadOnlyList<QualityClaimInvoiceLineView> Lines, IReadOnlyList<QualityClaimPriceCutView> PriceCuts, decimal VatTotal = 0m);
 
 /// <summary>One SMS or Zalo OA sending of the response, with its delivery status (BR-CLAIM-02, GFR-06).</summary>
 public sealed record QualityClaimSendingView(string Channel, string? PhoneNumber, int? DeliveryStatusId, string? DeliveryStatus, DateTimeOffset? DeliveryStatusAt);

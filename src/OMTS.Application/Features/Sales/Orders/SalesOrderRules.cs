@@ -57,7 +57,8 @@ public static class SalesOrderRules
     /// <summary>The discount is whole VND, 0 or more, and at most the subtotal, so the total is never below 0.</summary>
     public static bool DiscountFits(decimal subtotal, decimal discount) => InvoiceMoney.IsWholeAmount(discount) && discount <= subtotal;
 
-    public static decimal Total(decimal subtotal, decimal discount) => subtotal - discount;
+    /// <summary>The goods and their output VAT, minus the discount.</summary>
+    public static decimal Total(decimal subtotal, decimal discount, decimal vatTotal = 0m) => subtotal + vatTotal - discount;
 
     /// <summary>A price other than the list price is the Owner's to decide.</summary>
     public static bool PriceNeedsOwner(decimal unitPrice, decimal listPrice, bool callerIsOwner, bool decidedByOwner) => unitPrice != listPrice && !callerIsOwner && !decidedByOwner;

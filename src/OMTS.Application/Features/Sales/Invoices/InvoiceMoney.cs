@@ -47,8 +47,8 @@ public static class InvoiceMoney
     /// <summary>The sum of the rounded line amounts, not the rounded sum of the products.</summary>
     public static decimal Subtotal(IEnumerable<decimal> lineAmounts) => lineAmounts.Sum();
 
-    /// <summary>BR-SALE-06: the line amounts, minus the discount, plus the other charges, minus the price cuts. The caller refuses a total below 0.</summary>
-    public static decimal Total(decimal subtotal, decimal discount, decimal otherCharges, decimal priceCuts = 0m) => subtotal - discount + otherCharges - priceCuts;
+    /// <summary>BR-SALE-06: the line amounts plus their output VAT, minus the discount, plus the other charges, minus the price cuts. The caller refuses a total below 0.</summary>
+    public static decimal Total(decimal subtotal, decimal discount, decimal otherCharges, decimal priceCuts = 0m, decimal vatTotal = 0m) => subtotal + vatTotal - discount + otherCharges - priceCuts;
 
     /// <summary>
     /// BR-SALE-07: cash up to the total pays the invoice and the rest is paid another way. Cash above the total is change, or at the trader's wish lowers the customer debt, but only up to
@@ -69,7 +69,8 @@ public static class InvoiceMoney
     public static bool IsWholeAmount(decimal? amount) => amount is >= 0m and <= MaxAmount && decimal.Truncate(amount.Value) == amount.Value;
 
     /// <summary>The worked-out amounts of an invoice (never below 0 here) fit their decimal(18,0) columns: amounts that fit one by one can overflow together.</summary>
-    public static bool TotalsFit(decimal subtotal, decimal total, decimal priceCuts = 0m) => IsWholeAmount(subtotal) && IsWholeAmount(total) && IsWholeAmount(priceCuts);
+    public static bool TotalsFit(decimal subtotal, decimal total, decimal priceCuts = 0m, decimal vatTotal = 0m) =>
+        IsWholeAmount(subtotal) && IsWholeAmount(total) && IsWholeAmount(priceCuts) && IsWholeAmount(vatTotal);
 
     /// <summary>Above 0 and at most 3 decimals: more would be rounded by the column, possibly to 0.</summary>
     public static bool IsKg(decimal? kg) => kg is > 0m and <= MaxKg && decimal.Round(kg.Value, 3) == kg.Value;

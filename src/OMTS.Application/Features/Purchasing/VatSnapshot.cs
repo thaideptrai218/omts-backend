@@ -1,17 +1,21 @@
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Purchasing;
+using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Purchasing;
 
 /// <summary>
-/// The VAT rate a purchase line took, as it was then: the rate, its name and its percent. A line keeps the snapshot, so editing a rate later changes no document that exists. All null is a line
+/// The VAT rate a purchase, order or invoice line took, as it was then: the rate, its name and its percent. A line keeps the snapshot, so editing a rate later changes no document that exists. All null is a line
 /// without a rate (made before input VAT existed); <see cref="Percent"/> is null on KCT. Money math reads <see cref="PercentOrZero"/>.
 /// </summary>
 public sealed record VatSnapshot(Guid? RateId, string? Name, decimal? Percent)
 {
     /// <summary>A line made before input VAT existed: no rate, no VAT.</summary>
     public static readonly VatSnapshot None = new(null, null, null);
+
+    /// <summary>The system rate KCT (not subject to VAT), the rate every sales line had before output VAT existed.</summary>
+    public static readonly VatSnapshot Kct = new(VatRateIds.Kct, "KCT", null);
 
     /// <summary>The percent the money math uses: none, KCT and 0% are all 0.</summary>
     public decimal PercentOrZero => Percent ?? 0m;
@@ -22,7 +26,25 @@ public sealed record VatSnapshot(Guid? RateId, string? Name, decimal? Percent)
 
     public static VatSnapshot Of(PurchaseReturnLine line) => new(line.VatRateId, line.VatRateName, line.VatPercent);
 
+    public static VatSnapshot Of(SalesOrderLine line) => new(line.VatRateId, line.VatRateName, line.VatPercent);
+
+    public static VatSnapshot Of(SalesInvoiceLine line) => new(line.VatRateId, line.VatRateName, line.VatPercent);
+
     public void ApplyTo(PurchaseReceiptLine line)
+    {
+        line.VatRateId = RateId;
+        line.VatRateName = Name;
+        line.VatPercent = Percent;
+    }
+
+    public void ApplyTo(SalesOrderLine line)
+    {
+        line.VatRateId = RateId;
+        line.VatRateName = Name;
+        line.VatPercent = Percent;
+    }
+
+    public void ApplyTo(SalesInvoiceLine line)
     {
         line.VatRateId = RateId;
         line.VatRateName = Name;
