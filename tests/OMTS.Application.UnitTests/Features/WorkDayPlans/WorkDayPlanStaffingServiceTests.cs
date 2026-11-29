@@ -55,6 +55,9 @@ public sealed class WorkDayPlanStaffingServiceTests
         public WorkDayPlan Plan { get; }
         public List<WorkDayPlanMember> Removed { get; } = [];
         public List<string> Notices { get; } = [];
+        /// <summary>The accounts of the cooperative Owners, and the other accounts the repository knows.</summary>
+        public List<Guid> Owners { get; } = [];
+        public List<Account> Accounts { get; } = [];
         public Dictionary<Guid, WorkDayPlanRecordRow> Records { get; } = [];
         public FakeAuditEventRepository Audit { get; } = new();
         public int Saves { get; private set; }
@@ -113,7 +116,7 @@ public sealed class WorkDayPlanStaffingServiceTests
         var accountsStub = StubProxy.Create<IAccountRepository>(h =>
         {
             h["GetDisplayNamesAsync"] = _ => (IReadOnlyDictionary<Guid, string>)new Dictionary<Guid, string>();
-            h["GetByIdAsync"] = a => f.Plan.ResponsibleAccount;
+            h["GetByIdAsync"] = a => f.Accounts.FirstOrDefault(x => x.Id == (Guid)a[0]!) ?? f.Plan.ResponsibleAccount;
         });
         var permissions = new PermissionService(accountsStub, StubProxy.Create<IAccessGrantRepository>(_ => { }), StubProxy.Create<IFarmingZoneRepository>(_ => { }), cache);
         var user = new FakeCurrentUser(caller.AccountId);
@@ -159,8 +162,9 @@ public sealed class WorkDayPlanStaffingServiceTests
             h["VoucherCodesAsync"] = _ => (IReadOnlyDictionary<Guid, string>)new Dictionary<Guid, string>();
             h["RecordsOfAsync"] = _ => (IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>)f.Records;
             h["ListPlanIdsWithOverdueInvitationsAsync"] = _ => (IReadOnlyList<Guid>)new List<Guid> { f.Plan.Id };
+            h["ResponsibleCandidatesAsync"] = _ => (IReadOnlyList<Account>)new List<Account>();
         });
-        var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accountsStub, StubProxy.Create<IZoneRecipientQuery>(_ => { }));
+        var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accountsStub, StubProxy.Create<IZoneRecipientQuery>(h => h["GetCooperativeOwnersAsync"] = _ => (IReadOnlyList<Guid>)f.Owners));
         var views = new WorkDayPlanViews(accountsStub, plansStub, access, clock);
         var notifier = new WorkDayPlanNotifier(StubProxy.Create<INotificationDispatcher>(h =>
             h["NotifyAsync"] = a => { f.Notices.Add(((NotificationContent)a[1]!).Title); return null; }));
@@ -477,5 +481,69 @@ public sealed class WorkDayPlanStaffingServiceTests
         Assert.Equal(MessageCodes.Labor07, refused!.Message.Code);
         Assert.Equal(Today, f.Plan.WorkDate);
         Assert.Equal(Today, f.Store.Rows.Single().Date);
+    }
+
+    // ---- The person in charge and the people needed of a line ----
+
+    private static Account ActiveOwner(Fixture f, string name)
+    {
+        var account = new Account { DisplayName = name, StatusId = StatusIds.Account.Active };
+        f.Owners.Add(account.Id);
+        f.Accounts.Add(account);
+        return account;
+    }
+
+    [Fact]
+    public async Task A_line_takes_the_owner_named_in_charge_and_the_people_needed_on_its_open_plan()
+    {
+        var f = new Fixture(required: 1);
+        var (harvest, _) = HarvestOf(f);
+        var named = ActiveOwner(f, "Chủ hợp tác xã");
+
+        await Build(f, Owner()).Link.EnsurePlansAsync(harvest, new Dictionary<int, HarvestLineStaffing> { [1] = new(4, named.Id) }, default);
+
+        Assert.Equal((4, named.Id, named), (f.Plan.RequiredPeople, f.Plan.ResponsibleAccountId, f.Plan.ResponsibleAccount));
+    }
+
+    [Fact]
+    public async Task A_line_that_names_nobody_keeps_its_person_in_charge()
+    {
+        var f = new Fixture(required: 1);
+        var (harvest, _) = HarvestOf(f);
+        var before = f.Plan.ResponsibleAccountId;
+
+        await Build(f, Owner()).Link.EnsurePlansAsync(harvest, new Dictionary<int, HarvestLineStaffing> { [1] = new(2, null) }, default);
+
+        Assert.Equal((2, before), (f.Plan.RequiredPeople, f.Plan.ResponsibleAccountId));
+    }
+
+    [Fact]
+    public async Task A_finished_plan_keeps_its_person_in_charge()
+    {
+        var f = new Fixture(required: 1);
+        f.Plan.Status = WorkDayPlanStatus.Completed;
+        var (harvest, _) = HarvestOf(f);
+        var named = ActiveOwner(f, "Chủ hợp tác xã");
+        var before = f.Plan.ResponsibleAccountId;
+
+        await Build(f, Owner()).Link.EnsurePlansAsync(harvest, new Dictionary<int, HarvestLineStaffing> { [1] = new(4, named.Id) }, default);
+
+        Assert.Equal((1, before), (f.Plan.RequiredPeople, f.Plan.ResponsibleAccountId));
+    }
+
+    [Fact]
+    public async Task Only_an_active_owner_or_a_manager_of_the_zone_may_be_in_charge_of_a_line()
+    {
+        var f = new Fixture(required: 1);
+        var owner = ActiveOwner(f, "Chủ hợp tác xã");
+        var stranger = new Account { DisplayName = "Người lạ", StatusId = StatusIds.Account.Active };
+        f.Accounts.Add(stranger);
+        var gone = ActiveOwner(f, "Chủ đã khóa");
+        gone.StatusId = StatusIds.Account.Locked;
+        var link = Build(f, Owner()).Link;
+
+        Assert.Same(owner, await link.InChargeOfHarvestAsync(f.Zone.Id, owner.Id, default));
+        Assert.Null(await link.InChargeOfHarvestAsync(f.Zone.Id, stranger.Id, default));
+        Assert.Null(await link.InChargeOfHarvestAsync(f.Zone.Id, gone.Id, default));
     }
 }

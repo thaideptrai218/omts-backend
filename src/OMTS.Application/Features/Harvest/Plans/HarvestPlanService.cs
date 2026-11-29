@@ -98,7 +98,7 @@ public sealed class HarvestPlanService(
         }
 
         // Each line has the work-day plan of the people who harvest it.
-        await workPlans.EnsurePlansAsync(plan, RequiredByLine(entries), cancellationToken);
+        await workPlans.EnsurePlansAsync(plan, StaffingByLine(entries), cancellationToken);
         plans.Add(plan);
         audit.Record(new AuditEntry("HarvestPlan.Created", RecordType) { RecordId = plan.Id, RecordCode = plan.Code, After = Snapshot(plan, ready.Orders.ToDictionary(o => o.Id, o => o.Code)) });
         if (await SaveAsync(plan, cancellationToken) is { } error)
@@ -194,7 +194,7 @@ public sealed class HarvestPlanService(
         plan.Note = entries.Note;
         ApplyOrders(plan, ready.Orders);
         ApplyLines(plan, entries, ready);
-        await workPlans.EnsurePlansAsync(plan, RequiredByLine(entries), cancellationToken);
+        await workPlans.EnsurePlansAsync(plan, StaffingByLine(entries), cancellationToken);
         unitOfWork.MarkChanged(plan);
         if (!isDraft)
         {
@@ -265,7 +265,7 @@ public sealed class HarvestPlanService(
         }
 
         // A plan is handed out once every raft has the people it needs.
-        await workPlans.EnsurePlansAsync(plan, new Dictionary<int, int?>(), cancellationToken);
+        await workPlans.EnsurePlansAsync(plan, new Dictionary<int, HarvestLineStaffing>(), cancellationToken);
         if (WorkDayPlanHarvestLink.GateAssign(plan) is { } shortOfPeople)
         {
             return shortOfPeople;
@@ -274,7 +274,6 @@ public sealed class HarvestPlanService(
         var me = currentUser.AccountId!.Value;
         plan.AssignedAt = timeProvider.GetUtcNow();
         plan.AssignedByAccountId = me;
-        await workPlans.ApplyExecutorAsync(plan, cancellationToken);
         progress.Move(plan, StatusIds.HarvestPlan.Assigned);
         audit.Record(new AuditEntry("HarvestPlan.Confirmed", RecordType) { RecordId = plan.Id, RecordCode = plan.Code });
         await notifier.AssignedAsync(plan, HarvestPlanAccess.ZoneIdsOf(plan), me, cancellationToken);
@@ -389,6 +388,12 @@ public sealed class HarvestPlanService(
             if (entry.LaneNumbers.Count > 0 && (lanes.Count != entry.LaneNumbers.Count || lanes.Any(l => !usedLanes.Add((raft.Id, l.Id)))))
             {
                 invalid.Add($"{field} lanes");
+            }
+
+            // The person in charge is an Owner or a Zone Manager of the raft's zone.
+            if (entry.ResponsibleAccountId is { } inCharge && await workPlans.InChargeOfHarvestAsync(raft.ZoneId, inCharge, cancellationToken) is null)
+            {
+                invalid.Add($"{field} responsible");
             }
         }
 
@@ -626,8 +631,9 @@ public sealed class HarvestPlanService(
         return new HarvestPlanSaved(await views.ViewAsync(plan, cancellationToken), saved.Text, saved.Code);
     }
 
-    /// <summary>The people each line needs as sent, by line number; a line that sends none keeps (or starts with) its own number.</summary>
-    private static IReadOnlyDictionary<int, int?> RequiredByLine(HarvestPlanEntries entries) => entries.Lines.ToDictionary(l => l.LineNumber, l => l.RequiredPeople);
+    /// <summary>The people each line needs and its person in charge as sent, by line number; a line that sends none keeps (or starts with) its own.</summary>
+    private static IReadOnlyDictionary<int, HarvestLineStaffing> StaffingByLine(HarvestPlanEntries entries) =>
+        entries.Lines.ToDictionary(l => l.LineNumber, l => new HarvestLineStaffing(l.RequiredPeople, l.ResponsibleAccountId));
 
     private static object Snapshot(HarvestPlan plan, IReadOnlyDictionary<Guid, string> orderCodes) => new
     {

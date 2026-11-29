@@ -79,7 +79,7 @@ public sealed record HarvestPlanLineView(
 /// <summary>The people of a harvest plan against the people needed, summed over the work-day plans of its lines; <c>Ready</c> false means a raft is short of people. <c>External</c> is the people hired outside.</summary>
 public sealed record HarvestPlanStaffingSummary(int? RequiredPeople, int Confirmed, int Invited, int Declined, int External, int Missing, bool Ready);
 
-public sealed record HarvestLineWorkPlanView(Guid Id, string Code, OMTS.Domain.Enums.WorkDayPlanStatus Status, int RequiredPeople, int Present, int Missing, bool Full);
+public sealed record HarvestLineWorkPlanView(Guid Id, string Code, OMTS.Domain.Enums.WorkDayPlanStatus Status, int RequiredPeople, int Present, int Missing, bool Full, AccountRef? Responsible = null);
 
 /// <summary>How far the plan is: lines done of all lines, and the lanes harvested, left out and still planned.</summary>
 public sealed record HarvestPlanProgressView(int Lines, int LinesDone, int Lanes, int LanesHarvested, int LanesSkipped);
@@ -154,7 +154,8 @@ public sealed record HarvestPlanNextCode(string Code);
 /// <summary>A line of a saved plan as sent: a raft of any zone, its lanes and the cages expected (the product is that of the raft's cultivation cycle; an <c>expectedProductId</c> sent is ignored). <paramref name="Id"/> names a line of the plan being updated; without it the line is new.</summary>
 /// <param name="LaneNumbers">The lanes to harvest, each given once; at least one.</param>
 /// <param name="RequiredPeople">The people the work of this line needs (1 to 500); it goes to the work-day plan of the line. Empty: a new line starts with 1, a line kept keeps its number.</param>
-public sealed record SaveHarvestPlanLineRequest(Guid? Id, Guid? RaftId, IReadOnlyList<int>? LaneNumbers, decimal? ExpectedCageCount, string? Note, int? RequiredPeople = null);
+/// <param name="ResponsibleAccountId">The person in charge of the line's work-day plan: an Owner or a Zone Manager of the raft's zone. Empty: a new line starts with the Zone Manager of the zone (the Owner when it has none), a line kept keeps its person.</param>
+public sealed record SaveHarvestPlanLineRequest(Guid? Id, Guid? RaftId, IReadOnlyList<int>? LaneNumbers, decimal? ExpectedCageCount, string? Note, int? RequiredPeople = null, Guid? ResponsibleAccountId = null);
 
 /// <summary>Create (POST) and update (PUT) of a plan, which spans the rafts of its lines whatever their zones (a <c>zoneId</c> sent is ignored); an update replaces the header, the orders and the lines.</summary>
 /// <param name="Code">1-30 letters, digits and . _ -; empty = the next KHT on create, the stored one on update.</param>

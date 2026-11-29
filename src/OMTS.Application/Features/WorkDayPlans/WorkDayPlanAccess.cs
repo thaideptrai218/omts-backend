@@ -111,6 +111,20 @@ public sealed class WorkDayPlanAccess(WorkPlanAccessService workPlanAccess, IWor
         return managers;
     }
 
+    /// <summary>The account the Owner names to be in charge of a harvest plan line, when it may be: an Owner or a Zone Manager of the zone, and active; otherwise null.</summary>
+    public async Task<Domain.Entities.Identity.Account?> InChargeOfHarvestAsync(Guid zoneId, Guid accountId, CancellationToken cancellationToken)
+    {
+        var allowed = (await recipients.GetCooperativeOwnersAsync(cancellationToken)).Contains(accountId)
+            || (await ManagersOfZoneAsync(zoneId, cancellationToken)).Any(m => m.Id == accountId);
+        if (!allowed)
+        {
+            return null;
+        }
+
+        var account = await accounts.GetByIdAsync(accountId, cancellationToken);
+        return account?.StatusId == StatusIds.Account.Active ? account : null;
+    }
+
     /// <summary>The person in charge of a harvest plan line: a Zone Manager of the raft's zone when the Zone Managers harvest, otherwise (or when the zone has none) an Owner, the caller when it is one.</summary>
     public async Task<Guid?> ResponsibleForHarvestAsync(Guid zoneId, HarvestPlanExecutor executor, Guid? callerId, CancellationToken cancellationToken)
     {
