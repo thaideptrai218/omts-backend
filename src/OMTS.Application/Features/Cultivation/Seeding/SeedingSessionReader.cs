@@ -34,7 +34,7 @@ public sealed class SeedingSessionReader(ISeedLotRepository lots, IRaftRepositor
         var raft = await rafts.GetForEditAsync(cycle.RaftId, cancellationToken) ?? throw new InvalidOperationException($"Raft {cycle.RaftId} not found.");
 
         // One cycle grows one kind of oyster: a lot the session newly chooses must hold seed of the product of the cycle (the lot a corrected session already has stays allowed).
-        if (lot is not null && (current is null || current.SeedLotLineId != lot.Id) && CycleKindRules.Refusal(cycle.ProductId, lot) is { } otherKind)
+        if (lot is not null && (current is null || current.SeedLotLineId != lot.Id) && CycleKindRules.Refusal(cycle.ProductId, lot, cycle.Product?.Name) is { } otherKind)
         {
             return (null, otherKind);
         }

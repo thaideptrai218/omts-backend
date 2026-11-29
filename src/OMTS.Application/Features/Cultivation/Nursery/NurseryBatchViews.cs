@@ -19,6 +19,7 @@ public sealed class NurseryBatchViews(
     ISeedLotRepository lots,
     ISeedLotUsageQuery usage,
     IAccountRepository accounts,
+    IWorkDayPlanRepository workPlans,
     RecordCrewAttendance crewAttendance,
     StepPhotoService photos,
     ZoneAccessGuard zoneAccess,
@@ -50,11 +51,19 @@ public sealed class NurseryBatchViews(
             nursing && mayEdit, nursing && mayCreate, completed && mayEdit, RowVersionGuard.Encode(batch.RowVersion),
             seeded, remaining, batch.ClosedOn, batch.CloseLossPieces, batch.CloseReason, completed && mayEdit && remaining > 0, usage,
             lot.Item?.ProductId, lot.Item?.Product?.Name, lot.Item?.Name, await crewAttendance.ViewAsync(batch.Crew, batch.StartDate, cancellationToken),
-            batch.ResponsibleAccountId, batch.ResponsibleAccountId is { } responsible ? (await accounts.GetDisplayNamesAsync([responsible], cancellationToken)).GetValueOrDefault(responsible) : null);
+            batch.ResponsibleAccountId, batch.ResponsibleAccountId is { } responsible ? (await accounts.GetDisplayNamesAsync([responsible], cancellationToken)).GetValueOrDefault(responsible) : null,
+            batch.WorkDayPlanId, batch.WorkDayPlanId is { } planId ? (await workPlans.CodesAsync([planId], cancellationToken)).GetValueOrDefault(planId) : null);
+    }
+
+    /// <summary>The codes of the work-day plans the batches were started from, one read for a page.</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> PlanCodesAsync(IEnumerable<NurseryBatch> batches, CancellationToken cancellationToken)
+    {
+        var ids = batches.Select(b => b.WorkDayPlanId).OfType<Guid>().ToList();
+        return ids.Count == 0 ? new Dictionary<Guid, string>() : await workPlans.CodesAsync(ids, cancellationToken);
     }
 
     /// <summary>A row of the list: the batch comes with its zone and seed lot (item, receipt, supplier); <paramref name="seededByBatch"/> holds what every batch of the page had seeded.</summary>
-    public NurseryBatchListItem ListItem(NurseryBatch batch, IReadOnlyDictionary<Guid, decimal> seededByBatch)
+    public NurseryBatchListItem ListItem(NurseryBatch batch, IReadOnlyDictionary<Guid, decimal> seededByBatch, IReadOnlyDictionary<Guid, string>? planCodes = null)
     {
         var lot = batch.SeedLotLine;
         var loss = LossOf(batch);
@@ -64,7 +73,8 @@ public sealed class NurseryBatchViews(
             batch.Id, batch.Code, batch.ZoneId, batch.Zone.Code, batch.Zone.Name, SeedingValues.LotCode(lot), lot.Item?.Name, UnitOf(lot), lot.Receipt.Supplier.Name, batch.QuantityIn, batch.StartDate,
             DaysNursing(batch), batch.StatusId, statusCatalog.DisplayNameOf(batch.StatusId), NurseryValues.StatusLabel(batch.StatusId), batch.CompletedOn, batch.Survivors, loss?.Pieces, loss?.Percent, loss is not null,
             RowVersionGuard.Encode(batch.RowVersion), seeded, pooled ? NurseryRules.PoolRemaining(batch, seeded!.Value) : null, batch.ClosedOn, batch.CloseLossPieces,
-            lot.Item?.ProductId, lot.Item?.Product?.Name, lot.Item?.Name);
+            lot.Item?.ProductId, lot.Item?.Product?.Name, lot.Item?.Name,
+            batch.WorkDayPlanId, batch.WorkDayPlanId is { } planId ? planCodes?.GetValueOrDefault(planId) : null);
     }
 
     /// <summary>The totals of the filtered list: "completed" counts the batches done nursing (Completed and Closed), so the survivors and the loss cover both and the loss includes what the closes wrote off.</summary>

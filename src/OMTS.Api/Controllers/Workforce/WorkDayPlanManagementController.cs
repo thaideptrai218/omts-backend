@@ -61,6 +61,16 @@ public sealed class WorkDayPlanManagementController(WorkDayPlanCrudService plans
     public async Task<IActionResult> SeedingOptions([FromQuery] WorkDayPlanSeedingOptionsQuery query, CancellationToken cancellationToken) =>
         (await plans.SeedingOptionsAsync(query, cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>
+    /// The seed lots in stock a nursery Start plan in the zone can take from: <c>onHand</c>, <c>reservedByPlans</c> (what the other open Start plans expect) and <c>available</c>. Pass <c>planId</c> when editing a plan so that
+    /// plan's own reservation is not counted.
+    /// </summary>
+    [HttpGet("seed-lot-options")]
+    [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
+    [ProducesResponseType<IReadOnlyList<WorkDayPlanSeedLotOption>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SeedLotOptions([FromQuery] WorkDayPlanSeedLotOptionsQuery query, CancellationToken cancellationToken) =>
+        (await plans.SeedLotOptionsAsync(query, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>Warnings for the picker of employees on a day (approved leave, work elsewhere, already checked in); never a block.</summary>
     [HttpGet("availability")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]

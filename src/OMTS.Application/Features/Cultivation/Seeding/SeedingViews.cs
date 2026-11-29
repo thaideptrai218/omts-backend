@@ -110,7 +110,8 @@ public sealed class SeedingViews(
             record.ResponsibleAccountId,
             record.ResponsibleAccountId is { } responsible ? (await accounts.GetDisplayNamesAsync([responsible], cancellationToken)).GetValueOrDefault(responsible) : null,
             record.WorkDayPlanId,
-            record.WorkDayPlanId is { } planId ? planCodes.GetValueOrDefault(planId) : null);
+            record.WorkDayPlanId is { } planId ? planCodes.GetValueOrDefault(planId) : null,
+            record.NurseryBatchId);
     }
 
     /// <summary>MSG-GEN-05 "Seeding session saved.", and the offer to mark the seeding complete when no lane is left Not seeded (CYCLE-02.0 step 7).</summary>

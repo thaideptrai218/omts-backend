@@ -25,6 +25,7 @@ public sealed partial class CultivationCycleService(
     ICultivationCycleQuery cycleQuery,
     IRaftRepository rafts,
     INurseryBatchRepository nurseries,
+    IProductRepository products,
     RaftViews raftViews,
     CultivationCycleViews views,
     CycleWriteGuard writes,
@@ -146,7 +147,7 @@ public sealed partial class CultivationCycleService(
         }
 
         // A cycle that draws from a nursery batch (v2), or is given one now, has its own edit rules.
-        if (cycle.NurseryBatchId is not null || request.NurseryBatchId is not null)
+        if (cycle.NurseryBatchId is not null || cycle.ProductId is not null || request.ProductId is not null)
         {
             return await EditNurseryCycleAsync(cycle, request, cancellationToken);
         }

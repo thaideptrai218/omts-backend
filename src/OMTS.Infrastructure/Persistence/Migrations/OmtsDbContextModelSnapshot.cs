@@ -4444,6 +4444,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("NurseryAction")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<Guid?>("NurseryBatchId")
                         .HasColumnType("uniqueidentifier");
 
@@ -4466,6 +4470,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasColumnType("rowversion");
 
                     b.Property<Guid?>("SourceNurseryBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SourceSeedLotLineId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset?>("StartsAt")
@@ -4509,6 +4516,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SourceNurseryBatchId");
 
+                    b.HasIndex("SourceSeedLotLineId");
+
                     b.HasIndex("CreatorAccountId", "ClientOperationId")
                         .IsUnique();
 
@@ -4520,15 +4529,23 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("WorkDayPlans", null, t =>
                         {
+                            t.HasCheckConstraint("CK_WorkDayPlan_ExpectedQuantity", "[ExpectedQuantity] IS NULL OR [SourceNurseryBatchId] IS NOT NULL OR [SourceSeedLotLineId] IS NOT NULL");
+
                             t.HasCheckConstraint("CK_WorkDayPlan_HarvestLine", "[HarvestPlanLineId] IS NULL OR [Kind] = 'Harvest'");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_Kind", "[Kind] IN ('Harvest', 'Nursery', 'Seeding')");
+
+                            t.HasCheckConstraint("CK_WorkDayPlan_NurseryAction", "[NurseryAction] IS NULL OR ([Kind] = 'Nursery' AND [NurseryAction] IN ('Start', 'Care', 'Complete'))");
+
+                            t.HasCheckConstraint("CK_WorkDayPlan_NurseryActionBatch", "[NurseryAction] IS NULL OR [NurseryAction] = 'Start' OR [NurseryBatchId] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] <> 'Nursery' AND [RaftId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_RequiredPeople", "[RequiredPeople] BETWEEN 1 AND 500");
 
-                            t.HasCheckConstraint("CK_WorkDayPlan_SourceBatch", "([SourceNurseryBatchId] IS NULL AND [ExpectedQuantity] IS NULL) OR ([Kind] = 'Seeding' AND [SourceNurseryBatchId] IS NOT NULL AND [ExpectedQuantity] > 0)");
+                            t.HasCheckConstraint("CK_WorkDayPlan_SourceBatch", "[SourceNurseryBatchId] IS NULL OR ([Kind] = 'Seeding' AND [ExpectedQuantity] > 0)");
+
+                            t.HasCheckConstraint("CK_WorkDayPlan_SourceSeedLot", "[SourceSeedLotLineId] IS NULL OR ([Kind] = 'Nursery' AND [NurseryAction] = 'Start' AND [ExpectedQuantity] > 0)");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_Status", "[Status] IN ('Staffing', 'Ready', 'InProgress', 'Completed', 'Cancelled')");
                         });
@@ -5449,7 +5466,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         {
                             Id = 4202,
                             Code = "ASSIGNED",
-                            DisplayName = "Assigned",
+                            DisplayName = "Đã chốt",
                             Group = "HARVEST_PLAN",
                             IsFinal = false,
                             SortOrder = 2
@@ -10444,6 +10461,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SourceNurseryBatchId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("OMTS.Domain.Entities.Purchasing.PurchaseReceiptLine", "SourceSeedLotLine")
+                        .WithMany()
+                        .HasForeignKey("SourceSeedLotLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
                         .WithMany()
                         .HasForeignKey("ZoneId")
@@ -10465,6 +10487,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("ResponsibleAccount");
 
                     b.Navigation("SourceNurseryBatch");
+
+                    b.Navigation("SourceSeedLotLine");
 
                     b.Navigation("Zone");
                 });

@@ -52,7 +52,16 @@ public sealed class CycleKindTests
         var refused = CycleKindRules.Refusal(milky, Lot(fat))!;
 
         Assert.Equal((ErrorKind.Validation, "MSG-GEN-01"), (refused.Kind, refused.Message.Code));
-        Assert.Equal(("Seed lot", "The seed grows another oyster than the cycle"), (refused.Details!["field"], refused.Details["hint"]));
+        Assert.Equal(("Seed lot", CycleKindRules.Hint), (refused.Details!["field"], refused.Details["hint"]));
+    }
+
+    [Fact]
+    public void The_hint_is_vietnamese_and_names_both_kinds_when_they_are_known()
+    {
+        Assert.Contains("Hàu đá", CycleKindRules.HintFor("Hàu sữa", "Hàu đá"));
+        Assert.Contains("Hàu sữa", CycleKindRules.HintFor("Hàu sữa", "Hàu đá"));
+        Assert.Equal(CycleKindRules.Hint, CycleKindRules.HintFor(null, "Hàu đá"));
+        Assert.DoesNotContain("The seed", CycleKindRules.Hint);
     }
 
     [Fact]
@@ -80,7 +89,7 @@ public sealed class CycleKindTests
         var (fields, error) = await Reader().ReadAsync(Cycle(milky), Session(Lot(fat)), null, null, reasonRequired: false, CancellationToken.None);
 
         Assert.Null(fields);
-        Assert.Equal(("Seed lot", "The seed grows another oyster than the cycle"), (error!.Details!["field"], error.Details["hint"]));
+        Assert.Equal(("Seed lot", CycleKindRules.Hint), (error!.Details!["field"], error.Details["hint"]));
     }
 
     [Fact]

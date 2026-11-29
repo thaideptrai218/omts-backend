@@ -117,7 +117,9 @@ public sealed class SeedingReadService(
             batch is null ? legacySeed?.Lot : SeedingViews.LotRef(batch.SeedLotLine),
             SeedingLaneRules.SeedableNumbers(raft, day, completed),
             batch is null ? legacySeed?.Label.SeedItemName : batch.SeedLotLine.Item?.Name,
-            legacySeed?.Label.SeedItemNames);
+            legacySeed?.Label.SeedItemNames,
+            cycle.ProductId,
+            cycle.Product?.Name);
     }
 
     public async Task<Result<SeedingRecordView>> GetAsync(Guid recordId, CancellationToken cancellationToken)

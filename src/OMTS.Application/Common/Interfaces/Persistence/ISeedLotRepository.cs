@@ -19,7 +19,9 @@ public sealed record SeedLotRow(
     decimal QuantityReceived,
     decimal QuantitySeeded,
     decimal QuantityReturned = 0m,
-    decimal QuantityConsumed = 0m);
+    decimal QuantityConsumed = 0m,
+    Guid? ProductId = null,
+    string? ProductName = null);
 
 /// <summary>The seed lots seeding can choose from (GBR-04): the Seed lines of Completed purchase receipts.</summary>
 public interface ISeedLotRepository

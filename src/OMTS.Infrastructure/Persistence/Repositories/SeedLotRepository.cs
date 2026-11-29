@@ -38,6 +38,8 @@ internal sealed class SeedLotRepository(OmtsDbContext db) : ISeedLotRepository, 
                 l.Receipt.SupplierId,
                 SupplierName = l.Receipt.Supplier.Name,
                 l.RaftId,
+                ProductId = l.Item.ProductId,
+                ProductName = l.Item.Product == null ? null : l.Item.Product.Name,
                 Received = l.Quantity ?? 0,
                 Seeded = db.SeedingRecords.Where(s => s.SeedLotLineId == l.Id).Sum(s => (decimal?)s.Quantity) ?? 0,
                 Returned = db.PurchaseReturnLines.Where(r => r.ReceiptLineId == l.Id && r.Return.StatusId == StatusIds.PurchaseReturn.Recorded).Sum(r => (decimal?)r.Quantity) ?? 0,
@@ -50,7 +52,7 @@ internal sealed class SeedLotRepository(OmtsDbContext db) : ISeedLotRepository, 
             .OrderByDescending(l => l.RaftId == raftId).ThenByDescending(l => l.ReceiptDate).ThenByDescending(l => l.Code, StringComparer.Ordinal).ThenBy(l => l.LineNumber)
             .Select(l => new SeedLotRow(
                 l.Id, l.LineNumber, l.ReceiptId, l.Code, l.ReceiptDate, l.ItemId, l.ItemCode, l.ItemName, l.Unit, l.SupplierId, l.SupplierName, l.RaftId, l.Received, l.Seeded,
-                l.Returned, consumed.GetValueOrDefault(l.Id)))
+                l.Returned, consumed.GetValueOrDefault(l.Id), l.ProductId, l.ProductName))
             .ToList();
     }
 

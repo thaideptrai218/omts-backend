@@ -8,6 +8,12 @@ public sealed record WorkDayPlanRaftRef(Guid Id, string Code);
 
 public sealed record WorkDayPlanBatchRef(Guid Id, string Code);
 
+/// <summary>The seed lot (receipt line) a nursery Start plan takes its seed from: <c>code</c> is the lot code (PN000123-1), <c>name</c> the seed item.</summary>
+public sealed record WorkDayPlanSeedLotRef(Guid Id, string Code, string? Name);
+
+/// <summary>The kind of oyster (product) of a plan: the kind of the source batch of a seeding plan, of the seed lot of a nursery Start plan, or of the batch a nursery Care or Complete plan works on.</summary>
+public sealed record WorkDayPlanProductRef(Guid Id, string Name);
+
 /// <summary>The line of a harvest plan (KHT) a harvest plan was made with.</summary>
 public sealed record WorkDayPlanHarvestRef(Guid HarvestPlanId, string HarvestPlanCode, Guid LineId, int LineNumber);
 
@@ -68,7 +74,11 @@ public sealed record WorkDayPlanItem(
     IReadOnlyList<PlanOutsiderHireView>? Outsiders = null,
     WorkDayPlanRecordRef? Record = null,
     WorkDayPlanBatchRef? SourceNurseryBatch = null,
-    decimal? ExpectedQuantity = null);
+    decimal? ExpectedQuantity = null,
+    NurseryPlanAction? NurseryAction = null,
+    WorkDayPlanSeedLotRef? SourceSeedLot = null,
+    WorkDayPlanProductRef? Product = null,
+    bool AllowManualComplete = false);
 
 /// <summary>The plans of the days asked for. At most 62 days; <c>zoneIds</c> are the zones of the header filter (repeat the parameter, at most 200; empty = every zone the caller sees).</summary>
 public sealed record WorkDayPlanListQuery(DateOnly From, DateOnly To, Guid[]? ZoneIds = null, WorkDayPlanKind? Kind = null, WorkDayPlanStatus? Status = null);
@@ -82,6 +92,7 @@ public sealed record WorkDayPlanDayQuery(DateOnly Date, Guid[]? ZoneIds = null);
 /// <c>clientOperationId</c> makes a repeated create one plan. <c>code</c> empty = the next KNL number on create, the stored one on update.
 /// A Seeding plan made now needs <c>sourceNurseryBatchId</c> (a ready batch of the zone of the raft) and <c>expectedQuantity</c> (pieces, more than 0, within what the batch has left after the other open plans); both must be left out for a Nursery plan.
 /// An older Seeding plan that has neither may be saved without them.
+/// A Nursery plan needs <c>nurseryAction</c>: Start needs <c>sourceSeedLotId</c> and <c>expectedQuantity</c> (and no batch), Care and Complete need <c>nurseryBatchId</c> of a Nursing batch of the zone (and neither source nor quantity).
 /// </summary>
 public sealed record SaveWorkDayPlanRequest(
     WorkDayPlanKind? Kind,
@@ -98,7 +109,9 @@ public sealed record SaveWorkDayPlanRequest(
     Guid? ClientOperationId,
     string? RowVersion,
     Guid? SourceNurseryBatchId = null,
-    decimal? ExpectedQuantity = null);
+    decimal? ExpectedQuantity = null,
+    NurseryPlanAction? NurseryAction = null,
+    Guid? SourceSeedLotId = null);
 
 public sealed record CancelWorkDayPlanRequest(string? Reason, string? RowVersion);
 
@@ -129,16 +142,24 @@ public sealed record WorkDayAvailabilityRow(Guid EmployeeId, bool OnLeave, bool 
 public sealed record ShortWorkDayPlan(Guid PlanId, string Code, string? RaftCode, int Required, int Present);
 
 /// <summary>
-/// One raft of the zone for a Seeding plan: <c>canSeed</c>, and when it cannot, <c>reasonCode</c> (NO_SEED_LOT or NO_FREE_LANE) with the sentence the screen shows. <c>cycleBatchId</c> and <c>cycleBatchCode</c> are the nursery
-/// batch the raft's open cycle draws from: a plan on this raft must name that batch (409 BATCH_OTHER_CYCLE otherwise). Both are null when the raft has no open cycle (any batch of the zone fits) or its cycle draws from no batch.
+/// One raft of the zone for a Seeding plan: <c>canSeed</c>, and when it cannot, <c>reasonCode</c> (NO_SEED_LOT or NO_FREE_LANE) with the sentence the screen shows. <c>cycleProductId</c> and <c>cycleProductName</c> are the
+/// kind of oyster the raft's open cycle farms: a plan on this raft takes only a batch of that kind (409 BATCH_OTHER_KIND otherwise). Both are null when the raft has no open cycle (any batch of the zone fits and the first
+/// seeding opens a cycle of its kind) or its cycle has no kind yet.
 /// </summary>
-public sealed record WorkDayPlanSeedingRaft(Guid Id, string Code, bool CanSeed, string? ReasonCode, string? Reason, Guid? CycleBatchId = null, string? CycleBatchCode = null);
+public sealed record WorkDayPlanSeedingRaft(Guid Id, string Code, bool CanSeed, string? ReasonCode, string? Reason, Guid? CycleProductId = null, string? CycleProductName = null);
 
 /// <summary>
 /// A ready nursery batch of the zone with seed left to plan from: <c>piecesLeft</c> is what its pool still holds, <c>reservedByPlans</c> what the open Seeding plans already expect from it and <c>available</c> the difference
-/// (never below 0), the most another plan can ask for.
+/// (never below 0), the most another plan can ask for. <c>kindProductId</c> and <c>kindName</c> are the kind of oyster of its seed (null when the seed item sells as no product).
 /// </summary>
-public sealed record WorkDayPlanSeedingBatch(Guid Id, string Code, DateOnly? ReadyOn, decimal PiecesLeft, decimal ReservedByPlans, decimal Available);
+public sealed record WorkDayPlanSeedingBatch(Guid Id, string Code, DateOnly? ReadyOn, decimal PiecesLeft, decimal ReservedByPlans, decimal Available, Guid? KindProductId = null, string? KindName = null);
+
+/// <summary>A seed lot in stock a nursery Start plan can take from: <c>onHand</c> is the stock, <c>reservedByPlans</c> what the other open Start plans expect from it and <c>available</c> the difference (never below 0).</summary>
+public sealed record WorkDayPlanSeedLotOption(
+    Guid Id, string Code, string? ItemName, string? SupplierName, string Unit, Guid? ProductId, string? ProductName, decimal OnHand, decimal ReservedByPlans, decimal Available);
+
+/// <summary>The seed lots to start a nursery batch from in the zone; <c>planId</c> is the plan being edited: what it reserves is not counted against it.</summary>
+public sealed record WorkDayPlanSeedLotOptionsQuery(Guid ZoneId, Guid? PlanId = null);
 
 /// <summary>What a Seeding plan in the zone can be made for: whether the zone has seed to hang at all (<c>hasSeedLots</c>), each raft In Use with whether a session can be recorded on it, and the ready nursery batches to take the seed from.</summary>
 public sealed record WorkDayPlanSeedingOptions(Guid ZoneId, bool HasSeedLots, IReadOnlyList<WorkDayPlanSeedingRaft> Rafts, IReadOnlyList<WorkDayPlanSeedingBatch> Batches);

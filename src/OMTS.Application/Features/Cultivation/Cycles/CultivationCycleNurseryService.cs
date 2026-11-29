@@ -23,6 +23,7 @@ namespace OMTS.Application.Features.Cultivation.Cycles;
 public sealed partial class CultivationCycleService
 {
     private const string NurseryBatchField = "Nursery batch";
+    private const string KindField = "Product";
     private const string TargetYieldField = "Target yield";
     private const string NoteField = "Note";
 
@@ -54,21 +55,39 @@ public sealed partial class CultivationCycleService
             return RaftStatusService.OpenCycle(open);
         }
 
-        var (batch, batchError) = await CheckBatchAsync(request.NurseryBatchId, raft, cancellationToken);
-        if (batchError is not null)
+        // The cycle farms a kind of oyster. An older client may still name a ready batch instead: its kind is taken, and the cycle stays bound to it.
+        NurseryBatch? batch = null;
+        Product? product;
+        if (request.ProductId is not null || request.NurseryBatchId is null)
         {
-            return batchError;
-        }
+            var (kind, kindError) = await KindAsync(request.ProductId, cancellationToken);
+            if (kindError is not null)
+            {
+                return kindError;
+            }
 
-        var (product, productError) = ProductOfBatch(batch!);
-        if (productError is not null)
+            product = kind;
+        }
+        else
         {
-            return productError;
+            var (checkedBatch, batchError) = await CheckBatchAsync(request.NurseryBatchId, raft, cancellationToken);
+            if (batchError is not null)
+            {
+                return batchError;
+            }
+
+            var (batchProduct, productError) = ProductOfBatch(checkedBatch!);
+            if (productError is not null)
+            {
+                return productError;
+            }
+
+            (batch, product) = (checkedBatch, batchProduct);
         }
 
         var today = timeProvider.Today();
         var previousClose = await cycles.LastCloseDateAsync(raft.Id, cancellationToken);
-        var check = CultivationCycleValues.Read(request.StartDate ?? today, null, request.TargetYieldKg, new CycleDateLimits(today, previousClose, null), out var values);
+        var check = CultivationCycleValues.Read(request.StartDate ?? today, request.ExpectedSeedQuantity, request.TargetYieldKg, new CycleDateLimits(today, previousClose, null), out var values);
         check.Check(request.TargetYieldKg is not null, TargetYieldField);
         var note = check.Optional(request.Note, NoteField, CultivationCycle.MaxNoteLength);
         if (!check.IsValid)
@@ -88,7 +107,7 @@ public sealed partial class CultivationCycleService
             return uploaded.Error!;
         }
 
-        var cycle = new CultivationCycle { RaftId = raft.Id, Raft = raft, NurseryBatchId = batch!.Id, Note = note, ProductId = product!.Id, Product = product };
+        var cycle = new CultivationCycle { RaftId = raft.Id, Raft = raft, NurseryBatchId = batch?.Id, Note = note, ProductId = product!.Id, Product = product };
         values.ApplyTo(cycle);
         cycles.Add(cycle);
         var slot = 0;
@@ -101,8 +120,12 @@ public sealed partial class CultivationCycleService
 
         // The raft row and the batch row are part of this save: a parallel lane change or discontinue, or a parallel close or correction of the batch, read the state this start read, so one of the two fails with MSG06.
         unitOfWork.MarkChanged(raft);
-        unitOfWork.MarkChanged(batch);
-        audit.Record(Entry("CultivationCycle.Started", cycle) with { After = CultivationCycleValues.NurserySnapshot(cycle, batch.Code, product.Name) });
+        if (batch is not null)
+        {
+            unitOfWork.MarkChanged(batch);
+        }
+
+        audit.Record(Entry("CultivationCycle.Started", cycle) with { After = CultivationCycleValues.NurserySnapshot(cycle, batch?.Code, product!.Name) });
         AppError? lost;
         try
         {
@@ -139,37 +162,24 @@ public sealed partial class CultivationCycleService
             return AppError.InvalidFields(check.Invalid.Distinct().ToList());
         }
 
-        NurseryBatch? newBatch = null;
+        // The kind of oyster changes only before the first seeding record: after it the sessions hold seed of that kind.
         Product? newProduct = null;
-        if (request.NurseryBatchId is { } wanted && wanted != cycle.NurseryBatchId)
+        if (request.ProductId is { } wanted && wanted != cycle.ProductId)
         {
             if ((await nurseries.SeededByCycleAsync([cycle.Id], cancellationToken)).GetValueOrDefault(cycle.Id) > 0m)
             {
                 return NurseryRules.Refused(
-                    "Chu kỳ đã có bản ghi thả giống nên không thể đổi đợt ươm. Hãy xóa các bản ghi thả giống trước.", NurseryReasonCodes.CycleSeedLocked,
-                    new Dictionary<string, object?> { ["field"] = NurseryBatchField, ["cycleId"] = cycle.Id });
+                    "Vụ nuôi đã có bản ghi thả giống nên không thể đổi loại hàu. Hãy xóa các bản ghi thả giống trước.", NurseryReasonCodes.CycleSeedLocked,
+                    new Dictionary<string, object?> { ["field"] = KindField, ["cycleId"] = cycle.Id });
             }
 
-            var (batch, batchError) = await CheckBatchAsync(wanted, cycle.Raft, cancellationToken);
-            if (batchError is not null)
+            var (kind, kindError) = await KindAsync(wanted, cancellationToken);
+            if (kindError is not null)
             {
-                return batchError;
+                return kindError;
             }
 
-            // One cycle grows one kind of oyster: the new batch must hold seed of the cycle's product; a cycle that has none yet takes the one the batch's seed item sells as.
-            var (batchProduct, productError) = ProductOfBatch(batch!);
-            if (productError is not null)
-            {
-                return productError;
-            }
-
-            if (!CycleKindRules.Matches(cycle.ProductId, batchProduct!.Id))
-            {
-                return AppError.Invalid(CycleKindRules.SeedLotField, CycleKindRules.Hint);
-            }
-
-            newBatch = batch;
-            newProduct = batchProduct;
+            newProduct = kind;
         }
 
         if (await rowVersions.CheckAsync(cycle, request.RowVersion, cancellationToken) is { } conflict)
@@ -181,18 +191,14 @@ public sealed partial class CultivationCycleService
         var before = CultivationCycleValues.NurserySnapshot(cycle, oldBatch?.Code, cycle.Product?.Name);
         values.ApplyTo(cycle);
         cycle.Note = note;
-        if (newBatch is not null)
-        {
-            cycle.NurseryBatchId = newBatch.Id;
-            unitOfWork.MarkChanged(newBatch);
-        }
-
         if (newProduct is not null)
         {
+            // The old binding to one batch no longer fits a cycle of another kind.
+            cycle.NurseryBatchId = null;
             ApplyProduct(cycle, newProduct);
         }
 
-        var (changedBefore, changedAfter) = AuditDiff.Changed(before, CultivationCycleValues.NurserySnapshot(cycle, newBatch?.Code ?? oldBatch?.Code, cycle.Product?.Name));
+        var (changedBefore, changedAfter) = AuditDiff.Changed(before, CultivationCycleValues.NurserySnapshot(cycle, cycle.NurseryBatchId is null ? null : oldBatch?.Code, cycle.Product?.Name));
         if (changedAfter is not null)
         {
             audit.Record(Entry("CultivationCycle.Updated", cycle) with { Before = changedBefore, After = changedAfter });
@@ -201,6 +207,15 @@ public sealed partial class CultivationCycleService
         await unitOfWork.SaveChangesAsync(cancellationToken);
         var saved = UserMessages.Saved(Saved);
         return new CycleSaved(await views.ViewAsync(cycle, cancellationToken), saved.Text, saved.Code);
+    }
+
+    /// <summary>The kind of oyster of a cycle: a product In Use. 400 on <c>Product</c> when none was sent or it is not found or not In Use.</summary>
+    private async Task<(Product? Product, AppError? Error)> KindAsync(Guid? productId, CancellationToken cancellationToken)
+    {
+        var product = productId is { } id && id != Guid.Empty ? await products.GetForEditAsync(id, cancellationToken) : null;
+        return product is null || product.StatusId != StatusIds.Usage.InUse
+            ? (null, AppError.Invalid(KindField, "Chọn loại hàu mà bè sẽ nuôi."))
+            : (product, null);
     }
 
     /// <summary>

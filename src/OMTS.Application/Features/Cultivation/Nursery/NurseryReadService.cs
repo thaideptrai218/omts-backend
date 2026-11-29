@@ -69,7 +69,8 @@ public sealed class NurseryReadService(
             !string.Equals(query.SortDir, "asc", StringComparison.OrdinalIgnoreCase));
         var (rows, total, totals) = await nurseries.SearchAsync(filter, page, pageSize, cancellationToken);
         var seeded = await nurseries.SeededByBatchAsync(rows.Select(r => r.Id).ToList(), null, cancellationToken);
-        return new NurseryBatchPage(rows.Select(r => views.ListItem(r, seeded)).ToList(), page, pageSize, total, NurseryBatchViews.Summary(totals));
+        var planCodes = await views.PlanCodesAsync(rows, cancellationToken);
+        return new NurseryBatchPage(rows.Select(r => views.ListItem(r, seeded, planCodes)).ToList(), page, pageSize, total, NurseryBatchViews.Summary(totals));
     }
 
     public async Task<Result<NurseryBatchView>> GetAsync(Guid batchId, CancellationToken cancellationToken)

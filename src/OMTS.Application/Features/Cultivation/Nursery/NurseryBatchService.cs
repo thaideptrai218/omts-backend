@@ -68,18 +68,43 @@ public sealed class NurseryBatchService(
         }
 
         // The batch is started from a nursery work-day plan of the zone that has its people; its crew is the crew of the plan.
-        var (planned, planError) = await planGates.ForRecordAsync(request.WorkDayPlanId, WorkDayPlanKind.Nursery, zone.Id, null, cancellationToken);
+        var (planned, planError) = await planGates.ForRecordAsync(request.WorkDayPlanId, WorkDayPlanKind.Nursery, zone.Id, null, cancellationToken, NurseryPlanAction.Start);
         if (planError is not null)
         {
             return planError;
         }
 
         var today = timeProvider.Today();
+        // A batch started from a plan takes the plan's seed lot and day and its person in charge: what the form sends must match, what it leaves out is filled from the plan. The quantity defaults to the plan's.
+        var (lotId, quantityAsked, startAsked, responsibleAsked) = (request.SeedLotId, request.Quantity, request.StartDate, request.ResponsibleAccountId);
+        if (planned is not null)
+        {
+            var plan = planned.Plan;
+            if (WorkDayPlanGateRules.LockedSeedLot(plan, plan.SourceSeedLotLineId, request.SeedLotId) is { } otherLot)
+            {
+                return otherLot;
+            }
+
+            var (planDate, dateError) = WorkDayPlanGateRules.LockedDate(plan, request.StartDate, today);
+            if (dateError is not null)
+            {
+                return dateError;
+            }
+
+            var (planResponsible, responsibleMismatch) = WorkDayPlanGateRules.LockedResponsible(plan, request.ResponsibleAccountId);
+            if (responsibleMismatch is not null)
+            {
+                return responsibleMismatch;
+            }
+
+            (lotId, quantityAsked, startAsked, responsibleAsked) = (plan.SourceSeedLotLineId ?? request.SeedLotId, request.Quantity ?? plan.ExpectedQuantity, planDate, planResponsible);
+        }
+
         var check = new FieldCheck();
-        var lot = await seedLots.LotAsync(request.SeedLotId, null, cancellationToken);
+        var lot = await seedLots.LotAsync(lotId, null, cancellationToken);
         check.Check(lot is not null, NurseryValues.SeedLotField);
-        check.Check(NurseryRules.IsPieces(request.Quantity), NurseryValues.QuantityField);
-        var start = request.StartDate ?? today;
+        check.Check(NurseryRules.IsPieces(quantityAsked), NurseryValues.QuantityField);
+        var start = startAsked ?? today;
         check.Check(start <= today && (lot is null || start >= lot.Receipt.ReceiptDate), NurseryValues.StartDateField);
         var note = check.Optional(request.Note, NurseryValues.NoteField, NurseryBatch.MaxNoteLength);
         if (!check.IsValid)
@@ -96,7 +121,10 @@ public sealed class NurseryBatchService(
             return crewError;
         }
 
-        var (responsible, responsibleError) = await responsiblePeople.ReadAsync(zone.Id, request.ResponsibleAccountId ?? currentUser.AccountId, null, cancellationToken);
+        // The person in charge of a plan was chosen when the plan was made, so a record from it keeps that person without asking again.
+        var (responsible, responsibleError) = planned is not null
+            ? (responsibleAsked, (AppError?)null)
+            : await responsiblePeople.ReadAsync(zone.Id, responsibleAsked ?? currentUser.AccountId, null, cancellationToken);
         if (responsibleError is not null)
         {
             return responsibleError;
@@ -108,7 +136,7 @@ public sealed class NurseryBatchService(
             return files.Error!;
         }
 
-        var quantity = request.Quantity!.Value;
+        var quantity = quantityAsked!.Value;
         if (await stock.CheckOnHandAsync(lot!, quantity, 0m, cancellationToken) is { } notOnHand)
         {
             return notOnHand;

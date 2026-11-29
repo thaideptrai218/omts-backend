@@ -56,6 +56,18 @@ public static class WorkDayPlanRules
         : string.Equals(jobName, RecordCrewJobs.Seeding, StringComparison.OrdinalIgnoreCase) ? WorkDayPlanKind.Seeding
         : null;
 
+    /// <summary>
+    /// What a Nursery plan does. A plan made before the action existed reads as Start when it has no batch and Care when it has one (the data move of the same rule); null for any other kind.
+    /// </summary>
+    public static NurseryPlanAction? ActionOf(WorkDayPlan plan) =>
+        plan.Kind != WorkDayPlanKind.Nursery ? null : plan.NurseryAction ?? (plan.NurseryBatchId is null ? NurseryPlanAction.Start : NurseryPlanAction.Care);
+
+    /// <summary>
+    /// A plan is completed by hand only when no record can complete it: the care of a running nursery batch. Seeding, harvest and the Start and Complete actions of the nursery complete when their record is saved; work
+    /// that did not happen is cancelled with a reason.
+    /// </summary>
+    public static bool AllowsManualComplete(WorkDayPlan plan) => ActionOf(plan) == NurseryPlanAction.Care;
+
     /// <summary>The people on the plan who work: the confirmed members and the people hired outside. The person in charge does not count.</summary>
     public static int Present(WorkDayPlan plan) => plan.Members.Count(m => m.IsConfirmed) + plan.OutsiderHires.Sum(h => h.People);
 

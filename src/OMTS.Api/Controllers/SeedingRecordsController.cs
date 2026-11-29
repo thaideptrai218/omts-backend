@@ -53,6 +53,21 @@ public sealed class SeedingRecordsController(
             : (await records.RecordAsync(cycleId, form.ToRecord(Request.Form.Files.HasPartOtherThan(PhotosField)), await form.Photos.ToIncomingFilesAsync(cancellationToken), cancellationToken))
                 .ToActionResult(r => StatusCode(StatusCodes.Status201Created, r));
 
+    /// <summary>
+    /// Records a session on a raft from its work-day plan (<c>workDayPlanId</c> required; the plan gives the day, the batch, the crew and the person in charge). The raft's open cycle takes it; a raft with no open cycle gets
+    /// one in the same save, of the kind of oyster of the plan's source batch, and the answer says <c>cycleStarted</c>. Same multipart fields and photos as the route of a cycle.
+    /// </summary>
+    [HttpPost("api/rafts/{raftId:guid}/seeding-records")]
+    [RequestSizeLimit(MaxUploadBytes)]
+    [UploadField(PhotosField)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType<SeedingRecordSaved>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> RecordOnRaft(Guid raftId, [FromForm] SeedingRecordForm form, CancellationToken cancellationToken) =>
+        !Request.HasFormContentType
+            ? StatusCode(StatusCodes.Status415UnsupportedMediaType)
+            : (await records.RecordOnRaftAsync(raftId, form.ToRecord(Request.Form.Files.HasPartOtherThan(PhotosField)), await form.Photos.ToIncomingFilesAsync(cancellationToken), cancellationToken))
+                .ToActionResult(r => StatusCode(StatusCodes.Status201Created, r));
+
     /// <summary>The question before marking the seeding complete: MSG-CYCLE-01, with the lanes still Not seeded.</summary>
     [HttpGet("api/cultivation-cycles/{cycleId:guid}/seeding-complete/preview")]
     [ProducesResponseType<SeedingCompletionPreview>(StatusCodes.Status200OK)]

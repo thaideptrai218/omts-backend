@@ -11,7 +11,9 @@ using OMTS.Application.Features.Cultivation.Progress;
 using OMTS.Application.Features.Files;
 using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Workforce;
+using OMTS.Application.Features.Audit.Models;
 using OMTS.Domain.Entities.Cultivation;
+using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Enums;
 
@@ -24,6 +26,7 @@ namespace OMTS.Application.Features.Cultivation.Seeding;
 /// </summary>
 public sealed class SeedingRecordService(
     ICultivationCycleRepository cycles,
+    ICultivationCycleQuery cycleQuery,
     ISeedingRecordRepository records,
     INurseryBatchRepository nurseries,
     NurseryPoolAutoClose autoClose,
@@ -52,11 +55,74 @@ public sealed class SeedingRecordService(
         Guid cycleId, RecordSeedingRequest request, IReadOnlyList<IncomingFile> photos, CancellationToken cancellationToken, bool photosRequired = true)
     {
         var cycle = await cycles.GetForEditAsync(cycleId, cancellationToken);
-        if (cycle is null)
+        return cycle is null ? AppError.NotFound : await RecordOnCycleAsync(cycle, false, request, photos, cancellationToken, photosRequired);
+    }
+
+    /// <summary>
+    /// Records a session on a raft from its plan. The raft's open cycle takes it; a raft with no open cycle gets one in the same save, of the kind of oyster of the plan's source batch ("raft X farms kind Y from day Z"), starting
+    /// on the work date of the plan. Needs the plan: its batch is the only source of the seed.
+    /// </summary>
+    public async Task<Result<SeedingRecordSaved>> RecordOnRaftAsync(Guid raftId, RecordSeedingRequest request, IReadOnlyList<IncomingFile> photos, CancellationToken cancellationToken)
+    {
+        var raft = await rafts.GetForEditAsync(raftId, cancellationToken);
+        if (raft is null)
         {
             return AppError.NotFound;
         }
 
+        if (!await zoneAccess.AllowsAsync(PermissionFunctions.CultivationCycles, PermissionAction.Create, raft.ZoneId, cancellationToken))
+        {
+            return AppError.Forbidden;
+        }
+
+        if (await cycleQuery.OpenCycleAsync(raft.Id, cancellationToken) is { } open)
+        {
+            return await RecordAsync(open.Id, request, photos, cancellationToken);
+        }
+
+        var (planned, planError) = await planGates.ForRecordAsync(request.WorkDayPlanId, WorkDayPlanKind.Seeding, raft.ZoneId, raft.Id, cancellationToken);
+        if (planError is not null)
+        {
+            return planError;
+        }
+
+        if (planned?.Plan.SourceNurseryBatchId is not { } batchId)
+        {
+            return AppError.Invalid(WorkDayPlanGates.PlanField, "Cần kế hoạch thả giống có đợt ươm nguồn để mở vụ nuôi cho bè này.");
+        }
+
+        var batch = await nurseries.GetForPoolAsync(batchId, cancellationToken) ?? throw new InvalidOperationException($"Nursery batch {batchId} not found.");
+        var (product, productError) = CultivationCycleService.ProductOfBatch(batch);
+        if (productError is not null)
+        {
+            return productError;
+        }
+
+        var (startDate, dateError) = WorkDayPlanGateRules.LockedDate(planned.Plan, request.SeedingDate, timeProvider.Today());
+        if (dateError is not null)
+        {
+            return dateError;
+        }
+
+        var previousClose = await cycles.LastCloseDateAsync(raft.Id, cancellationToken);
+        if (previousClose is { } closed && startDate <= closed)
+        {
+            return AppError.Invalid(SeedingValues.DateField, $"Vụ nuôi trước của bè {raft.Code} đóng ngày {closed:dd/MM/yyyy}, ngày thả giống phải sau ngày đó.");
+        }
+
+        var cycle = new CultivationCycle { RaftId = raft.Id, Raft = raft, StartDate = startDate, ProductId = product!.Id, Product = product };
+        cycles.Add(cycle);
+        unitOfWork.MarkChanged(raft);
+        audit.Record(new AuditEntry("CultivationCycle.Started", nameof(CultivationCycle))
+        {
+            RecordId = cycle.Id, RecordCode = raft.Code, ZoneId = raft.ZoneId, After = new { cycle.StartDate, Product = product.Name, FromSeedingPlan = planned.Plan.Code },
+        });
+        return await RecordOnCycleAsync(cycle, true, request, photos, cancellationToken, photosRequired: true);
+    }
+
+    private async Task<Result<SeedingRecordSaved>> RecordOnCycleAsync(
+        CultivationCycle cycle, bool cycleIsNew, RecordSeedingRequest request, IReadOnlyList<IncomingFile> photos, CancellationToken cancellationToken, bool photosRequired)
+    {
         if (!await zoneAccess.AllowsAsync(PermissionFunctions.CultivationCycles, PermissionAction.Create, cycle.Raft.ZoneId, cancellationToken))
         {
             return AppError.Forbidden;
@@ -67,15 +133,6 @@ public sealed class SeedingRecordService(
             return refused;
         }
 
-        // A cycle that draws from a nursery batch (v2, 13/11/2026) seeds the lot of the batch, any quantity up to what is left in the pool of the batch (every cycle together), with no stock movement
-        // (the pieces left the stock when the nursery started) and no plan percentages. The seeding of the cycle must not be marked complete.
-        var fromNursery = cycle.NurseryBatchId is not null;
-        var batch = fromNursery ? await nurseries.GetForPoolAsync(cycle.NurseryBatchId!.Value, cancellationToken) ?? throw new InvalidOperationException($"Nursery batch {cycle.NurseryBatchId} not found.") : null;
-        if (fromNursery && cycle.SeedingCompletedOn is not null)
-        {
-            return NurseryRules.SeedingCompletedRefusal(cycle.Raft.Code);
-        }
-
         // The session is recorded from a work-day plan of the raft that has its people; its crew is the crew of the plan.
         var (planned, planError) = await planGates.ForRecordAsync(request.WorkDayPlanId, WorkDayPlanKind.Seeding, cycle.Raft.ZoneId, cycle.RaftId, cancellationToken);
         if (planError is not null)
@@ -83,15 +140,51 @@ public sealed class SeedingRecordService(
             return planError;
         }
 
-        // A plan that names its source batch is recorded only on the cycle that draws from that batch; the quantity the plan expects is the default of the session.
-        if (planned is not null && WorkDayPlanGateRules.SourceBatchMismatch(planned.Plan, cycle.NurseryBatchId) is { } wrongBatch)
+        // The seed comes from a nursery batch. A plan names it (the cycle farms a kind, not a batch, so any ready batch of the cycle's kind may seed it); a session with no plan, or a plan made before batches were named,
+        // takes the batch a cycle started the old way was bound to, else the seed lot the form chose.
+        var batch = await SourceBatchAsync(cycle, planned?.Plan, cancellationToken);
+        if (batch is not null && planned?.Plan.SourceNurseryBatchId is not null && !cycleIsNew)
         {
-            return wrongBatch;
+            var (batchProductId, batchKind) = WorkDayPlanSeedingChecks.KindOf(batch);
+            if (WorkDayPlanSeedingChecks.KindVerdict(cycle.Raft.Code, true, cycle.ProductId, cycle.Product?.Name, batch.Code, batchProductId, batchKind) is { } otherKind)
+            {
+                return WorkDayPlanStaffingService.Refused(otherKind.Text, otherKind.Code);
+            }
+        }
+
+        var fromNursery = batch is not null;
+        if (fromNursery && cycle.SeedingCompletedOn is not null)
+        {
+            return NurseryRules.SeedingCompletedRefusal(cycle.Raft.Code);
+        }
+
+        // From a plan the record takes the plan's seed, day and person in charge: what the form sends must match, what it leaves out is filled from the plan.
+        var (seedingDate, responsibleAsked) = (request.SeedingDate, request.ResponsibleAccountId ?? currentUser.AccountId);
+        if (planned is not null)
+        {
+            if (WorkDayPlanGateRules.LockedSeedLot(planned.Plan, batch?.SeedLotLineId, request.SeedLotId) is { } otherLot)
+            {
+                return otherLot;
+            }
+
+            var (planDate, dateError) = WorkDayPlanGateRules.LockedDate(planned.Plan, request.SeedingDate, timeProvider.Today());
+            if (dateError is not null)
+            {
+                return dateError;
+            }
+
+            var (planResponsible, responsibleMismatch) = WorkDayPlanGateRules.LockedResponsible(planned.Plan, request.ResponsibleAccountId);
+            if (responsibleMismatch is not null)
+            {
+                return responsibleMismatch;
+            }
+
+            (seedingDate, responsibleAsked) = (planDate, planResponsible);
         }
 
         var others = (await records.ListByCycleAsync(cycle.Id, cancellationToken)).Sum(r => r.Quantity);
 
-        var input = new SeedingInput(request.SeedingDate, request.SeedLotId, request.LaneNumbers, WorkDayPlanGateRules.SessionQuantity(planned?.Plan, request.Quantity), batch?.SeedLotLine);
+        var input = new SeedingInput(seedingDate, request.SeedLotId, request.LaneNumbers, WorkDayPlanGateRules.SessionQuantity(planned?.Plan, request.Quantity), batch?.SeedLotLine);
         var (fields, invalid) = await reader.ReadAsync(cycle, input, null, null, reasonRequired: false, cancellationToken);
         if (invalid is not null)
         {
@@ -107,7 +200,10 @@ public sealed class SeedingRecordService(
             return crewError;
         }
 
-        var (responsible, responsibleError) = await responsiblePeople.ReadAsync(cycle.Raft.ZoneId, request.ResponsibleAccountId ?? currentUser.AccountId, null, cancellationToken);
+        // The person in charge of a plan was chosen when the plan was made, so a record from it keeps that person without asking again.
+        var (responsible, responsibleError) = planned is not null
+            ? (responsibleAsked, (AppError?)null)
+            : await responsiblePeople.ReadAsync(cycle.Raft.ZoneId, responsibleAsked, null, cancellationToken);
         if (responsibleError is not null)
         {
             return responsibleError;
@@ -146,7 +242,7 @@ public sealed class SeedingRecordService(
             SeedLotLineId = fields.Lot.Id,
             SeedLotLine = fields.Lot,
             Quantity = fields.Quantity,
-            NurseryBatchId = cycle.NurseryBatchId,
+            NurseryBatchId = batch?.Id,
             OverPlanReason = overPlanReason,
             RecordedByAccountId = recorder,
             ResponsibleAccountId = responsible,
@@ -202,8 +298,21 @@ public sealed class SeedingRecordService(
         var raft = await rafts.GetForEditAsync(cycle.RaftId, cancellationToken) ?? cycle.Raft;
         var result = await views.SavedAsync(record, raft, laneStates, timeProvider.Today(), cancellationToken);
         // A separate step after the save: the session stays saved whatever the assignment does.
+        result = result with { CycleStarted = cycleIsNew };
         return crewAdded.Count == 0 || planned is not null
             ? result
             : result with { CrewAssignment = await crewAssignments.AssignAsync(record.SeedingDate, cycle.Raft.ZoneId, cycle.RaftId, RecordCrewJobs.Seeding, crewAdded, cancellationToken) };
+    }
+
+    /// <summary>
+    /// The nursery batch a session takes its seed from: the source batch of its plan; with no plan (or a plan made before batches were named) the batch a cycle started the old way was bound to; else none, and the seed lot of
+    /// the form is used. The batch comes tracked with its seed lot, as the pool of the batch is part of the save.
+    /// </summary>
+    private async Task<NurseryBatch?> SourceBatchAsync(CultivationCycle cycle, WorkDayPlan? plan, CancellationToken cancellationToken)
+    {
+        var id = plan?.SourceNurseryBatchId ?? cycle.NurseryBatchId;
+        return id is { } batchId
+            ? await nurseries.GetForPoolAsync(batchId, cancellationToken) ?? throw new InvalidOperationException($"Nursery batch {batchId} not found.")
+            : null;
     }
 }

@@ -70,6 +70,9 @@ public interface IWorkDayPlanRepository
     /// </summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservedByBatchAsync(IReadOnlyCollection<Guid> batchIds, Guid? exceptPlanId, CancellationToken ct);
 
+    /// <summary>The pieces the open nursery Start plans (Staffing, Ready, InProgress) expect from each of these seed lots (receipt lines); a lot with none is left out. <paramref name="exceptPlanId"/> leaves one plan out.</summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> ReservedBySeedLotAsync(IReadOnlyCollection<Guid> lotLineIds, Guid? exceptPlanId, CancellationToken ct);
+
     /// <summary>The code of each of these plans, in one query; an unknown id is left out.</summary>
     Task<IReadOnlyDictionary<Guid, string>> CodesAsync(IReadOnlyCollection<Guid> planIds, CancellationToken ct);
 

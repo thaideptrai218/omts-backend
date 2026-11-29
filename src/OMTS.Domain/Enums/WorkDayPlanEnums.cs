@@ -13,6 +13,19 @@ public enum WorkDayPlanKind
     Seeding,
 }
 
+/// <summary>What a Nursery work-day plan does. It decides what the plan needs and which record completes it.</summary>
+public enum NurseryPlanAction
+{
+    /// <summary>Bắt đầu mẻ ươm mới: takes a quantity from a seed lot in stock; the batch started from the plan completes it.</summary>
+    Start,
+
+    /// <summary>Chăm sóc đợt ươm: labour on a running batch; no record, so it is completed by hand.</summary>
+    Care,
+
+    /// <summary>Hoàn tất ươm: counts the survivors of a running batch; completing the batch completes the plan.</summary>
+    Complete,
+}
+
 /// <summary>
 /// Where a work-day plan stands. <c>Staffing</c> and <c>Ready</c> swap as people are confirmed or taken off until the work starts; <c>InProgress</c> starts with the first check-in
 /// on the plan and <c>Completed</c> ends it; <c>Cancelled</c> can follow any state before Completed.

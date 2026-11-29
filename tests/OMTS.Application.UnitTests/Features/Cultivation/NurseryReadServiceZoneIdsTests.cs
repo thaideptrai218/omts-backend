@@ -33,7 +33,7 @@ public sealed class NurseryReadServiceZoneIdsTests
             h["SeededByBatchAsync"] = _ => (IReadOnlyDictionary<Guid, decimal>)new Dictionary<Guid, decimal>();
         });
         // No row comes back, so the views never reach their collaborators.
-        var views = new NurseryBatchViews(null!, null!, null!, null!, null!, null!, null!, null!, TimeProvider.System);
+        var views = new NurseryBatchViews(null!, null!, null!, null!, null!, null!, null!, null!, null!, TimeProvider.System);
         return new NurseryReadService(nurseries, null!, null!, views, ZoneAccessKit.Guard(access));
     }
 

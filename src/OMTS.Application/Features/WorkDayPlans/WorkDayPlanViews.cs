@@ -3,6 +3,7 @@ using OMTS.Application.Common;
 using OMTS.Application.Common.Concurrency;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Authorization.Models;
+using OMTS.Application.Features.Purchasing;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
 
@@ -54,7 +55,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         var allowed = new WorkDayPlanAllowed(
             CanEdit: open && mayEdit,
             CanCancel: open && who is not null && WorkDayPlanAccess.MayCancel(who, p),
-            CanComplete: p.Status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress && p.WorkDate <= today && p.Kind != WorkDayPlanKind.Harvest && mayStaff,
+            CanComplete: p.Status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress && p.WorkDate <= today && WorkDayPlanRules.AllowsManualComplete(p) && mayStaff,
             CanStaff: open && mayStaff,
             CanSetRequiredPeople: open && mayEdit,
             CanPayOutsiders: p.Status != WorkDayPlanStatus.Cancelled && who is not null && WorkDayPlanAccess.MayPayOutsiders(who));
@@ -73,7 +74,23 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             detail ? p.OutsiderHires.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).Select(h => OutsiderOf(h, names, vouchers)).ToList() : null,
             records.TryGetValue(p.Id, out var record) ? new WorkDayPlanRecordRef(record.Kind, record.Id, record.Code, record.CycleId) : null,
             p.SourceNurseryBatch is { } source ? new WorkDayPlanBatchRef(source.Id, source.Code) : null,
-            p.ExpectedQuantity);
+            p.ExpectedQuantity,
+            WorkDayPlanRules.ActionOf(p),
+            p.SourceSeedLotLine is { } lot ? new WorkDayPlanSeedLotRef(lot.Id, DocumentCodes.SeedLotCode(lot.Receipt.Code, lot.LineNumber), lot.Item?.Name) : null,
+            ProductOf(p),
+            WorkDayPlanRules.AllowsManualComplete(p));
+    }
+
+    /// <summary>The kind of oyster of the plan: the one of its source batch (Seeding), of its source seed lot (nursery Start) or of the batch it works on (nursery Care and Complete); null when it has none.</summary>
+    private static WorkDayPlanProductRef? ProductOf(WorkDayPlan p)
+    {
+        var item = p.Kind switch
+        {
+            WorkDayPlanKind.Seeding => p.SourceNurseryBatch?.SeedLotLine.Item,
+            WorkDayPlanKind.Nursery => p.SourceSeedLotLine?.Item ?? p.NurseryBatch?.SeedLotLine.Item,
+            _ => null,
+        };
+        return item?.Product is { } product ? new WorkDayPlanProductRef(product.Id, product.Name) : null;
     }
 
     private static WorkDayMemberView MemberOf(WorkDayPlanMember m, IReadOnlyDictionary<Guid, string> names) => new(
