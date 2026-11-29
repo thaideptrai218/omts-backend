@@ -204,8 +204,8 @@ public sealed class SalesInvoiceWriter(
     }
 
     /// <summary>
-    /// The invoice of an order, in the same save: the reserved advance of the order is set against it (oldest advance first, each part a <see cref="CustomerPaymentAllocation"/>), and the order moves along:
-    /// Draft to Delivering, or Completed when every line is delivered in full. The order is marked changed, so a parallel invoice, finish or cancel of the same order makes one of the two saves fail.
+    /// The invoice of an order, in the same save: the reserved advance of the order is set against it (oldest advance first, each part a <see cref="CustomerPaymentAllocation"/>), and the order is Completed:
+    /// an order has one invoice, so making it ends the order. The order is marked changed, so a parallel invoice, finish or cancel of the same order makes one of the two saves fail.
     /// An order that was ended while the transfer of the invoice was awaited keeps its status: the money has arrived, so the invoice is saved and the audit log says so.
     /// </summary>
     private string? WriteOrderLink(SalesInvoice invoice, SalesInvoiceOrderFacts facts, decimal advanceUse, bool savedOnTransfer)
@@ -223,12 +223,9 @@ public sealed class SalesInvoiceWriter(
         }
 
         unitOfWork.MarkChanged(order);
-        var delivered = SalesInvoiceOrderShare.DeliveredWith(
-            facts.DeliveredByOthers, invoice.Lines.Where(l => l.SalesOrderLineId is not null).Select(l => (l.SalesOrderLineId!.Value, l.Quantity)));
-        var completes = SalesInvoiceOrderShare.AllDelivered(order.Lines.Select(l => (l.Id, l.Quantity)), delivered);
         var wasOpen = SalesOrderRules.IsOpen(order.StatusId);
         var from = statusCatalog.CodeOf(order.StatusId);
-        orderProgress.OnInvoiceSaved(order, completes, byUser: false);
+        orderProgress.OnInvoiceSaved(order);
         return savedOnTransfer && !wasOpen ? $"The order was {from} when the transfer arrived." : null;
     }
 

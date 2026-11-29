@@ -74,7 +74,7 @@ public sealed class SalesInvoicesController(
 
     /// <summary>
     /// Makes an invoice from an order (<c>salesOrderId</c>, required): its customer and zone are the order's, its lines name the order lines they deliver. 201 with the Completed invoice, the change,
-    /// the order after the save (<c>order</c>, <c>orderCanFinish</c>: the web asks "Kết thúc đơn đặt hàng?" and calls POST sales-orders/{id}/finish) and MSG-SALE-06; with <c>payment.rest = VietQr</c> (all, or the rest after a cash part), 202 with the sale awaiting its transfer
+    /// the order after the save (<c>order</c>, which is Completed: an order has one invoice; <c>orderCanFinish</c> is always false) and MSG-SALE-06; 409 MSG-ORDER-07 when the order already has an invoice that is not cancelled; with <c>payment.rest = VietQr</c> (all, or the rest after a cash part), 202 with the sale awaiting its transfer
     /// and its VietQR code (poll <c>GET pending/{code}</c>); 409 MSG-SALE-10/11/12 asks a question, answered by the flag named in <c>confirmationField</c> in the same request;
     /// 409 MSG-SALE-13 without a receiving bank account; 409 MSG-GEN-09 names a lot no longer for sale or a request no longer open.
     /// </summary>

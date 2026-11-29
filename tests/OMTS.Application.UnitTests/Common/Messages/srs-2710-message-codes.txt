@@ -186,3 +186,5 @@ MSG-SALE-29
 MSG-SALE-30
 # The Owner is told when the supplier payment SMS reach 80 % of the daily budget (OMTS-218, PM 17/11), added after the SRS 27/10 catalogue
 MSG-PURCHASE-11
+# An order has one live invoice at a time (owner rule of 27/11/2026), added after the SRS 27/10 catalogue
+MSG-ORDER-07

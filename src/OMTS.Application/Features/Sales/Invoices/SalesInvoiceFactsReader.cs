@@ -62,6 +62,7 @@ public sealed class SalesInvoiceFactsReader(
     HarvestLotStatusService lotStatuses,
     HarvestLotAgreementGuard agreements,
     ProductLotStockGuard lotStock,
+    IHarvestLotSalesQuery lotSales,
     ZoneAccessGuard zoneAccess,
     CustomerDebtReader debts,
     CustomerDebtStandings standings,
@@ -142,8 +143,18 @@ public sealed class SalesInvoiceFactsReader(
             return notAgreed;
         }
 
-        // The weighed kg are the truth: no line takes more of its product off its lot than the lot holds (owner decision of 29/11/2026).
+        // The weighed kg are the truth: a lot is invoiced only once weighed, and never for more than it holds (owner decisions of 29/11/2026).
+        if (lineLots.Value!.FirstOrDefault(l => l.WeighedKg is null) is { } unweighed)
+        {
+            return AppError.Conflict(UserMessages.HarvestLotNotWeighed(unweighed.LotCode));
+        }
+
         var lotsById = lineLots.Value!.ToDictionary(l => l.Id);
+        if (await EnsureKgLeftAsync(entries, lineLots.Value!, cancellationToken) is { } noKgLeft)
+        {
+            return noKgLeft;
+        }
+
         if (await lotStock.EnsureAvailableAsync(entries.Lines.Select(l => new ProductLotTake(l.ProductId, lotsById[l.LotId], l.Kg)), [], cancellationToken) is { } notEnough)
         {
             return notEnough;
@@ -161,7 +172,27 @@ public sealed class SalesInvoiceFactsReader(
     }
 
     /// <summary>
-    /// The order of the invoice, tracked with its advances (MSG-GEN-01 when it does not exist, 409 MSG-ORDER-05 when it is not Draft or Delivering, 400 MSG-ORDER-06 when the request names another customer);
+    /// MSG-SALE-25 naming the first lot with no kg left, or whose kg left are fewer than the kg this invoice takes from it. A lot split per product is checked by product in <see cref="ProductLotStockGuard"/>;
+    /// a lot recorded before products is checked on the whole lot here.
+    /// </summary>
+    private async Task<AppError?> EnsureKgLeftAsync(SalesInvoiceEntries entries, IReadOnlyList<HarvestLot> lineLots, CancellationToken cancellationToken)
+    {
+        var figures = await lotSales.FiguresAsync(lineLots.Select(l => l.Id).ToList(), cancellationToken);
+        foreach (var lot in lineLots)
+        {
+            var left = HarvestLotFigures.Of(lot, figures.GetValueOrDefault(lot.Id, LotSalesFigures.None)).RemainingKg;
+            var wanted = entries.Lines.Where(l => l.LotId == lot.Id).Sum(l => l.Kg);
+            if (left <= 0m || (lot.ProductLines.Count == 0 && wanted > left))
+            {
+                return AppError.Conflict(UserMessages.HarvestLotNotEnoughKg(lot.LotCode, left, wanted));
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The order of the invoice, tracked with its advances (MSG-GEN-01 when it does not exist, 409 MSG-ORDER-07 when an invoice of it that is not cancelled stands, 409 MSG-ORDER-05 when it is not open, 400 MSG-ORDER-06 when the request names another customer);
     /// null with no order. The order is marked changed in the save, so a parallel invoice, finish or cancel of the same order makes one of the two saves fail and read again.
     /// </summary>
     private async Task<Result<SalesInvoiceOrderFacts?>> ReadOrderAsync(SalesInvoiceEntries entries, CancellationToken cancellationToken)
@@ -175,6 +206,13 @@ public sealed class SalesInvoiceFactsReader(
         if (order is null)
         {
             return AppError.Invalid("Sales order");
+        }
+
+        // One invoice at a time (owner rule of 27/11/2026): checked before the status, since the invoice of an order is what completes it.
+        var live = (await orders.InvoicesOfAsync(order.Id, cancellationToken)).FirstOrDefault(i => i.StatusId != StatusIds.SalesInvoice.Cancelled);
+        if (live is not null)
+        {
+            return AppError.Conflict(UserMessages.OrderAlreadyInvoiced(order.Code, live.Code));
         }
 
         if (!SalesOrderRules.IsOpen(order.StatusId))

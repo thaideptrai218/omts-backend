@@ -1,4 +1,5 @@
 using OMTS.Application.Common.Interfaces;
+using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Harvest;
@@ -271,5 +272,32 @@ public sealed class HarvestLotLifecycleTests
         }
 
         static DateTimeOffset? at(int status) => status == StatusIds.SalesOrder.Completed ? At : null;
+    }
+
+    [Theory]
+    [InlineData(StatusIds.SalesOrder.Draft, true)]
+    [InlineData(StatusIds.SalesOrder.Delivering, true)]
+    [InlineData(StatusIds.SalesOrder.Completed, false)]
+    [InlineData(StatusIds.SalesOrder.Cancelled, false)]
+    public void The_invoice_of_an_open_order_completes_it_and_an_ended_order_is_left_as_it_is(int from, bool moved)
+    {
+        var order = new SalesOrder { StatusId = from };
+
+        var result = Progress().OnInvoiceSaved(order);
+
+        Assert.Equal(moved, result);
+        Assert.Equal(moved ? StatusIds.SalesOrder.Completed : from, order.StatusId);
+        Assert.Equal(moved ? At : null, order.CompletedAt);
+        Assert.False(order.CompletedManually);
+    }
+
+    [Fact]
+    public void An_order_with_an_invoice_that_stands_names_the_invoice_in_MSG_ORDER_07()
+    {
+        var message = UserMessages.OrderAlreadyInvoiced("DH000001", "HD000007");
+
+        Assert.Equal("MSG-ORDER-07", message.Code);
+        Assert.Contains("DH000001", message.Text);
+        Assert.Contains("HD000007", message.Text);
     }
 }

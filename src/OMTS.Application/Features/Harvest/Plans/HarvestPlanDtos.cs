@@ -51,8 +51,8 @@ public sealed record HarvestPlanOrderView(Guid Id, string Code, int StatusId, st
 public sealed record HarvestPlanLaneView(
     Guid LaneId, int LaneNumber, HarvestPlanLaneState State, string? LotCode, DateTimeOffset? SkippedAt, AccountRef? SkippedBy, string? SkipReason);
 
-/// <summary>The lot recorded from a line.</summary>
-public sealed record HarvestPlanLotView(Guid Id, string LotCode, decimal CageCount, decimal EstimatedKg, DateTimeOffset HarvestedAt);
+/// <summary>The lot recorded from a line; <paramref name="WeighedKg"/> is null until the lot is weighed.</summary>
+public sealed record HarvestPlanLotView(Guid Id, string LotCode, decimal CageCount, decimal EstimatedKg, DateTimeOffset HarvestedAt, decimal? WeighedKg = null);
 
 /// <summary>A line of a plan with its lanes; <paramref name="Zone"/> is the zone of its raft; <paramref name="ExpectedProduct"/> the product of the raft's cultivation cycle. <paramref name="CanHarvest"/>: a lot can be recorded from it now, and lanes left out (the caller still needs HARVESTS Create). <paramref name="Locked"/>: it has a lot or a lane left out, so the Owner cannot change it. <paramref name="ExpectedHarvestDate"/>: the first day the oysters of the raft's Open cycle are mature (start plus the seed's maturity days), null when unknown; it only lets the screen WARN before an early harvest, never a refusal (HARV-01).</summary>
 public sealed record HarvestPlanLineView(
