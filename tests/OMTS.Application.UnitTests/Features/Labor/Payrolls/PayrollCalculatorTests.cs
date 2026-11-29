@@ -244,7 +244,7 @@ public sealed class PayrollCalculatorTests
         Assert.Equal(900_000m, figures.MainPay);
         Assert.Equal(0m, figures.ShiftPay);
         Assert.Equal([PayLineKind.Shift], figures.Jobs.Select(j => j.Kind));
-        Assert.Equal("300.000 đ/ca", figures.RateNote);
+        Assert.Equal("300.000 đ/công", figures.RateNote);
     }
 
     [Theory]

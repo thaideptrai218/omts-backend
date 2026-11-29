@@ -59,13 +59,13 @@ public sealed record SlipFigures(
     /// <summary>The employee has a payslip on a sheet: something is paid, or the missing setup must be shown.</summary>
     public bool OnSheet => Jobs.Count > 0 || FixedPay > 0 || MissingSetup;
 
-    /// <summary>The rates in force as the screen writes them, e.g. "30.000 / 300.000 đ/ca"; null with nothing paid by a rate.</summary>
+    /// <summary>The rates in force as the screen writes them, e.g. "30.000 / 300.000 đ/công"; null with nothing paid by a rate.</summary>
     public string? RateNote => Jobs.Count == 0
         ? null
         : string.Join(
             " / ",
             Jobs.Where(j => j.Kind == PayLineKind.Hourly).Select(j => j.Rate).Distinct().Order().Select(PayrollCalculator.FormatRate)
-                .Concat(Jobs.Where(j => j.Kind != PayLineKind.Hourly).Select(j => j.Rate).Distinct().Order().Select(r => $"{PayrollCalculator.FormatRate(r)} đ/ca")));
+                .Concat(Jobs.Where(j => j.Kind != PayLineKind.Hourly).Select(j => j.Rate).Distinct().Order().Select(r => $"{PayrollCalculator.FormatRate(r)} đ/công")));
 }
 
 /// <summary>

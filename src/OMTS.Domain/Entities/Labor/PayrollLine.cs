@@ -45,7 +45,7 @@ public class PayrollLine : AuditableEntity
     /// <summary>Advances taken off this payslip: a preview while the sheet is Provisional, final once it is Finalized.</summary>
     public decimal Deduction { get; set; }
 
-    /// <summary>The rates in force, e.g. "30.000 / 300.000 đ/ca"; null when there are none.</summary>
+    /// <summary>The rates in force, e.g. "30.000 / 300.000 đ/công"; null when there are none.</summary>
     public string? HourlyRateNote { get; set; }
 
     /// <summary>Everything earned less the manual deduction, before the advances.</summary>
