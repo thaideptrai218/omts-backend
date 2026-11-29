@@ -121,3 +121,12 @@ public sealed record WorkDayAvailabilityRow(Guid EmployeeId, bool OnLeave, bool 
 
 /// <summary>The plans of a harvest plan that still lack people (the answer of "Giao" with status 409).</summary>
 public sealed record ShortWorkDayPlan(Guid PlanId, string Code, string? RaftCode, int Required, int Present);
+
+/// <summary>One raft of the zone for a Seeding plan: <c>canSeed</c>, and when it cannot, <c>reasonCode</c> (NO_SEED_LOT or NO_FREE_LANE) with the sentence the screen shows.</summary>
+public sealed record WorkDayPlanSeedingRaft(Guid Id, string Code, bool CanSeed, string? ReasonCode, string? Reason);
+
+/// <summary>What a Seeding plan in the zone can be made for: whether the zone has seed to hang at all (<c>hasSeedLots</c>) and each raft In Use with whether a session can be recorded on it.</summary>
+public sealed record WorkDayPlanSeedingOptions(Guid ZoneId, bool HasSeedLots, IReadOnlyList<WorkDayPlanSeedingRaft> Rafts);
+
+/// <summary>The seeding options of a zone; <c>date</c> is the day of the plan (the lanes are read as of that day, never later than today).</summary>
+public sealed record WorkDayPlanSeedingOptionsQuery(Guid ZoneId, DateOnly? Date = null);

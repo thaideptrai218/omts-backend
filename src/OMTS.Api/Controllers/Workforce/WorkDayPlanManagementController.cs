@@ -50,6 +50,16 @@ public sealed class WorkDayPlanManagementController(WorkDayPlanCrudService plans
     public async Task<IActionResult> Responsibles([FromQuery] Guid zoneId, CancellationToken cancellationToken) =>
         (await plans.ResponsiblesAsync(zoneId, cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>
+    /// The rafts of the zone a Seeding plan can be made for: <c>canSeed</c> with <c>reasonCode</c> NO_SEED_LOT or NO_FREE_LANE and the sentence when not, and <c>hasSeedLots</c> for the zone. The same rules refuse the create
+    /// and update of a Seeding plan with 409.
+    /// </summary>
+    [HttpGet("seeding-options")]
+    [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
+    [ProducesResponseType<WorkDayPlanSeedingOptions>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SeedingOptions([FromQuery] WorkDayPlanSeedingOptionsQuery query, CancellationToken cancellationToken) =>
+        (await plans.SeedingOptionsAsync(query, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>Warnings for the picker of employees on a day (approved leave, work elsewhere, already checked in); never a block.</summary>
     [HttpGet("availability")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]

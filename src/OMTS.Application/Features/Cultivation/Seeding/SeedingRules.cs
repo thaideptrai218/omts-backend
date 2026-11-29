@@ -1,7 +1,9 @@
 using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Cultivation.Progress;
 using OMTS.Application.Features.Purchasing;
+using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Cultivation;
+using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Purchasing;
 
 namespace OMTS.Application.Features.Cultivation.Seeding;
@@ -12,6 +14,12 @@ public static class SeedingLaneRules
     /// <summary>Before the seeding is marked complete, a lane Not seeded or Growing (re-hanging); after it, only a lane still Not seeded. Never a lane in a harvest lot.</summary>
     public static bool CanBeSeeded(LaneState state, bool seedingCompleted) =>
         state == LaneState.NotSeeded || (state == LaneState.Growing && !seedingCompleted);
+
+    /// <summary>The numbers of the lanes the next session can choose: In Use, usable, seedable in their state and below 100 % seeded (a lane at 100 % stays drawn on the overview but is not offered).</summary>
+    public static IReadOnlyList<int> SeedableNumbers(Raft raft, LaneDay day, bool seedingCompleted) =>
+        raft.Lanes
+            .Where(l => l.StatusId == StatusIds.Lane.InUse && l.IsUsable && CanBeSeeded(day.States[l.Id], seedingCompleted) && (day.Percents?.GetValueOrDefault(l.Id)?.Seeded ?? 0m) < 100m)
+            .OrderBy(l => l.LaneNumber).Select(l => l.LaneNumber).ToList();
 
     /// <summary>A session with such a lane is corrected only in TRACE-03 (BR-CYCLE-02).</summary>
     public static bool IsInAHarvestLot(LaneState state) => state is LaneState.BeingHarvested or LaneState.Harvested;
