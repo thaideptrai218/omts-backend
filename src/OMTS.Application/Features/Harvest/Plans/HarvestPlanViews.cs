@@ -76,7 +76,7 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
                 line.Id, line.LineNumber, line.RaftId, line.Raft.Code, ZoneView(line.Raft.Zone),
                 line.ExpectedProduct is { } p ? new HarvestPlanProductView(p.Id, p.Code, p.Name, p.SizeMinCm, p.SizeMaxCm) : null, line.ExpectedCageCount, line.Note,
                 HarvestPlanRules.LineState(fact),
-                line.Lot is { } lot ? new HarvestPlanLotView(lot.Id, lot.LotCode, lot.CageCount, lot.EstimatedKg, lot.HarvestedAt) : null,
+                line.Lot is { } lot ? new HarvestPlanLotView(lot.Id, lot.LotCode, lot.CageCount, lot.EstimatedKg, lot.HarvestedAt, lot.WeighedKg) : null,
                 lanes, canHarvest, HarvestPlanRules.LineLocked(fact),
                 line.Lot is null && maturity.TryGetValue(line.RaftId, out var cycle) ? cycle.ExpectedHarvestDate : null,
                 WorkPlanOf(line)));
