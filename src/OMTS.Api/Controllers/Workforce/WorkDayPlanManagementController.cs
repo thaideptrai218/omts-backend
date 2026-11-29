@@ -52,7 +52,8 @@ public sealed class WorkDayPlanManagementController(WorkDayPlanCrudService plans
 
     /// <summary>
     /// The rafts of the zone a Seeding plan can be made for: <c>canSeed</c> with <c>reasonCode</c> NO_SEED_LOT or NO_FREE_LANE and the sentence when not, and <c>hasSeedLots</c> for the zone. The same rules refuse the create
-    /// and update of a Seeding plan with 409.
+    /// and update of a Seeding plan with 409. <c>batches</c> are the ready nursery batches of the zone with seed left (<c>piecesLeft</c>, <c>reservedByPlans</c>, <c>available</c>); pass <c>planId</c> when editing a plan so
+    /// that plan's own reservation is not counted.
     /// </summary>
     [HttpGet("seeding-options")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]

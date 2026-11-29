@@ -64,22 +64,45 @@ public class HarvestLotRecordTests(AuthApiFactory factory) : IClassFixture<AuthA
         Assert.Equal(saved, lot.Kg("estimatedKg"));
     }
 
-    // A lot harvests the raft (owner decision of 18/11/2026): the lanes of the form are not read, so a client cannot name a lane, finish one or send a wrong number.
-    [Theory]
-    [InlineData("1")]
-    [InlineData("99")]
-    [InlineData("x")]
-    public async Task The_lanes_and_finished_lanes_sent_by_a_client_are_ignored_and_the_lot_holds_every_harvestable_lane(string sent)
+    // A lot recorded from a plan line takes the lanes the form sends and finishes the ones it names, by the rules of a lot without a plan.
+    [Fact]
+    public async Task A_lot_takes_the_lanes_sent_and_finishes_the_ones_named()
     {
         var raft = await factory.SeededRaftAsync();
 
-        var fields = await new HarvestFields { Lanes = [sent, sent], Finished = [sent], Photos = [Jpeg] }.PlannedAsync(raft.RaftId);
+        var fields = await new HarvestFields { Lanes = ["1", "3"], Finished = ["3"], Photos = [Jpeg] }.PlannedAsync(raft.RaftId);
 
         var saved = await (await raft.Owner.Client.PostAsync($"/api/rafts/{raft.RaftId}/harvest-lots", fields.ToForm())).ReadAsync(HttpStatusCode.Created);
 
         var lot = saved.GetProperty("lot");
-        Assert.Equal([1, 2, 3, 4, 5], lot.Numbers("laneNumbers"));
-        Assert.Empty(lot.Numbers("finishedLaneNumbers"));
+        Assert.Equal([1, 3], lot.Numbers("laneNumbers"));
+        Assert.Equal([3], lot.Numbers("finishedLaneNumbers"));
+    }
+
+    [Theory]
+    [InlineData("99")]
+    [InlineData("x")]
+    public async Task A_lane_that_is_not_on_the_raft_or_not_a_number_is_refused_naming_the_lanes(string sent)
+    {
+        var raft = await factory.SeededRaftAsync();
+
+        var fields = await new HarvestFields { Lanes = ["1", sent], Photos = [Jpeg] }.PlannedAsync(raft.RaftId);
+
+        var refused = await (await raft.Owner.Client.PostAsync($"/api/rafts/{raft.RaftId}/harvest-lots", fields.ToForm())).ReadAsync(HttpStatusCode.BadRequest);
+        Assert.Equal(("MSG-GEN-01", "Lanes"), (refused.Text("code"), refused.Text("field")));
+        Assert.Equal(0, await factory.LotCountAsync(raft.RaftId));
+    }
+
+    [Fact]
+    public async Task A_finished_lane_must_be_one_of_the_lanes_of_the_lot()
+    {
+        var raft = await factory.SeededRaftAsync();
+
+        var fields = await new HarvestFields { Lanes = ["1"], Finished = ["2"], Photos = [Jpeg] }.PlannedAsync(raft.RaftId);
+
+        var refused = await (await raft.Owner.Client.PostAsync($"/api/rafts/{raft.RaftId}/harvest-lots", fields.ToForm())).ReadAsync(HttpStatusCode.BadRequest);
+        Assert.Equal(("MSG-GEN-01", "Finished lanes"), (refused.Text("code"), refused.Text("field")));
+        Assert.Equal(0, await factory.LotCountAsync(raft.RaftId));
     }
 
     // BR-HARVEST-01: only lanes In Use that are Growing or Being harvested; the others stay out of the lot, and with none left the harvest is refused naming the lanes.
