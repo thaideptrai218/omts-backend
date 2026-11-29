@@ -109,7 +109,8 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
     }
 
     private static HarvestLineWorkPlanView? WorkPlanOf(HarvestPlanLine line) => line.WorkDayPlan is { } w
-        ? new HarvestLineWorkPlanView(w.Id, w.Code, w.Status, w.RequiredPeople, WorkDayPlanRules.Present(w), WorkDayPlanRules.Missing(w), WorkDayPlanRules.IsFull(w))
+        ? new HarvestLineWorkPlanView(w.Id, w.Code, w.Status, w.RequiredPeople, WorkDayPlanRules.Present(w), WorkDayPlanRules.Missing(w), WorkDayPlanRules.IsFull(w),
+            w.ResponsibleAccount is { } who ? new AccountRef(who.Id, who.DisplayName) : null)
         : null;
 
     /// <summary>
