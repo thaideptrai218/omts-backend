@@ -160,7 +160,7 @@ public sealed class NurseryBatchService(
         var view = await views.ViewAsync(prepared.Value!, cancellationToken);
         // A separate step after the save: the batch stays saved whatever the assignment does.
         var assignment = crew is { Count: > 0 } && planned is null
-            ? await crewAssignments.AssignAsync(prepared.Value!.StartDate, zone.Id, null, RecordCrewJobs.Nursery, crew, cancellationToken)
+            ? await crewAssignments.AssignAsync(prepared.Value!.StartDate, zone.Id, null, WorkDayPlanKind.Nursery, crew, cancellationToken)
             : null;
         return new NurseryBatchSaved(view, saved.Text, saved.Code, assignment);
     }

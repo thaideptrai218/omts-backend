@@ -108,6 +108,7 @@ public static class DependencyInjection
         services.AddScoped<IJobTypeRepository, JobTypeRepository>();
         services.AddScoped<IEmployeeSalaryRepository, EmployeeSalaryRepository>();
         services.AddScoped<IAttendanceSettingsRepository, AttendanceSettingsRepository>();
+        services.AddScoped<IWorkShiftRepository, WorkShiftRepository>();
         services.AddScoped<IPayrollRepository, PayrollRepository>();
         services.AddScoped<IPayrollSheetRepository, PayrollSheetRepository>();
         services.AddScoped<IPayrollWorkReader, PayrollWorkReader>();

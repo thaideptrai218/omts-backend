@@ -70,7 +70,8 @@ public sealed class JobTypeQueryService(IJobTypeRepository jobTypes, IStatusCata
             jobType.Rates.Where(r => r != current).OrderByDescending(r => r.EffectiveFrom).Select(RateView).ToList(),
             RowVersionGuard.Encode(jobType.RowVersion),
             currentShift is null ? null : ShiftRateOf(currentShift),
-            jobType.ShiftRates.Where(r => r != currentShift).OrderByDescending(r => r.EffectiveFrom).Select(ShiftRateOf).ToList());
+            jobType.ShiftRates.Where(r => r != currentShift).OrderByDescending(r => r.EffectiveFrom).Select(ShiftRateOf).ToList(),
+            jobType.PlanKind);
     }
 
     /// <summary>The answer to a save: the view with MSG-GEN-05.</summary>

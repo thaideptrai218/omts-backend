@@ -16,6 +16,8 @@ using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Enums;
+using OMTS.Application.Features.Labor;
+using OMTS.Application.Common.Messages;
 
 namespace OMTS.Application.Features.WorkDayPlans;
 
@@ -32,6 +34,7 @@ public sealed class WorkDayPlanCrudService(
     IFarmingZoneRepository zones,
     INurseryBatchRepository batches,
     IJobTypeRepository jobTypes,
+    IWorkShiftRepository workShifts,
     IAccountRepository accounts,
     WorkDayPlanAccess access,
     WorkDayPlanViews views,
@@ -152,7 +155,7 @@ public sealed class WorkDayPlanCrudService(
         }
 
         var list = (await jobTypes.ListInUseAsync(cancellationToken))
-            .Where(j => WorkDayPlanRules.UsableForOther(j.Name))
+            .Where(j => WorkDayPlanRules.UsableForOther(j))
             .OrderBy(j => j.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(j => new WorkDayPlanJobTypeRef(j.Id, j.Name))
             .ToList();
@@ -262,6 +265,22 @@ public sealed class WorkDayPlanCrudService(
             return AppError.Forbidden;
         }
 
+        var shift = await WorkShiftAsync(request.WorkShiftId, place.ZoneId, null, cancellationToken);
+        if (shift.Invalid)
+        {
+            return AppError.InvalidFields(["Work shift"]);
+        }
+
+        // A plan of a field kind stores the job type In Use that holds the kind; the plan made for a purchase request keeps none, as the older staffing plans of a request are told apart by having one.
+        if (request.Kind is { } madeFor && madeFor != WorkDayPlanKind.Other && purchase is null)
+        {
+            jobType = await jobTypes.FindInUseByPlanKindAsync(madeFor, null, cancellationToken);
+            if (jobType is null)
+            {
+                return JobTypeMissing(madeFor);
+            }
+        }
+
         var operationId = request.ClientOperationId is { } op && op != Guid.Empty ? op : Guid.NewGuid();
         if (request.ClientOperationId is not null && await plans.FindOperationForEditAsync(who.AccountId, operationId, cancellationToken) is { } made)
         {
@@ -324,8 +343,10 @@ public sealed class WorkDayPlanCrudService(
             Kind = request.Kind!.Value,
             Status = WorkDayPlanStatus.Staffing,
             WorkDate = date!.Value,
-            StartsAt = request.StartsAt?.ToOffset(BusinessClock.UtcOffset),
-            ExpectedEndAt = request.ExpectedEndAt?.ToOffset(BusinessClock.UtcOffset),
+            StartsAt = request.StartsAt?.ToOffset(BusinessClock.UtcOffset) ?? WorkShiftRules.StartOf(shift.Shift, date!.Value),
+            ExpectedEndAt = request.ExpectedEndAt?.ToOffset(BusinessClock.UtcOffset) ?? WorkShiftRules.EndOf(shift.Shift, date!.Value),
+            WorkShiftId = shift.Shift?.Id,
+            WorkShift = shift.Shift,
             ZoneId = place.ZoneId,
             Zone = place.Zone,
             RaftId = place.Raft?.Id,
@@ -513,6 +534,12 @@ public sealed class WorkDayPlanCrudService(
             return WorkDayPlanStaffingService.Refused($"Kế hoạch {plan.Code} đã có người làm nên không thể đổi loại công việc.", "PLAN_HAS_CREW");
         }
 
+        var shiftChoice = await WorkShiftAsync(request.WorkShiftId, plan.ZoneId, plan.WorkShiftId, cancellationToken);
+        if (shiftChoice.Invalid)
+        {
+            return AppError.InvalidFields(["Work shift"]);
+        }
+
         var before = Snapshot(plan);
         if (jobType is not null)
         {
@@ -538,7 +565,7 @@ public sealed class WorkDayPlanCrudService(
             (plan.ZoneId, plan.Zone) = (target.ZoneId, target.Zone);
             (plan.RaftId, plan.Raft) = (target.Raft?.Id, target.Raft);
             (plan.NurseryBatchId, plan.NurseryBatch) = (target.Batch?.Id, target.Batch);
-            plan.StartsAt = request.StartsAt?.ToOffset(BusinessClock.UtcOffset);
+            plan.StartsAt = request.StartsAt?.ToOffset(BusinessClock.UtcOffset) ?? WorkShiftRules.StartOf(shiftChoice.Shift, newDate);
             if (plan.Kind == WorkDayPlanKind.Seeding && sourceChanged)
             {
                 (plan.SourceNurseryBatchId, plan.SourceNurseryBatch) = (source!.Id, source);
@@ -556,7 +583,8 @@ public sealed class WorkDayPlanCrudService(
         }
 
         plan.Code = code;
-        plan.ExpectedEndAt = request.ExpectedEndAt?.ToOffset(BusinessClock.UtcOffset);
+        plan.ExpectedEndAt = request.ExpectedEndAt?.ToOffset(BusinessClock.UtcOffset) ?? WorkShiftRules.EndOf(shiftChoice.Shift, plan.WorkDate);
+        (plan.WorkShiftId, plan.WorkShift) = (shiftChoice.Shift?.Id, shiftChoice.Shift);
         (plan.ResponsibleAccountId, plan.ResponsibleAccount) = (responsible.Id, responsible);
         plan.Note = request.Note?.Trim() is { Length: > 0 } note ? note : null;
         plan.RequiredPeople = request.RequiredPeople!.Value;
@@ -770,6 +798,25 @@ public sealed class WorkDayPlanCrudService(
     }
 
     /// <summary>
+    /// The work shift a plan names: none when <paramref name="id"/> is empty; else an active shift that applies to the zone, or <paramref name="keep"/>, the one the plan already has. A shift that does not exist, is
+    /// inactive or is for other zones is invalid.
+    /// </summary>
+    private async Task<(Domain.Entities.Labor.WorkShift? Shift, bool Invalid)> WorkShiftAsync(Guid? id, Guid zoneId, Guid? keep, CancellationToken cancellationToken)
+    {
+        if (id is not { } shiftId || shiftId == Guid.Empty)
+        {
+            return (null, false);
+        }
+
+        var shift = await workShifts.GetForEditAsync(shiftId, cancellationToken);
+        return shift is not null && (shiftId == keep || shift.IsActive && shift.AppliesTo(zoneId)) ? (shift, false) : (null, true);
+    }
+
+    /// <summary>409 MSG-GEN-09: no job type In Use holds the kind of the plan, so its people could not be paid.</summary>
+    internal static AppError JobTypeMissing(WorkDayPlanKind kind) => AppError.Conflict(
+        UserMessages.PlanStaffingJobMissing(WorkDayPlanGateRules.KindName(kind)), new Dictionary<string, object?> { ["reasonCode"] = "JOB_TYPE_MISSING" });
+
+    /// <summary>
     /// The job type of a plan of kind Other: In Use and not one of the three field jobs (400 <c>Job type</c> otherwise), except <paramref name="keep"/>, the one the plan already has. Any other kind has none (400 when one is sent).
     /// </summary>
     private async Task<Domain.Entities.Labor.JobType?> OtherJobAsync(WorkDayPlanKind? kind, Guid? jobTypeId, List<string> invalid, CancellationToken cancellationToken, Guid? keep = null)
@@ -785,7 +832,7 @@ public sealed class WorkDayPlanCrudService(
         }
 
         var job = jobTypeId is { } id && id != Guid.Empty ? await jobTypes.GetForEditAsync(id, cancellationToken) : null;
-        if (job is null || !WorkDayPlanRules.UsableForOther(job.Name) || job.StatusId != StatusIds.Usage.InUse && job.Id != keep)
+        if (job is null || !WorkDayPlanRules.UsableForOther(job) || job.StatusId != StatusIds.Usage.InUse && job.Id != keep)
         {
             invalid.Add("Job type");
             return null;
@@ -883,7 +930,7 @@ public sealed class WorkDayPlanCrudService(
 
     private static object Snapshot(WorkDayPlan plan) => new
     {
-        plan.Code, Kind = plan.Kind.ToString(), plan.WorkDate, plan.StartsAt, plan.ExpectedEndAt, plan.ZoneId, plan.RaftId, plan.NurseryBatchId, plan.SourceNurseryBatchId, plan.SourceSeedLotLineId, NurseryAction = WorkDayPlanRules.ActionOf(plan)?.ToString(), plan.JobTypeId, plan.ExpectedQuantity, plan.ResponsibleAccountId, plan.RequiredPeople, plan.Note,
+        plan.Code, Kind = plan.Kind.ToString(), plan.WorkDate, plan.StartsAt, plan.ExpectedEndAt, plan.WorkShiftId, plan.ZoneId, plan.RaftId, plan.NurseryBatchId, plan.SourceNurseryBatchId, plan.SourceSeedLotLineId, NurseryAction = WorkDayPlanRules.ActionOf(plan)?.ToString(), plan.JobTypeId, plan.ExpectedQuantity, plan.ResponsibleAccountId, plan.RequiredPeople, plan.Note,
     };
 
     /// <summary>The loser of two parallel saves with one code answers MSG-GEN-02.</summary>

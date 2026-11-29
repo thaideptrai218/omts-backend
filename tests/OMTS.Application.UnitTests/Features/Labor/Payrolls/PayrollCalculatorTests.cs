@@ -312,13 +312,13 @@ public sealed class PayrollCalculatorTests
     }
 
     [Fact]
-    public void A_shift_length_and_tolerance_from_the_settings_in_force_apply()
+    public void The_hours_to_cong_table_of_the_settings_in_force_applies()
     {
         var worker = Seasonal("Ca");
         var harvest = ShiftJob("Thu hoạch", 100_000, Long);
         var day = new DateOnly(2026, 9, 10);
-        var settings = new AttendanceSettingsVersion { EffectiveFrom = Long, ShiftMinutes = 240, ShiftToleranceMinutes = 0 };
-        // 8 h of work in shifts of 4 h with no tolerance: 2 shifts.
+        var settings = new AttendanceSettingsVersion { EffectiveFrom = Long, Tiers = AttendanceTierRules.Convert(240, 0).ToList() };
+        // 8 h of work with a table of shifts of 4 h and no tolerance: 2 shifts.
         var data = Data(worker, [Attended(worker, day, "07:00", "15:00")], [Assigned(worker, day, harvest)], [harvest], settings);
 
         Assert.Equal(2m, Calculate(worker, data).Shifts);

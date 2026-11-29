@@ -12,6 +12,7 @@ using OMTS.Application.Features.Files;
 using OMTS.Application.Features.Workforce;
 using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Farming;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Cultivation.Seeding;
 
@@ -177,7 +178,7 @@ public sealed class SeedingRecordCorrectionService(
         // A separate step after the save: the correction stays saved whatever the assignment does.
         return crewChange is not { Added.Count: > 0 }
             ? result
-            : result with { CrewAssignment = await crewAssignments.AssignAsync(record.SeedingDate, raft.ZoneId, raft.Id, RecordCrewJobs.Seeding, crewChange.Added, cancellationToken) };
+            : result with { CrewAssignment = await crewAssignments.AssignAsync(record.SeedingDate, raft.ZoneId, raft.Id, WorkDayPlanKind.Seeding, crewChange.Added, cancellationToken) };
     }
 
     /// <summary>Removes the session; the audit log keeps it with the reason. Its quantity leaves the seed lot, and with no record left the cycle can be cancelled again.</summary>

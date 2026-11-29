@@ -14,6 +14,9 @@ public sealed record WorkDayPlanJobTypeRef(Guid Id, string Name);
 /// <summary>The seed lot (receipt line) a nursery Start plan takes its seed from: <c>code</c> is the lot code (PN000123-1), <c>name</c> the seed item.</summary>
 public sealed record WorkDayPlanSeedLotRef(Guid Id, string Code, string? Name);
 
+/// <summary>The work shift of a plan; <c>startsNextDay</c>: the shift ends the next day.</summary>
+public sealed record WorkDayPlanShiftRef(Guid Id, string Name, TimeOnly Start, TimeOnly End, int BreakMinutes, TimeOnly CheckInFrom, TimeOnly CheckInTo);
+
 /// <summary>The kind of oyster (product) of a plan: the kind of the source batch of a seeding plan, of the seed lot of a nursery Start plan, or of the batch a nursery Care or Complete plan works on.</summary>
 public sealed record WorkDayPlanProductRef(Guid Id, string Name);
 
@@ -91,7 +94,8 @@ public sealed record WorkDayPlanItem(
     WorkDayPlanProductRef? Product = null,
     bool AllowManualComplete = false,
     WorkDayPlanJobTypeRef? JobType = null,
-    WorkDayPlanPurchaseRef? PurchaseRequest = null);
+    WorkDayPlanPurchaseRef? PurchaseRequest = null,
+    WorkDayPlanShiftRef? WorkShift = null);
 
 /// <summary>The plans of the days asked for. At most 62 days; <c>zoneIds</c> are the zones of the header filter (repeat the parameter, at most 200; empty = every zone the caller sees).</summary>
 public sealed record WorkDayPlanListQuery(DateOnly From, DateOnly To, Guid[]? ZoneIds = null, WorkDayPlanKind? Kind = null, WorkDayPlanStatus? Status = null);
@@ -106,6 +110,7 @@ public sealed record WorkDayPlanDayQuery(DateOnly Date, Guid[]? ZoneIds = null);
 /// A Seeding plan made now needs <c>sourceNurseryBatchId</c> (a ready batch of the zone of the raft) and <c>expectedQuantity</c> (pieces, more than 0, within what the batch has left after the other open plans); both must be left out for a Nursery plan.
 /// An older Seeding plan that has neither may be saved without them.
 /// A plan of kind Other needs <c>jobTypeId</c> (a job type In Use that is not Thu hoạch, Ươm or Treo giống) and <c>zoneId</c>; <c>raftId</c> is optional (a raft In Use of that zone); it sends no batch, lot or quantity. <c>jobTypeId</c> is sent for no other kind.
+/// <c>workShiftId</c> optionally names an active work shift that applies to the zone: <c>startsAt</c> and <c>expectedEndAt</c> left out then come from the shift (its end is the next day when it runs overnight), the break of the shift is taken off the worked time and a check-in by the plan code is accepted only in its check-in window.
 /// A Nursery plan needs <c>nurseryAction</c>: Start needs <c>sourceSeedLotId</c> and <c>expectedQuantity</c> (and no batch), Care and Complete need <c>nurseryBatchId</c> of a Nursing batch of the zone (and neither source nor quantity).
 /// </summary>
 public sealed record SaveWorkDayPlanRequest(
@@ -127,7 +132,8 @@ public sealed record SaveWorkDayPlanRequest(
     NurseryPlanAction? NurseryAction = null,
     Guid? SourceSeedLotId = null,
     Guid? JobTypeId = null,
-    Guid? PurchaseRequestId = null);
+    Guid? PurchaseRequestId = null,
+    Guid? WorkShiftId = null);
 
 public sealed record CancelWorkDayPlanRequest(string? Reason, string? RowVersion);
 

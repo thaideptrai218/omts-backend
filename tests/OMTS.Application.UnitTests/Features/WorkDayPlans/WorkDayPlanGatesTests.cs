@@ -32,10 +32,11 @@ public sealed class WorkDayPlanGatesTests
         Code = "KNL000001", Kind = kind, Status = status, RequiredPeople = required, ZoneId = Zone.Id, Zone = Zone, RaftId = kind == WorkDayPlanKind.Nursery ? null : (raft ?? Raft).Id,
     };
 
-    private static WorkAssignment Assignment(string job, WorkDayPlan? plan) => new()
+    /// <summary>The job of an assignment is a field job by its plan kind, whatever its name; null is a job of no kind.</summary>
+    private static WorkAssignment Assignment(WorkDayPlanKind? kind, WorkDayPlan? plan) => new()
     {
         Employee = new Employee { FullName = "Lan" }, Zone = Zone, ZoneId = Zone.Id, Raft = Raft, RaftId = Raft.Id,
-        JobType = new JobType { Name = job }, WorkDayPlanId = plan?.Id,
+        JobType = new JobType { Name = kind is null ? "Vệ sinh" : "Việc đã đổi tên", PlanKind = kind }, WorkDayPlanId = plan?.Id,
     };
 
     private static string? Reason(AppError? error) => error?.Details?["reasonCode"] as string;
@@ -66,9 +67,9 @@ public sealed class WorkDayPlanGatesTests
     [Fact]
     public void A_field_job_without_a_plan_is_refused_at_check_in()
     {
-        foreach (var job in new[] { RecordCrewJobs.Harvest, RecordCrewJobs.Nursery, RecordCrewJobs.Seeding })
+        foreach (var kind in new[] { WorkDayPlanKind.Harvest, WorkDayPlanKind.Nursery, WorkDayPlanKind.Seeding })
         {
-            var refused = WorkDayPlanGateRules.CheckIn(Assignment(job, null), null);
+            var refused = WorkDayPlanGateRules.CheckIn(Assignment(kind, null), null);
 
             Assert.Equal(ErrorKind.Conflict, refused!.Kind);
             Assert.Equal(WorkDayPlanGateRules.PlanRequired, Reason(refused));
@@ -82,7 +83,7 @@ public sealed class WorkDayPlanGatesTests
     {
         var plan = Plan(WorkDayPlanKind.Seeding, status);
 
-        Assert.Equal(reason, Reason(WorkDayPlanGateRules.CheckIn(Assignment(RecordCrewJobs.Seeding, plan), plan)));
+        Assert.Equal(reason, Reason(WorkDayPlanGateRules.CheckIn(Assignment(WorkDayPlanKind.Seeding, plan), plan)));
     }
 
     [Theory]
@@ -93,20 +94,20 @@ public sealed class WorkDayPlanGatesTests
     {
         var plan = Plan(WorkDayPlanKind.Seeding, status);
 
-        Assert.Null(WorkDayPlanGateRules.CheckIn(Assignment(RecordCrewJobs.Seeding, plan), plan));
+        Assert.Null(WorkDayPlanGateRules.CheckIn(Assignment(WorkDayPlanKind.Seeding, plan), plan));
     }
 
     [Fact]
     public void Other_job_types_are_never_refused_at_check_in()
     {
-        Assert.Null(WorkDayPlanGateRules.CheckIn(Assignment("Vệ sinh", null), null));
+        Assert.Null(WorkDayPlanGateRules.CheckIn(Assignment(null, null), null));
     }
 
     [Fact]
     public async Task The_check_in_gate_asks_the_plan_of_each_assignment_once_and_refuses_the_whole_crew()
     {
         var h = new Harness { Stored = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Staffing) };
-        var crew = new[] { Assignment(RecordCrewJobs.Seeding, h.Stored), Assignment(RecordCrewJobs.Seeding, h.Stored) };
+        var crew = new[] { Assignment(WorkDayPlanKind.Seeding, h.Stored), Assignment(WorkDayPlanKind.Seeding, h.Stored) };
 
         var refused = await h.Gates(require: true).CheckInAsync(crew, default);
 
@@ -119,7 +120,7 @@ public sealed class WorkDayPlanGatesTests
     {
         var h = new Harness();
 
-        Assert.Null(await h.Gates(require: false).CheckInAsync([Assignment(RecordCrewJobs.Harvest, null)], default));
+        Assert.Null(await h.Gates(require: false).CheckInAsync([Assignment(WorkDayPlanKind.Harvest, null)], default));
         Assert.Equal(0, h.Reads);
     }
 
@@ -267,17 +268,19 @@ public sealed class WorkDayPlanGatesTests
     }
 
     [Theory]
-    [InlineData(RecordCrewJobs.Harvest)]
-    [InlineData(RecordCrewJobs.Nursery)]
-    [InlineData(RecordCrewJobs.Seeding)]
-    public void A_field_assignment_outside_a_plan_is_refused_with_plan_required(string job)
+    [InlineData(WorkDayPlanKind.Harvest)]
+    [InlineData(WorkDayPlanKind.Nursery)]
+    [InlineData(WorkDayPlanKind.Seeding)]
+    public void A_field_assignment_outside_a_plan_is_refused_with_plan_required(WorkDayPlanKind kind)
     {
-        var refused = WorkDayPlanGateRules.AssignmentNeedsPlan(job);
+        var job = new JobType { Name = "Tên khác", PlanKind = kind };
+        var refused = WorkDayPlanGateRules.AssignmentNeedsPlan(job.Name);
 
         Assert.Equal(ErrorKind.Conflict, refused.Kind);
         Assert.Equal(WorkDayPlanGateRules.PlanRequired, Reason(refused));
         Assert.True(WorkDayPlanGateRules.IsFieldJob(job));
-        Assert.False(WorkDayPlanGateRules.IsFieldJob("Vệ sinh"));
+        Assert.False(WorkDayPlanGateRules.IsFieldJob(new JobType { Name = "Thu hoạch" }));
+        Assert.False(WorkDayPlanGateRules.IsFieldJob(null));
     }
 
     [Fact]

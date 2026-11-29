@@ -209,7 +209,7 @@ public sealed class WorkDayPlanOutsiderServiceTests
         var seeding = new WorkDayPlan { Kind = WorkDayPlanKind.Seeding, WorkDate = new DateOnly(2026, 11, 19), ZoneId = zone.Id, RaftId = raft.Id };
         var nursery = new WorkDayPlan { Kind = WorkDayPlanKind.Nursery, WorkDate = new DateOnly(2026, 11, 19), ZoneId = zone.Id };
         var cancelled = new WorkDayPlan { Kind = WorkDayPlanKind.Seeding, Status = WorkDayPlanStatus.Cancelled, WorkDate = new DateOnly(2026, 11, 19), ZoneId = zone.Id, RaftId = raft.Id };
-        var seedingJob = new JobType { Name = "Treo giống" };
+        var seedingJob = new JobType { Name = "Treo giống", PlanKind = WorkDayPlanKind.Seeding };
         var hires = new[]
         {
             new PlanOutsiderHire { Plan = seeding, People = 3, RatePerSession = 300_000 },

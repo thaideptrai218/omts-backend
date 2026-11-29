@@ -7,6 +7,7 @@ using OMTS.Api.IntegrationTests.Infrastructure;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Enums;
 using static OMTS.Api.IntegrationTests.Farming.FarmingTestKit;
 using static OMTS.Api.IntegrationTests.Infrastructure.AcsTestKit;
 
@@ -28,7 +29,7 @@ public sealed class RecordCrewAssignmentTests
 
     private static async Task<Guid> NurseryJobTypeAsync(AuthApiFactory api, int statusId = StatusIds.Usage.InUse)
     {
-        var job = new JobType { Name = "Ươm", StatusId = statusId };
+        var job = new JobType { Name = "Ươm", StatusId = statusId, PlanKind = WorkDayPlanKind.Nursery };
         await api.UseDbAsync(db => db.JobTypes.Add(job));
         return job.Id;
     }

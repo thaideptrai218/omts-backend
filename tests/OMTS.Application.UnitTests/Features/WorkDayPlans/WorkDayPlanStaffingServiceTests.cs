@@ -50,7 +50,7 @@ public sealed class WorkDayPlanStaffingServiceTests
         public Employee Lan { get; } = Worker("NV001", "Lan");
         public Employee Minh { get; } = Worker("NV002", "Minh");
         public Employee Nam { get; } = Worker("NV003", "Nam");
-        public JobType Job { get; } = new() { Name = RecordCrewJobs.Seeding, StatusId = StatusIds.Usage.InUse };
+        public JobType Job { get; } = new() { Name = "Việc thả giống", StatusId = StatusIds.Usage.InUse, PlanKind = WorkDayPlanKind.Seeding };
         public AssignmentStore Store { get; }
         public WorkDayPlan Plan { get; }
         public List<WorkDayPlanMember> Removed { get; } = [];
@@ -173,12 +173,12 @@ public sealed class WorkDayPlanStaffingServiceTests
             plansStub, f.Store, f.Store,
             StubProxy.Create<IEmployeeRepository>(h => h["GetForEditAsync"] = a => employees.FirstOrDefault(e => e.Id == (Guid)a[0]!)),
             StubProxy.Create<IEmployeeRequestRepository>(_ => { }),
-            StubProxy.Create<IJobTypeRepository>(h => h["FindByNameAsync"] = _ => f.Job),
+            StubProxy.Create<IJobTypeRepository>(h => h["FindInUseByPlanKindAsync"] = _ => f.Job),
             new EmployeeCallerAccess(user, permissions, clock), work, access, views, settler, notifier, payPeriods,
             new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
         var crud = new WorkDayPlanCrudService(
-            plansStub, null!, null!, null!, null!, null!, accountsStub, access, views, null!, staffing, settler, notifier, null!, null!, new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
-        return new Services(staffing, new WorkDayPlanHarvestLink(plansStub, null!, access, staffing, crud, settler, user, audit, uow), new WorkDayPlanExpiryService(plansStub, notifier, audit, uow, clock));
+            plansStub, null!, null!, null!, null!, null!, null!, accountsStub, access, views, null!, staffing, settler, notifier, null!, null!, new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
+        return new Services(staffing, new WorkDayPlanHarvestLink(plansStub, null!, access, staffing, crud, settler, StubProxy.Create<IJobTypeRepository>(h => h["FindInUseByPlanKindAsync"] = _ => f.Job), user, audit, uow), new WorkDayPlanExpiryService(plansStub, notifier, audit, uow, clock));
     }
 
     private static ConfirmWorkDayMemberRequest Confirm(bool move = false) => new("Gọi điện xác nhận", move);

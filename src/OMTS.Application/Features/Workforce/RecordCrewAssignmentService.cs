@@ -11,6 +11,7 @@ using OMTS.Application.Features.Labor.Work;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Workforce;
 
@@ -34,7 +35,7 @@ public static class CrewSkipReasons
     /// <summary>The caller may not create work assignments in the zone.</summary>
     public const string NoPermission = "NoPermission";
 
-    /// <summary>The job type (Ươm, Treo giống, Thu hoạch) is not in the catalogue or is not In Use.</summary>
+    /// <summary>No job type In Use holds the kind of the record (Nursery, Seeding, Harvest).</summary>
     public const string JobTypeNotInUse = "JobTypeNotInUse";
 
     /// <summary>The employee is no longer employed today.</summary>
@@ -42,14 +43,6 @@ public static class CrewSkipReasons
 
     /// <summary>The assignment was refused for another reason (a locked pay period, a raft no longer In Use) or lost a race.</summary>
     public const string Failed = "Failed";
-}
-
-/// <summary>The job types the automatic assignment uses, by their names in the catalogue (decision of 17/11/2026).</summary>
-public static class RecordCrewJobs
-{
-    public const string Nursery = "Ươm";
-    public const string Seeding = "Treo giống";
-    public const string Harvest = "Thu hoạch";
 }
 
 /// <summary>
@@ -72,10 +65,10 @@ public sealed class RecordCrewAssignmentService(
     /// <param name="recordDate">The date of the record (the start date of a batch, the seeding date, the harvest date).</param>
     /// <param name="zoneId">The zone of the record.</param>
     /// <param name="raftId">The raft of the record; null for a nursery batch, which is in a zone.</param>
-    /// <param name="jobName">One of <see cref="RecordCrewJobs"/>.</param>
+    /// <param name="kind">The kind of the record: its people are assigned the job type In Use that holds this plan kind (Nursery, Seeding or Harvest).</param>
     /// <param name="crew">The employees to assign: those newly named on the record.</param>
     public async Task<CrewAssignmentResult> AssignAsync(
-        DateOnly recordDate, Guid zoneId, Guid? raftId, string jobName, IReadOnlyList<Employee> crew, CancellationToken cancellationToken)
+        DateOnly recordDate, Guid zoneId, Guid? raftId, WorkDayPlanKind kind, IReadOnlyList<Employee> crew, CancellationToken cancellationToken)
     {
         var skipped = new List<CrewAssignmentSkip>();
         if (crew.Count == 0)
@@ -98,8 +91,8 @@ public sealed class RecordCrewAssignmentService(
             return new CrewAssignmentResult(0, skipped);
         }
 
-        var job = await jobTypes.FindByNameAsync(jobName, null, cancellationToken);
-        if (job is null || job.StatusId != StatusIds.Usage.InUse)
+        var job = await jobTypes.FindInUseByPlanKindAsync(kind, null, cancellationToken);
+        if (job is null)
         {
             SkipAll(crew, CrewSkipReasons.JobTypeNotInUse);
             return new CrewAssignmentResult(0, skipped);
@@ -147,7 +140,7 @@ public sealed class RecordCrewAssignmentService(
     /// A cancelled record gives its crew's work back: the assignments of the day of the record, at its place, with its job, of the employees named on it, are removed unless the employee is checked in; those keep
     /// their attendance and are returned in <see cref="CrewReleaseResult.Kept"/> for the caller to tell the user. Only a day of today or later in an open pay period is touched. Nothing is saved: the caller saves.
     /// </summary>
-    public async Task<CrewReleaseResult> ReleaseAsync(DateOnly recordDate, Guid zoneId, Guid? raftId, string jobName, IReadOnlyList<Employee> crew, CancellationToken cancellationToken)
+    public async Task<CrewReleaseResult> ReleaseAsync(DateOnly recordDate, Guid zoneId, Guid? raftId, WorkDayPlanKind kind, IReadOnlyList<Employee> crew, CancellationToken cancellationToken)
     {
         if (crew.Count == 0 || recordDate < timeProvider.Today() || await payPeriods.CheckAsync(recordDate, cancellationToken) is not null)
         {
@@ -161,7 +154,7 @@ public sealed class RecordCrewAssignmentService(
         foreach (var assignment in await assignments.ListOfEmployeesAsync(ids, recordDate, cancellationToken))
         {
             var here = raftId is null ? assignment.RaftId is null && assignment.ZoneId == zoneId : assignment.RaftId == raftId;
-            if (assignment.StartsAt is not null || !here || assignment.JobType.Name != jobName
+            if (assignment.StartsAt is not null || !here || assignment.JobType.PlanKind != kind
                 || !await zones.AllowsAsync(PermissionFunctions.WorkAssignments, PermissionAction.Delete, assignment.ZoneId, cancellationToken))
             {
                 continue;

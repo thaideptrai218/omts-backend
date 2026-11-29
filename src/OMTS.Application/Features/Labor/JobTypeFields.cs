@@ -1,5 +1,6 @@
 using OMTS.Application.Common.Validation;
 using OMTS.Application.Features.Farming;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Labor;
 
@@ -35,6 +36,14 @@ internal static class JobTypeFields
         var whole = rate is { } value && value == decimal.Truncate(value) && value is > 0 and <= MaxHourlyRate;
         check.Check(whole, "Shift rate");
         return whole ? decimal.Truncate(rate!.Value) : 0;
+    }
+
+    /// <summary>A job type is for Harvest, Nursery or Seeding plans, or for none (null); Other is not a kind a job type can hold.</summary>
+    public static WorkDayPlanKind? PlanKind(FieldCheck check, WorkDayPlanKind? kind)
+    {
+        var valid = kind is null || kind is WorkDayPlanKind.Harvest or WorkDayPlanKind.Nursery or WorkDayPlanKind.Seeding;
+        check.Check(valid, "Plan kind");
+        return valid ? kind : null;
     }
 
     public static DateOnly EffectiveDate(FieldCheck check, DateOnly? date)

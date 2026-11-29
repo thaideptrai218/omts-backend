@@ -72,7 +72,7 @@ public sealed record SlipFigures(
 /// The pay of the level of payroll the Owner chose, for each employee and each day with a complete attendance record, by the salary setup in force on that day
 /// (<see cref="SalaryPlan.TypeOn"/>, the default of the employee type when there is none):
 /// <list type="bullet">
-/// <item><b>PerShift</b>: the shifts of each job type (<see cref="ShiftCounter"/>) times the shift rate in force on that day; the pay is the main pay.</item>
+/// <item><b>PerShift</b>: the shifts of each job type (the hours to công table of <see cref="AttendanceSettingsVersion"/>) times the shift rate in force on that day; the pay is the main pay.</item>
 /// <item><b>Hourly</b>: the hours of each job type (BR-LABOR-05, <see cref="WorkHoursCalculator"/>) times the hourly rate in force on that day (BR-LABOR-12).</item>
 /// <item><b>FixedMonthly</b>: the monthly amount in full once on every sheet, Monthly or Custom (no pro rata, from the setup in force on its last day).
 /// With <see cref="EmployeeSalarySetup.PayFieldShifts"/> the shifts of the days that have a work assignment are paid at the shift rate as the shift pay; ordinary attendance with no assignment earns nothing.</item>
@@ -158,7 +158,7 @@ public static class PayrollCalculator
                     continue;
                 }
 
-                var shifts = ShiftCounter.ShiftsOf(job.Minutes, settings);
+                var shifts = AttendanceSettingsVersion.ShiftsOf(settings, job.Minutes);
                 if (shifts <= 0)
                 {
                     continue;

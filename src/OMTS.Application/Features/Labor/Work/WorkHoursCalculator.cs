@@ -22,9 +22,11 @@ public sealed record DayHours(IReadOnlyList<WorkedPeriod> Periods, IReadOnlyList
 
 /// <summary>
 /// BR-LABOR-05: the hours of a job period are the time from its start (the check-in or the job change) to its end (the next job change
-/// or the check-out), minus the part of the break that falls inside it. For each employee and day the hours of a job type are the total
-/// of its periods on every raft, rounded down to the rounding unit. The break is a daily time window (business time, UTC+7). Hours are
-/// calculated when they are shown, not stored. A day with no check-in or no check-out counts no hours (BR-LABOR-06).
+/// or the check-out), minus the break. For each employee and day the hours of a job type are the total
+/// of its periods on every raft, rounded down to the rounding unit. The break of a period on a work-day plan that has a work shift is the break minutes of the shift, taken
+/// once from the periods of the plan in order; any other period loses the part of the daily break window (business time, UTC+7) that falls inside it. With the settings counting the
+/// hours inside the shift, a period on a plan with a shift also stops at the start and the end of the shift (an overnight shift ends the next day). Hours are
+/// calculated when they are shown, not stored. A day with no check-in or no check-out counts no hours (BR-LABOR-06). The assignments should come with their plan and its work shift.
 /// </summary>
 public static class WorkHoursCalculator
 {
@@ -40,18 +42,40 @@ public static class WorkHoursCalculator
 
         var ordered = periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
         var breakWindow = BreakWindow(start, settings);
+        var insideShift = settings?.HoursCounted == HoursCountedMode.InsideShift;
+        var shiftBreakLeft = new Dictionary<Guid, int>();
         var worked = new List<WorkedPeriod>();
         for (var i = 0; i < ordered.Count; i++)
         {
             var from = i == 0 ? start : Max(start, ordered[i].StartsAt ?? start);
             // A period closed by a check-out (EndsAt) stops there: the time until the employee was assigned again is not worked. An EndsAt past the current check-out is ignored.
             var to = Min(i + 1 < ordered.Count ? Min(end, ordered[i + 1].StartsAt ?? end) : end, ordered[i].EndsAt ?? end);
+            var shift = ShiftOf(ordered[i]);
+            if (shift is { } window && insideShift)
+            {
+                (from, to) = (Max(from, window.Start), Min(to, window.End));
+            }
+
             if (to <= from)
             {
                 continue;
             }
 
-            var net = to - from - Overlap(from, to, breakWindow);
+            TimeSpan taken;
+            if (shift is { } own)
+            {
+                var planId = ordered[i].WorkDayPlanId!.Value;
+                var left = shiftBreakLeft.TryGetValue(planId, out var remaining) ? remaining : own.BreakMinutes;
+                var minutes = Math.Min(left, (int)Math.Floor((to - from).TotalMinutes));
+                shiftBreakLeft[planId] = left - minutes;
+                taken = TimeSpan.FromMinutes(minutes);
+            }
+            else
+            {
+                taken = Overlap(from, to, breakWindow);
+            }
+
+            var net = to - from - taken;
             worked.Add(new WorkedPeriod(ordered[i].JobTypeId, ordered[i].RaftId, from, to, (int)Math.Floor(net.TotalMinutes), ordered[i].ZoneId));
         }
 
@@ -82,6 +106,20 @@ public static class WorkHoursCalculator
 
         var day = BusinessClock.ToBusinessDate(checkIn);
         return (At(day, breakStart), At(day, breakEnd));
+    }
+
+    private readonly record struct ShiftWindow(DateTimeOffset Start, DateTimeOffset End, int BreakMinutes);
+
+    /// <summary>The work shift of the plan the period belongs to, on the day of the period; null when the period has no plan or the plan has no shift.</summary>
+    private static ShiftWindow? ShiftOf(WorkAssignment period)
+    {
+        if (period.WorkDayPlanId is null || period.WorkDayPlan?.WorkShift is not { } shift)
+        {
+            return null;
+        }
+
+        var start = At(period.Date, shift.Start);
+        return new ShiftWindow(start, start.AddMinutes(shift.DurationMinutes), shift.BreakMinutes);
     }
 
     private static DateTimeOffset At(DateOnly day, TimeOnly time) => BusinessClock.FromLocal(day.ToDateTime(time));

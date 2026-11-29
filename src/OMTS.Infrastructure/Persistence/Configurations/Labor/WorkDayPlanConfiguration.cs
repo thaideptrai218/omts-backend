@@ -23,6 +23,7 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
         b.HasOne(x => x.SourceSeedLotLine).WithMany().HasForeignKey(x => x.SourceSeedLotLineId).OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.ExpectedQuantity).HasPrecision(18, 3);
         b.HasOne(x => x.JobType).WithMany().HasForeignKey(x => x.JobTypeId);
+        b.HasOne(x => x.WorkShift).WithMany().HasForeignKey(x => x.WorkShiftId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.PurchaseRequest).WithOne(x => x.WorkDayPlan).HasForeignKey<WorkDayPlan>(x => x.PurchaseRequestId);
         // A harvest plan belongs to one line; the plan stays (cancelled, with no line) when the line is taken out of the harvest plan: the service clears the link first.
         b.HasOne(x => x.HarvestPlanLine).WithOne(l => l.WorkDayPlan).HasForeignKey<WorkDayPlan>(x => x.HarvestPlanLineId).OnDelete(DeleteBehavior.Restrict);

@@ -3265,6 +3265,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EnteredByAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("HoursCounted")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("RoundingUnit")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -3275,12 +3280,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
-
-                    b.Property<int>("ShiftMinutes")
-                        .HasColumnType("int");
-
-                    b.Property<int>("ShiftToleranceMinutes")
-                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
@@ -3298,8 +3297,55 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("AttendanceSettingsVersions", t =>
                         {
                             t.HasCheckConstraint("CK_AttendanceSettingsVersions_Break", "([BreakStart] IS NULL AND [BreakEnd] IS NULL) OR ([BreakStart] IS NOT NULL AND [BreakEnd] IS NOT NULL AND [BreakEnd] > [BreakStart])");
+                        });
+                });
 
-                            t.HasCheckConstraint("CK_AttendanceSettingsVersions_Shift", "[ShiftMinutes] BETWEEN 30 AND 720 AND [ShiftToleranceMinutes] >= 0 AND [ShiftToleranceMinutes] * 2 <= [ShiftMinutes]");
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceTier", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("FromMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("Shifts")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("decimal(5,1)");
+
+                    b.Property<int?>("ToMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VersionId", "FromMinutes");
+
+                    b.ToTable("AttendanceTiers", t =>
+                        {
+                            t.HasCheckConstraint("CK_AttendanceTiers_Minutes", "[FromMinutes] >= 0 AND ([ToMinutes] IS NULL OR [ToMinutes] > [FromMinutes])");
+
+                            t.HasCheckConstraint("CK_AttendanceTiers_Shifts", "[Shifts] > 0");
                         });
                 });
 
@@ -3711,6 +3757,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("PlanKind")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -3731,9 +3781,16 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
+                    b.HasIndex("PlanKind")
+                        .IsUnique()
+                        .HasFilter("[PlanKind] IS NOT NULL AND [StatusId] = 101");
+
                     b.HasIndex("StatusId");
 
-                    b.ToTable("JobTypes");
+                    b.ToTable("JobTypes", t =>
+                        {
+                            t.HasCheckConstraint("CK_JobTypes_PlanKind", "[PlanKind] IS NULL OR [PlanKind] IN ('Harvest', 'Nursery', 'Seeding')");
+                        });
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
@@ -4500,6 +4557,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("WorkDate")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("WorkShiftId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("ZoneId")
                         .HasColumnType("uniqueidentifier");
 
@@ -4525,6 +4585,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("SourceNurseryBatchId");
 
                     b.HasIndex("SourceSeedLotLineId");
+
+                    b.HasIndex("WorkShiftId");
 
                     b.HasIndex("CreatorAccountId", "ClientOperationId")
                         .IsUnique();
@@ -4639,6 +4701,104 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_WorkDayPlanMember_State", "[State] IN ('Invited', 'Accepted', 'ConfirmedOnBehalf', 'Declined', 'Expired', 'Unsuccessful')");
                         });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.WorkShift", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("BreakMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly>("CheckInFrom")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly>("CheckInTo")
+                        .HasColumnType("time");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<TimeOnly>("End")
+                        .HasColumnType("time");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<TimeOnly>("Start")
+                        .HasColumnType("time");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("WorkShifts", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkShifts_Break", "[BreakMinutes] >= 0 AND [BreakMinutes] <= 480");
+                        });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.WorkShiftZone", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkShiftId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ZoneId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ZoneId");
+
+                    b.HasIndex("WorkShiftId", "ZoneId")
+                        .IsUnique();
+
+                    b.ToTable("WorkShiftZones");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Platform.AuditEvent", b =>
@@ -10134,6 +10294,17 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceTier", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Labor.AttendanceSettingsVersion", "Version")
+                        .WithMany("Tiers")
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Version");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.EmployeeDevice", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
@@ -10554,6 +10725,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SourceSeedLotLineId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("OMTS.Domain.Entities.Labor.WorkShift", "WorkShift")
+                        .WithMany()
+                        .HasForeignKey("WorkShiftId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
                         .WithMany()
                         .HasForeignKey("ZoneId")
@@ -10577,6 +10753,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("SourceNurseryBatch");
 
                     b.Navigation("SourceSeedLotLine");
+
+                    b.Navigation("WorkShift");
 
                     b.Navigation("Zone");
                 });
@@ -10608,6 +10786,25 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Employee");
 
                     b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.WorkShiftZone", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Labor.WorkShift", "WorkShift")
+                        .WithMany("Zones")
+                        .HasForeignKey("WorkShiftId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
+                        .WithMany()
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("WorkShift");
+
+                    b.Navigation("Zone");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Platform.AuditEvent", b =>
@@ -11867,6 +12064,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("AccessGrants");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceSettingsVersion", b =>
+                {
+                    b.Navigation("Tiers");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.JobType", b =>
                 {
                     b.Navigation("Rates");
@@ -11898,6 +12100,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Members");
 
                     b.Navigation("OutsiderHires");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.WorkShift", b =>
+                {
+                    b.Navigation("Zones");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.FarmingInputItem", b =>

@@ -26,6 +26,7 @@ public sealed class WorkDayPlanHarvestLink(
     WorkDayPlanStaffingService staffing,
     WorkDayPlanCrudService crud,
     WorkDayPlanSettler settler,
+    IJobTypeRepository jobTypes,
     ICurrentUser user,
     AuditLogService audit,
     IUnitOfWork unitOfWork)
@@ -33,9 +34,11 @@ public sealed class WorkDayPlanHarvestLink(
     /// <summary>
     /// Makes the plan of every line that has none, and gives a line the people and the person in charge asked for (<paramref name="staffingByLine"/> by line number; a new plan starts with 1 person, which keeps it short until
     /// people are chosen, and with the Zone Manager of the raft's zone in charge, the Owner when the zone has none). The lines come with their plan (<see cref="HarvestPlanLine.WorkDayPlan"/>) loaded.
+    /// A new plan stores the job type In Use that holds the Harvest kind; with none the plan is still made (the harvest plan is not held up by it) and choosing its people answers MSG-GEN-09 until there is one.
     /// </summary>
     public async Task EnsurePlansAsync(HarvestPlan harvest, IReadOnlyDictionary<int, HarvestLineStaffing> staffingByLine, CancellationToken cancellationToken)
     {
+        JobType? harvestJob = null;
         foreach (var line in harvest.Lines.OrderBy(l => l.LineNumber))
         {
             var (asked, inCharge) = staffingByLine.GetValueOrDefault(line.LineNumber) ?? new HarvestLineStaffing(null, null);
@@ -61,6 +64,7 @@ public sealed class WorkDayPlanHarvestLink(
                 continue;
             }
 
+            harvestJob ??= await jobTypes.FindInUseByPlanKindAsync(WorkDayPlanKind.Harvest, null, cancellationToken);
             var chosen = inCharge is { } named ? await access.InChargeOfHarvestAsync(line.Raft.ZoneId, named, cancellationToken) : null;
             var responsible = chosen?.Id ?? await access.ResponsibleForHarvestAsync(line.Raft.ZoneId, harvest.Executor, user.AccountId, cancellationToken) ?? harvest.CreatedByAccountId;
             var plan = new WorkDayPlan
@@ -81,6 +85,7 @@ public sealed class WorkDayPlanHarvestLink(
                 ResponsibleAccount = chosen!,
                 RequiredPeople = asked ?? 1,
                 ClientOperationId = Guid.NewGuid(),
+                JobTypeId = harvestJob?.Id,
             };
             plans.Add(plan);
             line.WorkDayPlan = plan;
