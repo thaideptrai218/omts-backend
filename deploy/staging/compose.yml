@@ -61,6 +61,8 @@ x-api-environment: &api-environment
   # The bank account linked to the payOS channel; the Owner adds the same account to the cash book. Unset: the receiving bank account (DEBT-01).
   Checkout__PayOsBankBin: ${PAYOS_BANK_BIN:-}
   Checkout__PayOsAccountNumber: ${PAYOS_ACCOUNT_NUMBER:-}
+  # The receiving bank account (VietQR on invoices) is locked to that payOS account. None: no account can be chosen (MSG-DEBT-02).
+  Payments__Provider: ${PAYMENTS_PROVIDER:-PayOS}
   # Save Azure SQL serverless vCore: no 10 s Redis sweeper (sessions checked in SQL per request),
   # and every daily job in one 06:00-06:05 window so the database wakes once a day.
   Revocation__Mode: Sql

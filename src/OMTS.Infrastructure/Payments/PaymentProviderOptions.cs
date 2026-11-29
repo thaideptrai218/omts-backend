@@ -11,6 +11,9 @@ public sealed class PaymentProviderOptions
     public const string FakeProvider = "Fake";
     public const string NoneProvider = "None";
 
+    /// <summary>The receiving bank account is locked to the account of the payOS channel (<see cref="PayOsPaymentNotificationService"/>).</summary>
+    public const string PayOsProvider = "PayOS";
+
     public string Provider { get; set; } = NoneProvider;
     public FakePaymentOptions Fake { get; set; } = new();
 }
