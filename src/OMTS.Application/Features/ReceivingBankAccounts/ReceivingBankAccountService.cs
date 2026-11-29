@@ -7,22 +7,20 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
-using OMTS.Application.Features.CashBook;
 using OMTS.Domain.Entities.Identity;
 
 namespace OMTS.Application.Features.ReceivingBankAccounts;
 
 /// <summary>
-/// DEBT-01 – the Cooperative Owner sets the receiving bank account. In the order of the SRS: check (step 3), the service
-/// accepts (step 4), MSG-DEBT-01 (step 5), save (step 7). Each request asks the service, also the confirming one: a client
-/// cannot save an account the service did not accept, and the time saved is that of the latest answer. The cash book keeps a
-/// matching bank account (<see cref="CashAccountService.SyncVietQrAccountAsync"/>), saved with it.
+/// DEBT-01 – the Cooperative Owner chooses the receiving bank account: one active Bank account of the cash book (Sổ quỹ, where bank accounts are added and edited). In the order of the SRS: check
+/// (step 3), the service accepts (step 4), MSG-DEBT-01 (step 5), save (step 7). Each request asks the service, also the confirming one: a client cannot save an account the service did not accept,
+/// and the time saved is that of the latest answer. The cash book refuses to delete, put out of use or change the account while it is chosen (<see cref="CashBook.CashAccountService"/>).
 /// </summary>
 public sealed class ReceivingBankAccountService(
     ICooperativeRepository cooperatives,
+    ICashAccountRepository cashAccounts,
     ReceivingAccountAcceptance acceptance,
     ISentInvoiceQrCodeQuery sentCodes,
-    CashAccountService cashAccounts,
     RowVersionGuard rowVersions,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -39,10 +37,11 @@ public sealed class ReceivingBankAccountService(
             return AppError.NotFound;
         }
 
-        var (account, invalid) = ReceivingBankAccountRules.Read(request);
-        if (invalid.Count > 0)
+        var cashAccount = request.CashAccountId is { } cashAccountId ? await cashAccounts.GetForEditAsync(cashAccountId, cancellationToken) : null;
+        var account = cashAccount is { IsActive: true } ? ReceivingBankAccountRules.Of(cashAccount) : null;
+        if (cashAccount is null || account is null)
         {
-            return AppError.InvalidFields(invalid);
+            return AppError.Invalid(ReceivingBankAccountRules.CashAccountField);
         }
 
         if (await rowVersions.CheckAsync(cooperative, request.RowVersion, cancellationToken) is { } conflict)
@@ -64,25 +63,16 @@ public sealed class ReceivingBankAccountService(
             return await ConfirmationAsync(cooperative.BankAccount, account, cancellationToken);
         }
 
-        var before = Snapshot(cooperative.BankAccount);
-        cooperative.BankAccount = new ReceivingBankAccount
-        {
-            BankBin = account.BankBin,
-            BankName = account.BankName,
-            AccountNumber = account.AccountNumber,
-            AccountHolderName = account.AccountHolderName,
-            AcceptedAt = acceptedAt,
-        };
-        // The account is an owned row: without this the row version of the cooperative is neither checked nor moved.
-        unitOfWork.MarkChanged(cooperative);
+        var before = Snapshot(cooperative);
+        cooperative.ReceivingCashAccountId = cashAccount.Id;
+        cooperative.ReceivingCashAccount = cashAccount;
+        cooperative.ReceivingAcceptedAt = acceptedAt;
         audit.Record(new AuditEntry("Cooperative.ReceivingBankAccountChanged", nameof(Cooperative))
         {
             RecordId = cooperative.Id,
             Before = before,
-            After = Snapshot(cooperative.BankAccount),
+            After = Snapshot(cooperative),
         });
-        // The cash book lists the account too: the matching one is brought back into use, or made, in the same save.
-        await cashAccounts.SyncVietQrAccountAsync(cooperative.BankAccount, cancellationToken);
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -106,7 +96,7 @@ public sealed class ReceivingBankAccountService(
 
     private async Task<AppError> ConfirmationAsync(ReceivingBankAccount? current, ReceivingAccountToAccept account, CancellationToken cancellationToken)
     {
-        // Codes already sent stay valid when the bank and the number stay (a corrected holder name, the same account saved again).
+        // Codes already sent stay valid when the bank and the number stay (the same account chosen again).
         int? oldCodes = current is not null && (current.BankBin != account.BankBin || current.AccountNumber != account.AccountNumber)
             ? await sentCodes.CountUnpaidInvoicesWithSentCodesAsync(cancellationToken)
             : null;
@@ -125,10 +115,11 @@ public sealed class ReceivingBankAccountService(
     }
 
     /// <summary>The number is masked in the audit log, as for the bank account of an employee.</summary>
-    private static object? Snapshot(ReceivingBankAccount? account) => account is null
+    private static object? Snapshot(Cooperative cooperative) => cooperative.BankAccount is not { } account
         ? null
         : new
         {
+            cooperative.ReceivingCashAccountId,
             account.BankBin,
             account.BankName,
             AccountNumber = Masking.ReceivingAccountNumber(account.AccountNumber),
@@ -137,8 +128,8 @@ public sealed class ReceivingBankAccountService(
         };
 
     private static ReceivingBankAccountView View(Cooperative cooperative) => new(
-        cooperative.BankAccount is { } account
-            ? new ReceivingBankAccountDetails(account.BankBin, account.BankName, account.AccountNumber, account.AccountHolderName, account.AcceptedAt)
+        cooperative is { ReceivingCashAccountId: { } cashAccountId, BankAccount: { } account }
+            ? new ReceivingBankAccountDetails(cashAccountId, account.BankBin, account.BankName, account.AccountNumber, account.AccountHolderName, account.AcceptedAt)
             : null,
         RowVersionGuard.Encode(cooperative.RowVersion));
 }

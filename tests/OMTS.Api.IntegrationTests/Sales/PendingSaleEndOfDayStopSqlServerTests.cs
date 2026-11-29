@@ -37,10 +37,7 @@ public class PendingSaleEndOfDayStopSqlServerTests
         var product = await owner.CreateProductAsync(unitPrice: ListPrice);
         var customer = await owner.CreateCustomerAsync();
         var manager = await host.StaffInZoneAsync(zoneId);
-        await host.UseDbAsync(db => db.Cooperatives.Single(c => c.Id == host.CooperativeId).BankAccount = new ReceivingBankAccount
-        {
-            BankBin = BankBin, BankName = "Vietcombank", AccountNumber = AccountNumber, AccountHolderName = "HTX DEMO", AcceptedAt = DateTimeOffset.UtcNow,
-        });
+        await host.UseDbAsync(db => db.SetReceivingAccount(BankBin, "Vietcombank", AccountNumber, "HTX DEMO"));
         return new Setup(host, manager.Client, raftId, product.Id(), customer.Id());
     }
 

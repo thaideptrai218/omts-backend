@@ -26,10 +26,7 @@ public class CustomerPaymentSettlementSqlServerTests
     /// <summary>A reported transfer whose code matches no saved invoice: a payment without a customer, marked (DEBT-02.6). Returns its id and bank reference.</summary>
     private static async Task<(Guid Id, string Reference)> OrphanAsync(World w, decimal amount)
     {
-        await w.Host.UseDbAsync(db => db.Cooperatives.Single(c => c.Id == w.Host.CooperativeId).BankAccount = new ReceivingBankAccount
-        {
-            BankBin = VietQrSaleTestKit.BankBin, BankName = "Vietcombank", AccountNumber = VietQrSaleTestKit.AccountNumber, AccountHolderName = "HTX DEMO", AcceptedAt = DateTimeOffset.UtcNow,
-        });
+        await w.Host.UseDbAsync(db => db.SetReceivingAccount(VietQrSaleTestKit.BankBin, "Vietcombank", VietQrSaleTestKit.AccountNumber, "HTX DEMO"));
         var reference = VietQrSaleTestKit.NewReference();
         Assert.Equal("WithoutCustomer", await TransferAsync(w, reference, amount));
         return (await w.Host.QueryAsync(db => db.CustomerPayments.Where(p => p.BankReference == reference).Select(p => p.Id).SingleAsync()), reference);

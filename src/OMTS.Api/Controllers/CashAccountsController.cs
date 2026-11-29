@@ -38,14 +38,14 @@ public sealed class CashAccountsController(CashAccountService accounts) : Contro
     public async Task<IActionResult> Create(SaveCashAccountRequest request, CancellationToken cancellationToken) =>
         (await accounts.CreateAsync(request, cancellationToken)).ToActionResult(a => StatusCode(StatusCodes.Status201Created, a));
 
-    /// <summary>The account of the VietQR codes cannot change bank or number or be put out of use: 409 MSG-CASH-01.</summary>
+    /// <summary>The receiving account of the VietQR codes cannot be put out of use (409 MSG-CASH-01) or change bank, number or holder name (409 MSG-CASH-03).</summary>
     [HttpPut("{id:guid}")]
     [RequirePermission(PermissionFunctions.CashBookSettings, PermissionAction.Edit, PermissionScope.NoZone)]
     [ProducesResponseType<CashAccountView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(Guid id, SaveCashAccountRequest request, CancellationToken cancellationToken) =>
         (await accounts.UpdateAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>204 when deleted; 200 with the account put out of use when a voucher or a payment names it; 409 MSG-CASH-01 for the VietQR account.</summary>
+    /// <summary>204 when deleted; 200 with the account put out of use when a voucher or a payment names it; 409 MSG-CASH-01 for the receiving account.</summary>
     [HttpDelete("{id:guid}")]
     [RequirePermission(PermissionFunctions.CashBookSettings, PermissionAction.Edit, PermissionScope.NoZone)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

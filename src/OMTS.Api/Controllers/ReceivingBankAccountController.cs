@@ -6,7 +6,7 @@ using OMTS.Application.Features.ReceivingBankAccounts;
 
 namespace OMTS.Api.Controllers;
 
-/// <summary>DEBT-01 – the receiving bank account of the VietQR codes; Cooperative Owner only (§I.4.4).</summary>
+/// <summary>DEBT-01 – the receiving bank account of the VietQR codes: one active Bank account of the cash book chosen by <c>cashAccountId</c>; Cooperative Owner only (§I.4.4).</summary>
 [ApiController]
 [Authorize]
 [RequireCooperativeOwner]

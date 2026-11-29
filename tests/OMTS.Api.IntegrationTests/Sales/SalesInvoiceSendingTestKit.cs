@@ -43,11 +43,7 @@ public static class SalesInvoiceSendingTestKit
 
     public static async Task SetReceivingAccountAsync(this AuthApiFactory api)
     {
-        var id = await api.QueryAsync(db => db.Cooperatives.Select(c => c.Id).FirstAsync());
-        await api.UpdateAsync<Cooperative>(id, c => c.BankAccount = new ReceivingBankAccount
-        {
-            BankBin = "970000", BankName = DemoBankName, AccountNumber = DemoAccountNumber, AccountHolderName = "DEMO HOLDER", AcceptedAt = DateTimeOffset.UtcNow,
-        });
+        await api.UseDbAsync(db => db.SetReceivingAccount("970000", DemoBankName, DemoAccountNumber, "DEMO HOLDER"));
     }
 
     /// <summary>The sendings of the invoice message, oldest first.</summary>

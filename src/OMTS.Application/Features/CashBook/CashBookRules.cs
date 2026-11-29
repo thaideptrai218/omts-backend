@@ -1,6 +1,7 @@
 using OMTS.Application.Common.Constants;
 using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.Purchasing.Payments;
+using OMTS.Application.Features.ReceivingBankAccounts;
 using OMTS.Domain.Entities.CashBook;
 using OMTS.Domain.Enums;
 
@@ -124,9 +125,9 @@ public static class CashBookRules
         }
 
         var number = SupplierPaymentRules.Trimmed(request.AccountNumber);
-        // A bank account number is digits only; an e-wallet may be named by something else.
+        // A bank account number is 1 to 19 letters or digits (what the VietQR code takes); an e-wallet may be named by something else.
         if (number is null || number.Length > MaxAccountNumberLength || number.Any(char.IsWhiteSpace)
-            || (request.Kind == CashAccountKind.Bank && !number.All(char.IsAsciiDigit)))
+            || (request.Kind == CashAccountKind.Bank && !ReceivingBankAccountRules.IsValidAccountNumber(number)))
         {
             invalid.Add("Account number");
         }

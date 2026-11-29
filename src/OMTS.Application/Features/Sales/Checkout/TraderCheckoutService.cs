@@ -229,9 +229,7 @@ public sealed class TraderCheckoutService(
             return await cashAccounts.FindBankAccountAsync(linked.BankBin, linked.AccountNumber, cancellationToken);
         }
 
-        return (await cooperatives.GetCurrentAsync(cancellationToken))?.BankAccount is { } receiving
-            ? await cashAccounts.FindBankAccountAsync(receiving.BankBin, receiving.AccountNumber, cancellationToken)
-            : null;
+        return (await cooperatives.GetCurrentAsync(cancellationToken))?.ReceivingCashAccount;
     }
 
     /// <summary>A payOS order code no checkout has; the unique index refuses the rare one taken between the check and the save.</summary>

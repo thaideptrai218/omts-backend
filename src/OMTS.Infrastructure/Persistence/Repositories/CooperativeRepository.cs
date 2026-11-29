@@ -7,7 +7,7 @@ namespace OMTS.Infrastructure.Persistence.Repositories;
 internal sealed class CooperativeRepository(OmtsDbContext db) : ICooperativeRepository
 {
     public Task<Cooperative?> GetCurrentAsync(CancellationToken cancellationToken) =>
-        db.Cooperatives.OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+        db.Cooperatives.Include(c => c.ReceivingCashAccount).OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(cancellationToken);
 
     public Task<bool> ExistsAsync(CancellationToken cancellationToken) => db.Cooperatives.AnyAsync(cancellationToken);
 
