@@ -58,7 +58,7 @@ public sealed class FarmingFlowByKindTests
     [InlineData(WorkDayPlanKind.Nursery, NurseryPlanAction.Complete)]
     public void Every_other_plan_is_refused_a_manual_complete_with_plan_record_required(WorkDayPlanKind kind, NurseryPlanAction? action)
     {
-        var plan = new WorkDayPlan { Code = "KNL000012", Kind = kind, NurseryAction = action, NurseryBatchId = action == NurseryPlanAction.Complete ? Guid.NewGuid() : null };
+        var plan = new WorkDayPlan { Code = "KNL000012", Kind = kind, NurseryAction = action, NurseryBatchId = action == NurseryPlanAction.Complete ? Guid.NewGuid() : null, HarvestPlanLineId = kind == WorkDayPlanKind.Harvest ? Guid.NewGuid() : null };
 
         var refused = WorkDayPlanGateRules.ManualCompleteRefusal(plan);
 
