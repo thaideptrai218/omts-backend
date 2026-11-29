@@ -120,11 +120,11 @@ internal sealed class SalesPerformanceQuery(OmtsDbContext db) : ISalesPerformanc
         var standing = StatusIds.SalesReturn.Recorded;
         var lines = invoices.SelectMany(i => i.Lines);
         var perProduct = await lines.GroupBy(l => l.ProductId)
-            .Select(g => new { ProductId = g.Key, Invoices = g.Select(l => l.InvoiceId).Distinct().Count(), Kg = g.Sum(l => l.Kg), Amount = g.Sum(l => l.Amount) })
+            .Select(g => new { ProductId = g.Key, Invoices = g.Select(l => l.InvoiceId).Distinct().Count(), Kg = g.Sum(l => l.Kg), Amount = g.Sum(l => l.Amount + l.VatAmount) })
             .ToListAsync(cancellationToken);
         var returnedAmount = await invoices.Where(i => i.Returns.Any(r => r.StatusId == standing)).SelectMany(i => i.Lines)
             .GroupBy(l => l.ProductId)
-            .Select(g => new { ProductId = g.Key, Amount = g.Sum(l => l.Amount) })
+            .Select(g => new { ProductId = g.Key, Amount = g.Sum(l => l.Amount + l.VatAmount) })
             .ToDictionaryAsync(x => x.ProductId, x => x.Amount, cancellationToken);
         var returnedKg = await lines.Join(StandingReturnLines(), l => l.Id, rl => rl.InvoiceLineId, (l, rl) => new { l.ProductId, rl.ReturnedKg })
             .GroupBy(x => x.ProductId)

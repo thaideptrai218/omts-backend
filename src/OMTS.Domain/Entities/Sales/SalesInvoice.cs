@@ -3,6 +3,7 @@ using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Harvest;
 using OMTS.Domain.Entities.Platform;
+using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Domain.Entities.Sales;
@@ -49,13 +50,16 @@ public class SalesInvoice : AuditableEntity, IHasStatus
     /// <summary>Whole VND, 0 or more; needs no decision of the Cooperative Owner.</summary>
     public decimal OtherCharges { get; set; }
 
-    /// <summary>The sum of the line amounts.</summary>
+    /// <summary>The sum of the line amounts, without VAT.</summary>
     public decimal Subtotal { get; set; }
+
+    /// <summary>The sum of the output VAT of the lines (whole VND); 0 when every line is KCT. It is on the amounts of the lines before the discount, the other charges and the price cuts.</summary>
+    public decimal VatTotal { get; set; }
 
     /// <summary>The sum of the price cuts (SALE-07), 0 until one is entered.</summary>
     public decimal PriceCutTotal { get; set; }
 
-    /// <summary>Subtotal − discount + other charges − price cuts, never below 0 (BR-SALE-06); kept at its latest values.</summary>
+    /// <summary>Subtotal + VAT − discount + other charges − price cuts, never below 0 (BR-SALE-06); kept at its latest values. Debt, payments, the VietQR amount and returns all use it.</summary>
     public decimal Total { get; set; }
 
     /// <summary>Set at the save and never changed by a correction (BR-SALE-10).</summary>
@@ -136,8 +140,20 @@ public class SalesInvoiceLine : Entity
 
     public SalesPriceSource PriceSource { get; set; }
 
-    /// <summary>Quantity × unit price, rounded half up to the dong (BR-SALE-06 says "not rounded", which means no rounding to thousands).</summary>
+    /// <summary>Quantity × unit price, rounded half up to the dong (BR-SALE-06 says "not rounded", which means no rounding to thousands); the price is without VAT.</summary>
     public decimal Amount { get; set; }
+
+    /// <summary>
+    /// The output VAT rate of the line, with the name and the percent it had when the line took it (a snapshot: editing the rate later does not change the line). Copied from the product (or the order line) and
+    /// editable per line. <see cref="VatPercent"/> is null on KCT.
+    /// </summary>
+    public Guid? VatRateId { get; set; }
+    public VatRate? VatRate { get; set; }
+    public string? VatRateName { get; set; }
+    public decimal? VatPercent { get; set; }
+
+    /// <summary>Whole VND of output VAT of the line: <see cref="Amount"/> × the percent, rounded half up to the dong; 0 on KCT and 0%.</summary>
+    public decimal VatAmount { get; set; }
 
     /// <summary>The "sold the whole lot" tick: one value for every line of the same lot. A ticked lot is closed when the invoice is saved (BR-HARVEST-04).</summary>
     public bool SoldWholeLot { get; set; }

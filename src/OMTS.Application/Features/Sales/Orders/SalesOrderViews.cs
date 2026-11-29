@@ -64,7 +64,7 @@ public sealed class SalesOrderViews(
             returned.Select(r => new SalesOrderReturnView(r.Id, r.Code, r.StatusId)).ToList(),
             order.PurchaseRequest is { } r ? new SalesOrderRequestView(r.Id, r.SentAt, r.StatusId, statusCatalog.DisplayNameOf(r.StatusId)) : null,
             SalesOrderRules.AllowedActions(order.StatusId, caller, hasLiveInvoice, order.CustomerId is not null),
-            order.CreatedAt, order.CompletedAt, order.CompletedManually, order.CancelledAt, order.CancelReason, RowVersionGuard.Encode(order.RowVersion));
+            order.CreatedAt, order.CompletedAt, order.CompletedManually, order.CancelledAt, order.CancelReason, RowVersionGuard.Encode(order.RowVersion), order.VatTotal);
     }
 
     public async Task<IReadOnlyList<SalesOrderListItem>> ListItemsAsync(IReadOnlyList<SalesOrderRow> rows, CancellationToken cancellationToken)
@@ -87,7 +87,8 @@ public sealed class SalesOrderViews(
     private static List<SalesOrderLineView> LineViews(SalesOrder order, IReadOnlyDictionary<Guid, decimal> delivered) =>
         order.Lines.OrderBy(l => l.LineNumber).Select(l => new SalesOrderLineView(
             l.Id, l.LineNumber, l.ProductId, l.Product?.Code ?? string.Empty, l.Product?.Name ?? string.Empty, l.UnitId, l.UnitCode, l.UnitName, l.Factor, l.Quantity,
-            l.UnitPrice, l.ListPrice, l.Amount, delivered.GetValueOrDefault(l.Id), l.Note, l.Product?.SizeMinCm, l.Product?.SizeMaxCm)).ToList();
+            l.UnitPrice, l.ListPrice, l.Amount, delivered.GetValueOrDefault(l.Id), l.Note, l.Product?.SizeMinCm, l.Product?.SizeMaxCm,
+            l.VatRateId, l.VatRateName, l.VatPercent, l.VatAmount)).ToList();
 
     /// <summary>"x/y" per unit: what is delivered of what was ordered, the lines of one unit added up.</summary>
     private static IReadOnlyList<SalesOrderProgressView> Progress(IEnumerable<SalesOrderLineView> lines) =>

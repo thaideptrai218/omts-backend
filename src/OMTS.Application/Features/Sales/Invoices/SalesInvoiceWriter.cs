@@ -62,6 +62,7 @@ public sealed class SalesInvoiceWriter(
             DiscountDecidedByOwner = entries.Discount > 0m,
             OtherCharges = entries.OtherCharges,
             Subtotal = decision.Subtotal,
+            VatTotal = decision.VatTotal,
             Total = decision.Total,
             PaymentTerm = decision.Term,
             CreatedByAccountId = creator,
@@ -69,7 +70,7 @@ public sealed class SalesInvoiceWriter(
         };
         foreach (var line in decision.Lines)
         {
-            invoice.Lines.Add(new SalesInvoiceLine
+            var invoiceLine = new SalesInvoiceLine
             {
                 LineNumber = line.Entry.LineNumber,
                 ProductId = line.Product.Id,
@@ -87,8 +88,11 @@ public sealed class SalesInvoiceWriter(
                 ListPrice = line.ListPrice,
                 PriceSource = line.PriceSource,
                 Amount = line.Amount,
+                VatAmount = line.VatAmount,
                 SoldWholeLot = !entries.NotSoldWholeLotIds.Contains(line.Lot.Id),
-            });
+            };
+            line.Vat.ApplyTo(invoiceLine);
+            invoice.Lines.Add(invoiceLine);
         }
 
         invoices.Add(invoice);

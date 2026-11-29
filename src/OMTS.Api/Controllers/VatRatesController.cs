@@ -7,7 +7,7 @@ using OMTS.Application.Features.Purchasing.Items;
 namespace OMTS.Api.Controllers;
 
 /// <summary>
-/// The input VAT rates of the cooperative ("Thuế GTGT" of the settings). Reads as the item catalogue (whoever views receipts, supplier payments or cultivation cycles); every write is
+/// The VAT rates of the cooperative ("Thuế GTGT" of the settings), used as input VAT on purchases and output VAT on sales. Reads as the item catalogue (whoever views receipts, supplier payments or cultivation cycles); every write is
 /// Cooperative Owner only and audited. The system rate KCT cannot be edited or deactivated: 409 MSG-GEN-09.
 /// </summary>
 [ApiController]
@@ -42,8 +42,15 @@ public sealed class VatRatesController(VatRateService rates) : ControllerBase
     public async Task<IActionResult> SetDefault(Guid id, CancellationToken cancellationToken) =>
         (await rates.SetDefaultAsync(id, cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>The rate a new product and the lines of a new order start with ("mức thuế bán ra mặc định"); KCT is allowed, 409 MSG-GEN-09 for an inactive rate.</summary>
+    [HttpPost("{id:guid}/sales-default")]
+    [RequireCooperativeOwner]
+    [ProducesResponseType<VatRateView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetSalesDefault(Guid id, CancellationToken cancellationToken) =>
+        (await rates.SetSalesDefaultAsync(id, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>
-    /// Takes the rate out of the pickers; the items that still have it move to <c>replacementId</c> (required then, 400 MSG-GEN-01 on <c>replacementId</c>). 409 MSG-GEN-09 for KCT and the default rate.
+    /// Takes the rate out of the pickers; the items and products that still have it move to <c>replacementId</c> (required then, 400 MSG-GEN-01 on <c>replacementId</c>). 409 MSG-GEN-09 for KCT, the default rate and the sales default rate.
     /// </summary>
     [HttpPost("{id:guid}/deactivate")]
     [RequireCooperativeOwner]

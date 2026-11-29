@@ -5,7 +5,7 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.Sales.Orders;
 
 /// <summary>One line as read: the product, the unit of the line, the quantity, and the price entered (null: the list price of the unit).</summary>
-internal sealed record SalesOrderLineEntries(int LineNumber, Guid ProductId, Guid UnitId, decimal Quantity, decimal? UnitPrice, bool PriceDecidedByOwner, string? Note);
+internal sealed record SalesOrderLineEntries(int LineNumber, Guid ProductId, Guid UnitId, decimal Quantity, decimal? UnitPrice, bool PriceDecidedByOwner, string? Note, Guid? VatRateId = null);
 
 /// <summary>The advance of a new order once its shape is right; what it names is checked against the database after.</summary>
 internal sealed record SalesOrderAdvanceEntries(
@@ -148,7 +148,7 @@ internal static class SalesOrderEntryReader
             {
                 lines.Add(new SalesOrderLineEntries(
                     number, line!.ProductId!.Value, line.UnitId!.Value, line.Quantity!.Value, line.UnitPrice, line.PriceDecidedByOwner,
-                    string.IsNullOrWhiteSpace(line.Note) ? null : line.Note.Trim()));
+                    string.IsNullOrWhiteSpace(line.Note) ? null : line.Note.Trim(), line.VatRateId));
             }
         }
 

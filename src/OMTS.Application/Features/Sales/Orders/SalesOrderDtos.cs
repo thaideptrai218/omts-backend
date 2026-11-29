@@ -40,8 +40,9 @@ public enum SalesOrderAction
 /// <summary>A line as entered. <paramref name="UnitPrice"/> empty: the list price of the unit.</summary>
 /// <param name="UnitId">The unit of the line: one of the units of the product.</param>
 /// <param name="Quantity">In the unit of the line, above 0, at most 3 decimals.</param>
-/// <param name="UnitPrice">Whole VND per unit of the line; a price other than the list price needs the Owner (<paramref name="PriceDecidedByOwner"/>).</param>
-public sealed record SalesOrderLineInput(Guid? ProductId, Guid? UnitId, decimal? Quantity, decimal? UnitPrice = null, bool PriceDecidedByOwner = false, string? Note = null);
+/// <param name="UnitPrice">Whole VND per unit of the line, without VAT; a price other than the list price needs the Owner (<paramref name="PriceDecidedByOwner"/>).</param>
+/// <param name="VatRateId">The output VAT rate of the line, an active rate of the VAT list (400 MSG-GEN-01 on <c>Line n VAT rate</c> otherwise). Left out: the rate the saved line already has, else the sales VAT rate of the product.</param>
+public sealed record SalesOrderLineInput(Guid? ProductId, Guid? UnitId, decimal? Quantity, decimal? UnitPrice = null, bool PriceDecidedByOwner = false, string? Note = null, Guid? VatRateId = null);
 
 /// <summary>The advance paid on a new order, or added later. Cash is Awaiting confirmation until the Accountant confirms it; a transfer needs its bank reference; VietQr makes a code that waits for the transfer.</summary>
 /// <param name="CashAccountId">The Bank account of the cash book a transfer came into; required for VietQr.</param>
@@ -113,7 +114,11 @@ public sealed record SalesOrderLineView(
     decimal DeliveredQuantity,
     string? Note,
     decimal? SizeMinCm = null,
-    decimal? SizeMaxCm = null);
+    decimal? SizeMaxCm = null,
+    Guid? VatRateId = null,
+    string? VatRateName = null,
+    decimal? VatPercent = null,
+    decimal VatAmount = 0m);
 
 /// <summary>What is delivered of what was ordered in one unit: "60/100 kg".</summary>
 public sealed record SalesOrderProgressView(Guid UnitId, string UnitCode, string UnitName, decimal Ordered, decimal Delivered);
@@ -175,7 +180,8 @@ public sealed record SalesOrderView(
     bool CompletedManually,
     DateTimeOffset? CancelledAt,
     string? CancelReason,
-    string RowVersion);
+    string RowVersion,
+    decimal VatTotal = 0m);
 
 /// <summary>A row of the order list.</summary>
 /// <param name="WaitingDays">Days left until the pickup date (0 on the day or after it) while the order is Draft or Delivering; null without a pickup date or once it is closed.</param>

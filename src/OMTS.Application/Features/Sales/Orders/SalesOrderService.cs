@@ -9,7 +9,9 @@ using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Notifications;
+using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.Purchasing.Receipts;
+using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Application.Features.Sales.Customers;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.Sales.PurchaseRequests;
@@ -33,6 +35,7 @@ public sealed class SalesOrderService(
     IPurchaseRequestRepository requests,
     IPurchaseRequestFulfilment fulfilment,
     IProductRepository products,
+    IVatRateRepository vatRates,
     IAccountRepository accounts,
     ICustomerPaymentRepository paymentRows,
     SalesOrderAccess access,
@@ -420,10 +423,10 @@ public sealed class SalesOrderService(
 
     // ---- Preparing a save ----
 
-    private sealed record PreparedLine(SalesOrderLineEntries Entry, Product Product, ProductUnit Unit, decimal UnitPrice, decimal ListPrice, decimal Amount);
+    private sealed record PreparedLine(SalesOrderLineEntries Entry, Product Product, ProductUnit Unit, decimal UnitPrice, decimal ListPrice, decimal Amount, VatSnapshot Vat, decimal VatAmount);
 
     private sealed record Prepared(
-        Customer? Customer, PurchaseRequest? Request, Guid ReceivedBy, DateTimeOffset OrderedAt, IReadOnlyList<PreparedLine> Lines, decimal Subtotal, decimal Total);
+        Customer? Customer, PurchaseRequest? Request, Guid ReceivedBy, DateTimeOffset OrderedAt, IReadOnlyList<PreparedLine> Lines, decimal Subtotal, decimal VatTotal, decimal Total);
 
     /// <summary>
     /// Checks the entries against the catalogue and the database and returns what they name. MSG-GEN-01 names every invalid field; a request that cannot be ordered answers MSG-GEN-09 or MSG-ORDER-02; a price or a discount
@@ -470,6 +473,7 @@ public sealed class SalesOrderService(
         }
 
         var catalogue = (await products.GetByIdsAsync(entries.Lines.Select(l => l.ProductId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
+        var vatCatalogue = await vatRates.CatalogueAsync(cancellationToken);
         var storedProducts = stored?.Lines.Select(l => l.ProductId).ToHashSet() ?? [];
         var lines = new List<PreparedLine>();
         foreach (var entry in entries.Lines)
@@ -498,13 +502,26 @@ public sealed class SalesOrderService(
                 continue;
             }
 
-            lines.Add(new PreparedLine(entry, product, unit, price, unit.SalePrice, amount));
+            // The rate of the line: the one sent, else the one the saved line has, else the rate of the product. The price is without VAT.
+            var keptLine = stored?.Lines.FirstOrDefault(l => l.ProductId == product.Id && l.UnitId == unit.UnitId);
+            if (SalesVat.ForLine(entry.VatRateId, keptLine is null ? null : VatSnapshot.Of(keptLine), null, product.SalesVatRateId, vatCatalogue) is not { } vat)
+            {
+                invalid.Add($"{field} VAT rate");
+                continue;
+            }
+
+            lines.Add(new PreparedLine(entry, product, unit, price, unit.SalePrice, amount, vat, SalesVat.LineVat(amount, vat.Percent)));
         }
 
         var subtotal = lines.Sum(l => l.Amount);
+        var vatTotal = SalesVat.Total(lines.Select(l => l.VatAmount));
         if (invalid.Count == 0 && !SalesOrderRules.DiscountFits(subtotal, entries.Discount))
         {
             invalid.Add("Discount");
+        }
+        else if (invalid.Count == 0 && !InvoiceMoney.TotalsFit(subtotal, SalesOrderRules.Total(subtotal, entries.Discount, vatTotal), vatTotal: vatTotal))
+        {
+            invalid.Add("Total");
         }
 
         if (invalid.Count > 0)
@@ -529,7 +546,7 @@ public sealed class SalesOrderService(
             return question;
         }
 
-        return new Prepared(customer, request, receivedBy, orderedAt, lines, subtotal, SalesOrderRules.Total(subtotal, entries.Discount));
+        return new Prepared(customer, request, receivedBy, orderedAt, lines, subtotal, vatTotal, SalesOrderRules.Total(subtotal, entries.Discount, vatTotal));
     }
 
     /// <summary>The request the order is made from: the profile's own, with no order yet, and still open to one.</summary>
@@ -608,6 +625,7 @@ public sealed class SalesOrderService(
         order.DiscountAmount = entries.Discount;
         order.DiscountDecidedByOwner = entries.DiscountDecidedByOwner;
         order.Subtotal = plan.Subtotal;
+        order.VatTotal = plan.VatTotal;
         order.Total = plan.Total;
         order.Note = entries.Note;
 
@@ -635,6 +653,8 @@ public sealed class SalesOrderService(
             line.UnitPrice = prepared.UnitPrice;
             line.ListPrice = takesListPrice ? prepared.ListPrice : line.ListPrice;
             line.Amount = prepared.Amount;
+            prepared.Vat.ApplyTo(line);
+            line.VatAmount = prepared.VatAmount;
             line.Note = prepared.Entry.Note;
             if (isNew)
             {
@@ -735,8 +755,8 @@ public sealed class SalesOrderService(
 
     private static object Snapshot(SalesOrder o, CustomerPayment? advance) => new
     {
-        o.Code, o.OrderedAt, o.PickupAt, o.CustomerId, o.PurchaseRequestId, o.Source, o.ReceivedByAccountId, o.DiscountAmount, o.DiscountDecidedByOwner, o.Subtotal, o.Total, o.Note,
-        Lines = o.Lines.OrderBy(l => l.LineNumber).Select(l => new { l.LineNumber, l.ProductId, l.UnitId, l.UnitCode, l.Quantity, l.UnitPrice, l.ListPrice, l.Amount, l.Note }).ToList(),
+        o.Code, o.OrderedAt, o.PickupAt, o.CustomerId, o.PurchaseRequestId, o.Source, o.ReceivedByAccountId, o.DiscountAmount, o.DiscountDecidedByOwner, o.Subtotal, o.VatTotal, o.Total, o.Note,
+        Lines = o.Lines.OrderBy(l => l.LineNumber).Select(l => new { l.LineNumber, l.ProductId, l.UnitId, l.UnitCode, l.Quantity, l.UnitPrice, l.ListPrice, l.Amount, l.VatRateName, l.VatPercent, l.VatAmount, l.Note }).ToList(),
         AdvanceAmount = advance?.Amount,
         AdvanceMethod = advance?.Method,
     };

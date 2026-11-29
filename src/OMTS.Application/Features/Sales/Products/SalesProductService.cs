@@ -87,7 +87,8 @@ public sealed class SalesProductService(
         existing?.MaxKg,
         Units: null,
         SizeMinCm: existing?.SizeMinCm,
-        SizeMaxCm: existing?.SizeMaxCm);
+        SizeMaxCm: existing?.SizeMaxCm,
+        SalesVatRateId: existing?.SalesVatRateId);
 
     public static bool Available(Product p, DateOnly today) =>
         p.StatusId == StatusIds.Usage.InUse && (p.ValidFrom is null || p.ValidFrom <= today) && (p.ValidTo is null || p.ValidTo >= today);

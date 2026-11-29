@@ -9,6 +9,7 @@ using OMTS.Application.UnitTests.Features.Authorization;
 using OMTS.Domain.Common;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Purchasing;
+using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.UnitTests.Features.Purchasing;
@@ -23,6 +24,8 @@ public sealed class VatRateServiceTests
         public List<VatRate> Rates { get; } = VatKit.Catalogue().Values.ToList();
 
         public List<FarmingInputItem> Items { get; } = [];
+
+        public List<Product> Products { get; } = [];
 
         public Task<IReadOnlyList<VatRate>> ListAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<VatRate>>(Rates.OrderByDescending(r => r.IsActive).ThenBy(r => r.SortOrder).ToList());
@@ -43,6 +46,12 @@ public sealed class VatRateServiceTests
 
         public Task<IReadOnlyList<FarmingInputItem>> ItemsOfAsync(Guid rateId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<FarmingInputItem>>(Items.Where(i => i.PurchaseVatRateId == rateId).ToList());
+
+        public Task<IReadOnlyDictionary<Guid, int>> ProductCountsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, int>>(Products.Where(p => !p.IsHidden).GroupBy(p => p.SalesVatRateId).ToDictionary(g => g.Key, g => g.Count()));
+
+        public Task<IReadOnlyList<Product>> ProductsOfAsync(Guid rateId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Product>>(Products.Where(p => p.SalesVatRateId == rateId).ToList());
 
         public void Add(VatRate rate) => Rates.Add(rate);
     }
@@ -70,6 +79,13 @@ public sealed class VatRateServiceTests
             var item = new FarmingInputItem { Group = InputItemGroup.Material, PurchaseVatRateId = rateId, IsHidden = hidden };
             Rates.Items.Add(item);
             return item;
+        }
+
+        public Product ProductOn(Guid rateId, bool hidden = false)
+        {
+            var product = new Product { Name = "Hàu sữa", SalesVatRateId = rateId, IsHidden = hidden };
+            Rates.Products.Add(product);
+            return product;
         }
 
         public VatRateService Service(AccountAccess? reader = null)
@@ -286,6 +302,64 @@ public sealed class VatRateServiceTests
         Assert.Equal("MSG-GEN-09", deactivate.Error!.Message.Code);
         Assert.True(setup.Rate(VatRateIds.Ten).IsActive);
         Assert.Empty(setup.Audit.Added);
+    }
+
+    // ---- the sales default ----
+
+    [Fact]
+    public async Task The_sales_default_is_KCT_until_another_active_rate_is_chosen_and_there_is_exactly_one()
+    {
+        var setup = new Setup();
+        var before = (await setup.Service().ListAsync(null, default)).Value!;
+
+        var result = await setup.Service().SetSalesDefaultAsync(VatRateIds.Eight, default);
+
+        Assert.Equal(["KCT"], before.Where(v => v.IsSalesDefault).Select(v => v.Name));
+        Assert.True(result.Value!.IsSalesDefault);
+        Assert.Equal([VatRateIds.Eight], setup.Rates.Rates.Where(r => r.IsSalesDefault).Select(r => r.Id));
+        Assert.True(setup.Rate(VatRateIds.Ten).IsDefault, "the purchase default is another setting and does not move");
+        var audit = Assert.Single(setup.Audit.Added);
+        Assert.Equal("VatRate.SalesDefaultChanged", audit.Action);
+        Assert.Contains("KCT", audit.Before);
+        Assert.Contains("8%", audit.After);
+    }
+
+    [Fact]
+    public async Task KCT_can_be_chosen_as_the_sales_default_again_and_an_inactive_rate_cannot()
+    {
+        var setup = new Setup();
+        await setup.Service().SetSalesDefaultAsync(VatRateIds.Ten, default);
+        setup.Rate(VatRateIds.Five).IsActive = false;
+
+        var back = await setup.Service().SetSalesDefaultAsync(VatRateIds.Kct, default);
+        var inactive = await setup.Service().SetSalesDefaultAsync(VatRateIds.Five, default);
+
+        Assert.True(back.Value!.IsSalesDefault);
+        Assert.Equal([VatRateIds.Kct], setup.Rates.Rates.Where(r => r.IsSalesDefault).Select(r => r.Id));
+        Assert.Equal(VatRateRules.InactiveNotSalesDefault, ReasonOf(inactive.Error!));
+        Assert.Equal("MSG-GEN-09", inactive.Error!.Message.Code);
+    }
+
+    [Fact]
+    public async Task The_sales_default_cannot_be_deactivated_and_products_move_to_the_replacement_with_their_items()
+    {
+        var setup = new Setup();
+        await setup.Service().SetSalesDefaultAsync(VatRateIds.Five, default);
+        var onEight = setup.ProductOn(VatRateIds.Eight);
+        var hiddenOnEight = setup.ProductOn(VatRateIds.Eight, hidden: true);
+        var onFive = setup.ProductOn(VatRateIds.Five);
+        var item = setup.ItemOn(VatRateIds.Eight);
+
+        var refused = await setup.Service().DeactivateAsync(VatRateIds.Five, new DeactivateVatRateRequest(VatRateIds.Eight, Current), default);
+        var withoutReplacement = await setup.Service().DeactivateAsync(VatRateIds.Eight, new DeactivateVatRateRequest(null, Current), default);
+        var moved = await setup.Service().DeactivateAsync(VatRateIds.Eight, new DeactivateVatRateRequest(VatRateIds.Ten, Current), default);
+
+        Assert.Equal(VatRateRules.SalesDefaultNotDeactivated, ReasonOf(refused.Error!));
+        Assert.Equal(ErrorKind.Validation, withoutReplacement.Error!.Kind);
+        Assert.Equal((1, 1), (moved.Value!.MovedItems, moved.Value.MovedProducts));
+        Assert.All(new[] { onEight, hiddenOnEight }, p => Assert.Equal(VatRateIds.Ten, p.SalesVatRateId));
+        Assert.Equal(VatRateIds.Five, onFive.SalesVatRateId);
+        Assert.Equal(VatRateIds.Ten, item.PurchaseVatRateId);
     }
 
     // ---- deactivate ----

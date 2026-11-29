@@ -11,15 +11,15 @@ internal static class VatKit
         public SeededRate(Guid id) => Id = id;
     }
 
-    private static VatRate Rate(Guid id, string name, decimal? percent, int sortOrder, bool isDefault = false) => new SeededRate(id)
+    private static VatRate Rate(Guid id, string name, decimal? percent, int sortOrder, bool isDefault = false, bool isSalesDefault = false) => new SeededRate(id)
     {
-        Name = name, Percent = percent, IsExempt = percent is null, IsSystem = percent is null, IsDefault = isDefault, IsActive = true, SortOrder = sortOrder,
+        Name = name, Percent = percent, IsExempt = percent is null, IsSystem = percent is null, IsDefault = isDefault, IsSalesDefault = isSalesDefault, IsActive = true, SortOrder = sortOrder,
     };
 
-    /// <summary>KCT (system, exempt), 0%, 5%, 8% and 10% (the default), as the migration seeds them.</summary>
+    /// <summary>KCT (system, exempt, the sales default), 0%, 5%, 8% and 10% (the purchase default), as the migration seeds them.</summary>
     public static Dictionary<Guid, VatRate> Catalogue() => new[]
     {
-        Rate(VatRateIds.Kct, "KCT", null, 0),
+        Rate(VatRateIds.Kct, "KCT", null, 0, isSalesDefault: true),
         Rate(VatRateIds.Zero, "0%", 0m, 1),
         Rate(VatRateIds.Five, "5%", 5m, 2),
         Rate(VatRateIds.Eight, "8%", 8m, 3),

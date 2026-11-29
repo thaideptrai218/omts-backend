@@ -60,10 +60,11 @@ public static class SalesInvoiceExportSheets
             ["Note", invoice.Note],
             .. Cancellation(invoice),
         ], invoice.QrUrl, "Quét mã để xem nguồn gốc"),
-        new SpreadsheetSheet(LinesSheet, ["Line", "Product", "Harvest lot", "Kg", "Unit price", "Price source", "Amount", "Unit", "Quantity"],
+        new SpreadsheetSheet(LinesSheet, ["Line", "Product", "Harvest lot", "Kg", "Unit price", "Price source", "Amount", "Unit", "Quantity", "VAT rate", "VAT"],
         [
-            .. invoice.Lines.Select(l => (IReadOnlyList<object?>)[l.LineNumber, l.ProductName, l.LotCode, l.Kg, l.UnitPrice, l.PriceSource.ToString(), l.Amount, l.Unit.Name, l.Quantity]),
+            .. invoice.Lines.Select(l => (IReadOnlyList<object?>)[l.LineNumber, l.ProductName, l.LotCode, l.Kg, l.UnitPrice, l.PriceSource.ToString(), l.Amount, l.Unit.Name, l.Quantity, l.VatRateName, l.VatAmount]),
             ["Subtotal", null, null, invoice.TotalKg, null, null, invoice.Subtotal],
+            ["VAT", null, null, null, null, null, invoice.VatTotal],
             ["Discount", null, null, null, null, null, invoice.Discount],
             ["Other charges", null, null, null, null, null, invoice.OtherCharges],
             ["Price cuts", null, null, null, null, null, invoice.PriceCutTotal],
