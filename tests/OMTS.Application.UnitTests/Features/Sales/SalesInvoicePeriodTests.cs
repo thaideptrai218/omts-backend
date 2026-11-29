@@ -32,6 +32,15 @@ public class SalesInvoicePeriodTests
     public void A_period_is_at_most_five_years() =>
         Assert.Equal("MSG-GEN-01", SalesInvoicePeriod.Resolve(Today.AddYears(-5).AddDays(-1), Today, Today).Error!.Message.Code);
 
+    // A link names one invoice by its code; the default "today" must not hide an invoice of another day.
+    [Fact]
+    public void A_code_without_a_period_looks_back_five_years_but_a_chosen_period_still_applies()
+    {
+        Assert.Equal((Today.AddYears(-5), Today), SalesInvoicePeriod.Resolve(null, null, Today, "HD000001").Value);
+        Assert.Equal((Today, Today), SalesInvoicePeriod.Resolve(null, null, Today, " ").Value);
+        Assert.Equal((Today.AddDays(-3), Today), SalesInvoicePeriod.Resolve(Today.AddDays(-3), null, Today, "HD000001").Value);
+    }
+
     private static readonly Guid Invoice = Guid.NewGuid();
 
     [Fact]
