@@ -94,6 +94,7 @@ internal static class StatusCatalogSeed
         NewStatus(S.CustomerPayment.Completed, G.CustomerPayment, "COMPLETED", "Completed"),
         NewStatus(S.CustomerPayment.Cancelled, G.CustomerPayment, "CANCELLED", "Cancelled", final: true),
         NewStatus(S.PurchaseRequest.AwaitingStaff, G.PurchaseRequest, "AWAITING_STAFF", "Awaiting staff confirmation"),
+        NewStatus(S.PurchaseRequest.AwaitingTraderAgreement, G.PurchaseRequest, "AWAITING_TRADER_AGREEMENT", "Awaiting trader agreement"),
         NewStatus(S.CustomerPayment.PendingTransfer, G.CustomerPayment, "PENDING_TRANSFER", "Pending transfer"),
         NewStatus(S.InputIssue.Draft, G.InputIssue, "DRAFT", "Draft"),
         NewStatus(S.InputIssue.Completed, G.InputIssue, "COMPLETED", "Completed"),

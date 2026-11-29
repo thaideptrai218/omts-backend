@@ -115,7 +115,7 @@ public class PurchaseRequestQaOwnDataTests(AuthApiFactory factory) : IClassFixtu
 
     // SALE-10.1 shows the response; BR-SALE-01: no price; NFR-03: nothing of anybody else.
     [Fact]
-    public async Task A_trader_sees_the_owners_note_and_no_price_no_phone_no_customer_and_nothing_of_who_answered()
+    public async Task A_trader_sees_the_owners_note_its_own_price_and_no_list_price_no_phone_no_customer_and_nothing_of_who_answered()
     {
         var (owner, trader, productId) = await WorldAsync();
         var other = await factory.TraderAsync();
@@ -136,7 +136,7 @@ public class PurchaseRequestQaOwnDataTests(AuthApiFactory factory) : IClassFixtu
 
         var names = (await single.ReadAsync(HttpStatusCode.OK)).EnumerateObject().Select(p => p.Name).Order().ToList();
         Assert.Equal(
-            new[] { "cancelReason", "cancelledAt", "canCancel", "code", "fulfilled", "harvestCompletedAt", "id", "note", "pickupDate", "productId", "productName", "requestedCages", "response", "rowVersion", "salesOrderCode", "sentAt", "status", "statusId" }.Order().ToList(),
+            new[] { "agreedCages", "agreedPricePerCage", "canAnswerProposal", "cancelReason", "cancelledAt", "canCancel", "code", "fulfilled", "harvestCompletedAt", "id", "note", "pickupDate", "placedByCooperative", "pricePerCage", "productId", "productName", "proposal", "requestedCages", "response", "rowVersion", "salesOrderCode", "sentAt", "status", "statusId" }.Order().ToList(),
             names);
     }
 

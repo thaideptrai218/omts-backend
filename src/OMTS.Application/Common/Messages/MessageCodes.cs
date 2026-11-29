@@ -156,6 +156,15 @@ public static class MessageCodes
     /// <summary>Not in the SRS list of 27/10: a walk-in sale paid by transfer is saved only once the money arrived with its invoice code (PM decision of 29/11/2026); to be added to the SRS.</summary>
     public const string Sale26 = "MSG-SALE-26";
 
+    /// <summary>Not in the SRS list of 27/10: the Owner proposed other cages or another price per cage for a purchase request, to the trader (owner decision of 29/11/2026); to be added to the SRS.</summary>
+    public const string Sale27 = "MSG-SALE-27";
+
+    /// <summary>Not in the SRS list of 27/10: the trader agreed to the proposed terms, to the Owner (owner decision of 29/11/2026); to be added to the SRS.</summary>
+    public const string Sale28 = "MSG-SALE-28";
+
+    /// <summary>Not in the SRS list of 27/10: the trader refused the proposed terms and the request is cancelled, to the Owner (owner decision of 29/11/2026); to be added to the SRS.</summary>
+    public const string Sale29 = "MSG-SALE-29";
+
     public const string Claim01 = "MSG-CLAIM-01";
     public const string Claim02 = "MSG-CLAIM-02";
     public const string Claim03 = "MSG-CLAIM-03";
@@ -221,7 +230,7 @@ public static class MessageCodes
     public static readonly IReadOnlySet<string> NewWithoutLegacyCode = new HashSet<string>(StringComparer.Ordinal)
     {
         Account01, Account22, Cycle01, Cycle02, Cycle03, Cycle04, Cycle05, Cycle06, Cycle07, Cycle08, Harvest01, Harvest02, Harvest03, Harvest04, Harvest05, Harvest06, Harvest07, Trace01, Trace02, Trace03, Trace04, Trace05, Trace06,
-        Origin01, Origin02, Origin03, Origin04, Origin05, Gen11, Purchase01, Purchase02, Purchase04, Purchase05, Purchase06, Purchase07, Purchase08, Purchase10, Purchase11, Labor01, Labor02, Labor04, Labor06, Labor07, Labor12, Labor13, Labor14, Labor16, Labor22, Labor23, Labor25, Labor26, Sale01, Sale02, Sale03, Sale04, Sale05, Sale06, Sale07, Sale08, Sale10, Sale11, Sale12, Sale13, Sale14, Sale15, Sale16, Debt01, Debt02, Debt03, Debt04, Debt05, Debt06, Water02, Water04, Claim01, Claim02, Claim03, Claim04, Claim05, Claim06, Cash01, Cash02, Input01, Input02, Customer01, Sale17, Sale18, Sale19, Sale20, Sale21, Sale22, Sale23, Sale24, Sale25, Sale26, Labor08, Labor09, Labor17, Labor18, Labor19, Order01, Order02, Order03, Order04, Order05, Order06, Plan01, Plan02, Plan03, Plan04, Plan05, Plan06, Plan07, Plan08, Labor37,
+        Origin01, Origin02, Origin03, Origin04, Origin05, Gen11, Purchase01, Purchase02, Purchase04, Purchase05, Purchase06, Purchase07, Purchase08, Purchase10, Purchase11, Labor01, Labor02, Labor04, Labor06, Labor07, Labor12, Labor13, Labor14, Labor16, Labor22, Labor23, Labor25, Labor26, Sale01, Sale02, Sale03, Sale04, Sale05, Sale06, Sale07, Sale08, Sale10, Sale11, Sale12, Sale13, Sale14, Sale15, Sale16, Debt01, Debt02, Debt03, Debt04, Debt05, Debt06, Water02, Water04, Claim01, Claim02, Claim03, Claim04, Claim05, Claim06, Cash01, Cash02, Input01, Input02, Customer01, Sale17, Sale18, Sale19, Sale20, Sale21, Sale22, Sale23, Sale24, Sale25, Sale26, Sale27, Sale28, Sale29, Labor08, Labor09, Labor17, Labor18, Labor19, Order01, Order02, Order03, Order04, Order05, Order06, Plan01, Plan02, Plan03, Plan04, Plan05, Plan06, Plan07, Plan08, Labor37,
     };
 
     /// <summary>

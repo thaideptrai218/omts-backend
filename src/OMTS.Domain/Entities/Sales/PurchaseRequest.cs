@@ -7,8 +7,10 @@ namespace OMTS.Domain.Entities.Sales;
 
 /// <summary>
 /// A notification that a trader sends in the app, not an order (SALE-01, BR-SALE-01): one product, how many whole cages and the
-/// pickup date (decision of 08/11/2026: requests are in cages; the kg of each cage is entered when it is weighed at the port). It
-/// has no price and reserves no oysters. "Fulfilled" is not a status: it is worked out from the invoices linked to the request.
+/// pickup date (decision of 08/11/2026: requests are in cages; the kg of each cage is entered when it is weighed at the port), and
+/// since 29/11/2026 the price per cage the trader offers. It reserves no oysters. The Owner may propose other cages or another price
+/// first; the trader agrees, and the agreed terms go on, or refuses, and the request is cancelled. "Fulfilled" is not a status: it is
+/// worked out from the invoices linked to the request.
 /// </summary>
 public class PurchaseRequest : AuditableEntity, IHasStatus
 {
@@ -19,9 +21,18 @@ public class PurchaseRequest : AuditableEntity, IHasStatus
     public Product Product { get; set; } = null!;
     public string ProductName { get; set; } = string.Empty;
     public int RequestedCages { get; set; }
+
+    /// <summary>The price of one cage the trader offers, whole VND (owner decision of 29/11/2026); null on a request sent before it.</summary>
+    public decimal? PricePerCage { get; set; }
     public DateOnly PickupDate { get; set; }
     public string? Note { get; set; }
     public Guid ClientOperationId { get; set; }
+
+    /// <summary>
+    /// The Cooperative Owner who recorded the request for a customer who orders by phone or in person rather than in the app (OMTS-223);
+    /// null when the trader sent it. Such a request goes on as one sent in the app, and the Owner may cancel it.
+    /// </summary>
+    public Guid? PlacedByAccountId { get; set; }
     public int StatusId { get; set; } = StatusIds.PurchaseRequest.AwaitingResponse;
     public Status Status { get; set; } = null!;
     public int? AcceptedCages { get; set; }
@@ -30,6 +41,19 @@ public class PurchaseRequest : AuditableEntity, IHasStatus
     /// <summary>Lets the Zone Manager save the linked invoices as Pay later (BR-SALE-07).</summary>
     public bool? PayLaterAgreed { get; set; }
     public string? ResponseNote { get; set; }
+
+    /// <summary>
+    /// The terms the Owner proposed instead of the trader's (owner decision of 29/11/2026): fewer cages or another price per cage. Kept
+    /// once answered; the request is Awaiting trader agreement until then.
+    /// </summary>
+    public int? ProposedCages { get; set; }
+    public decimal? ProposedPricePerCage { get; set; }
+    public string? ProposalNote { get; set; }
+    public DateTimeOffset? ProposedAt { get; set; }
+    public Guid? ProposedByAccountId { get; set; }
+
+    /// <summary>When the trader agreed to the proposal: from then on the proposed cages and price are the terms of the request.</summary>
+    public DateTimeOffset? ProposalAgreedAt { get; set; }
     public DateTimeOffset? RespondedAt { get; set; }
     public Guid? RespondedByAccountId { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }

@@ -112,7 +112,8 @@ public sealed class SalesOrderReadService(
 
         var product = (await products.GetByIdsAsync([request.ProductId], cancellationToken)).FirstOrDefault();
         var cooperative = await cooperatives.GetCurrentAsync(cancellationToken) ?? throw new InvalidOperationException("An order needs the cooperative created at deployment.");
-        var line = product is null ? null : SalesOrderRequestLine.Of(product, request.AcceptedCages ?? request.RequestedCages, cooperative.AverageKgPerCage);
+        var line = product is null ? null : SalesOrderRequestLine.Of(product, request.AcceptedCages ?? PurchaseRequestRules.AgreedCages(request), cooperative.AverageKgPerCage,
+            PurchaseRequestRules.AgreedPricePerCage(request));
         if (line is null)
         {
             return AppError.Invalid("Product");

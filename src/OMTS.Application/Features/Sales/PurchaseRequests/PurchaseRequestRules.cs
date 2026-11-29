@@ -4,6 +4,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Common.Validation;
+using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Sales;
 
@@ -16,6 +17,9 @@ internal static class PurchaseRequestRules
     public const string ObjectName = "Purchase request";
     public const string FulfilledStatus = "Fulfilled";
 
+    /// <summary>A request the trader sent in the app: the Owner declines it rather than cancelling it (OMTS-223).</summary>
+    public const string SentInAppStatus = "sent in the app";
+
     /// <summary>The harvest was marked done (a mark that requests of before 25/11/2026 may carry): the request is closed to changes.</summary>
     public const string HarvestDoneStatus = "marked harvest done";
 
@@ -24,6 +28,15 @@ internal static class PurchaseRequestRules
 
     /// <summary>Whole cages above 0 (decision of 08/11/2026: requests are in cages, the kg of each cage is weighed at the port).</summary>
     public static bool IsCages(int? cages) => cages is > 0;
+
+    /// <summary>A price per cage (owner decision of 29/11/2026): whole VND above 0, within what an amount column holds.</summary>
+    public static bool IsPricePerCage(decimal? price) => price is > 0m && InvoiceMoney.IsWholeAmount(price);
+
+    /// <summary>The cages the request is for now: the proposed ones once the trader agreed to them, else the cages asked.</summary>
+    public static int AgreedCages(PurchaseRequest request) => request.ProposalAgreedAt is not null ? request.ProposedCages!.Value : request.RequestedCages;
+
+    /// <summary>The price per cage the request is for now: the proposed one once the trader agreed to it, else the trader's.</summary>
+    public static decimal? AgreedPricePerCage(PurchaseRequest request) => request.ProposalAgreedAt is not null ? request.ProposedPricePerCage : request.PricePerCage;
 
     /// <summary>The code the screens, the harvest and the port name a request by: the day it is sent and the start of its id.</summary>
     public static string CodeOf(PurchaseRequest request, DateOnly sentOn) => $"YC-{sentOn:yyyyMMdd}-{request.Id.ToString("N")[..12].ToUpperInvariant()}";
@@ -81,11 +94,24 @@ internal static class PurchaseRequestRules
     /// SALE-02 step 1, before the Fulfilled check. A request whose staff are being asked is not answered yet. An Ordered request is not cancelled: the Owner confirmed its order, which cancelling the request would cancel with it.
     /// </summary>
     public static bool AllowsCancel(int statusId) =>
-        statusId is StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff or StatusIds.PurchaseRequest.Accepted;
+        statusId is StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff or StatusIds.PurchaseRequest.Accepted
+            or StatusIds.PurchaseRequest.AwaitingTraderAgreement;
 
     /// <summary>
     /// SALE-03 step 1: a response cannot be changed once it is sent (BR-SALE-02). Awaiting staff is still before the response: the Owner
     /// accepts once the staff agreed (decision of 31/10/2026), or declines.
     /// </summary>
     public static bool AllowsResponse(int statusId) => statusId is StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff;
+
+    /// <summary>SALE-03.1: the Owner may also decline a request whose proposal the trader has not answered yet.</summary>
+    public static bool AllowsDecline(int statusId) => AllowsResponse(statusId) || statusId == StatusIds.PurchaseRequest.AwaitingTraderAgreement;
+
+    /// <summary>
+    /// The Owner proposes other terms (owner decision of 29/11/2026) before planning the harvest: only while the request waits for the answer
+    /// and nobody was asked for a shift yet, so no plan was made on the trader's terms.
+    /// </summary>
+    public static bool AllowsProposal(int statusId) => statusId == StatusIds.PurchaseRequest.AwaitingResponse;
+
+    /// <summary>The trader answers a proposal once, while the request waits for that answer.</summary>
+    public static bool AllowsProposalAnswer(int statusId) => statusId == StatusIds.PurchaseRequest.AwaitingTraderAgreement;
 }
