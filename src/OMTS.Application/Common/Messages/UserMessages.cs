@@ -1021,6 +1021,22 @@ public static class UserMessages
         },
     };
 
+    /// <summary>MSG-SALE-30 (owner decisions of 29/11/2026): the trader answered the proposed terms with other terms, which the Owner answers again.</summary>
+    public static UserMessage PurchaseRequestCountered(string customerName, string requestCode, int cages, decimal pricePerKg, DateOnly pickupDate, string? note) => new(
+        Sale30,
+        $"{customerName} sent other terms for request {requestCode}: {cages} cages at {Vnd(pricePerKg)} VND per kg, pickup on {pickupDate:dd/MM/yyyy}. Please answer the request.{(note is null ? "" : " " + note)}")
+    {
+        Parameters = new Dictionary<string, object?>
+        {
+            ["customer_name"] = customerName,
+            ["request_code"] = requestCode,
+            ["cages"] = cages,
+            ["price_per_kg"] = pricePerKg,
+            ["pickup_date"] = pickupDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["note"] = note,
+        },
+    };
+
     /// <summary>MSG-SALE-04 (SALE-04.3): a Zone Manager merges two profiles after confirming that the Owner agreed.</summary>
     /// <param name="mergedDebt">The amount as shown, e.g. "1,000,000".</param>
     public static UserMessage CustomerMergeNeedsOwnerAgreement(

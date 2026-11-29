@@ -20,13 +20,17 @@ public sealed class PurchaseRequestHarvestPlans(
     public const string WorkPlanField = "Work plan";
 
     /// <summary>
-    /// The harvest of the request is planned: a harvest work day plan made for it, a work day plan of the older staffing of a request, or a harvest plan serving its order. Its
-    /// terms are then those the harvest was planned on, and a proposal no longer changes them.
+    /// The work day the harvest work day plan of the request is on, which a pickup date proposed, sent back or accepted may not be before; null when the request has none.
     /// </summary>
-    public async Task<bool> IsPlannedAsync(PurchaseRequest request, CancellationToken cancellationToken) =>
-        await workDayPlans.HarvestForPurchaseAsync(request.Id, cancellationToken) is not null
-        || await workDayPlans.ForPurchaseAsync(request.Id, cancellationToken) is not null
-        || (await PlansAsync(request, cancellationToken)).Count > 0;
+    public async Task<DateOnly?> PlannedWorkDateAsync(PurchaseRequest request, CancellationToken cancellationToken) =>
+        (await workDayPlans.HarvestForPurchaseAsync(request.Id, cancellationToken))?.WorkDate;
+
+    /// <summary>
+    /// The request is staffed the older way (shifts asked for its cages, decision of 31/10/2026): the cages and date of that staffing are kept, so no other terms are
+    /// proposed. A harvest work day plan or a harvest plan (KHT) does not stop a proposal (owner decisions of 29/11/2026).
+    /// </summary>
+    public async Task<bool> HasOlderStaffingAsync(PurchaseRequest request, CancellationToken cancellationToken) =>
+        request.ShiftInvitations.Count > 0 || await workDayPlans.ForPurchaseAsync(request.Id, cancellationToken) is not null;
 
     /// <summary>
     /// Null when the request may be accepted: its harvest work day plan has enough people, or else a harvest plan that is not cancelled serves its order and the work day plan of

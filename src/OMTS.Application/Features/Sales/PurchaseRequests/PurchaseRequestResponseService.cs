@@ -57,7 +57,8 @@ public sealed class PurchaseRequestResponseService(
             invalid.Add("Accepted cages");
         }
 
-        if (entry.PickupDate is not { } pickupDate || pickupDate < timeProvider.Today())
+        var plannedOn = await harvestPlans.PlannedWorkDateAsync(request!, cancellationToken);
+        if (entry.PickupDate is not { } pickupDate || pickupDate < timeProvider.Today() || pickupDate < plannedOn)
         {
             invalid.Add("Pickup date");
         }
@@ -103,10 +104,10 @@ public sealed class PurchaseRequestResponseService(
     }
 
     /// <summary>
-    /// Owner decision of 29/11/2026: before the harvest is planned, the Owner proposes as many or fewer cages than asked and a price per kg
-    /// in whole VND, at least one of them other than the terms now. The request waits for the trader (MSG-SALE-27), who agrees and the
-    /// terms change, or refuses and the request is cancelled. A request with a work day plan or shifts asked is planned on its terms and
-    /// keeps them (MSG-GEN-01 on Work plan).
+    /// Owner decisions of 29/11/2026: while the request waits for the answer, also once its harvest is planned (the plan does not have enough people, or anything else
+    /// changes), the Owner proposes as many or fewer cages than the terms, a price per kg in whole VND and a pickup date (left out, that of the terms), not before today nor
+    /// before the work day of the harvest planned; at least one of them other than the terms. The request waits for the trader (MSG-SALE-27), who agrees and the terms change,
+    /// sends other terms back, or refuses and the request is cancelled. A request staffed the older way keeps its terms (MSG-GEN-01 on Work plan).
     /// </summary>
     public async Task<Result<PurchaseRequestView>> ProposeAsync(Guid requestId, ProposePurchaseRequest entry, CancellationToken cancellationToken)
     {
@@ -116,7 +117,11 @@ public sealed class PurchaseRequestResponseService(
             return refused;
         }
 
+        // A proposal agreed before is the terms now: the next one starts from it.
+        PurchaseRequestRules.TakeAgreedProposal(request!);
         var note = PurchaseRequestRules.CleanText(entry.Note);
+        var pickup = entry.PickupDate ?? request!.PickupDate;
+        var plannedOn = await harvestPlans.PlannedWorkDateAsync(request!, cancellationToken);
         var invalid = new List<string>();
         if (!PurchaseRequestRules.IsCages(entry.Cages) || entry.Cages > request!.RequestedCages)
         {
@@ -126,6 +131,11 @@ public sealed class PurchaseRequestResponseService(
         if (!PurchaseRequestRules.IsPricePerKg(entry.PricePerKg))
         {
             invalid.Add("Proposed price per kg");
+        }
+
+        if (pickup < timeProvider.Today() || pickup < plannedOn)
+        {
+            invalid.Add("Proposed pickup date");
         }
 
         if (note?.Length > PurchaseRequestRules.MaxTextLength)
@@ -138,19 +148,20 @@ public sealed class PurchaseRequestResponseService(
             return AppError.InvalidFields(invalid);
         }
 
-        if (entry.Cages == PurchaseRequestRules.AgreedCages(request!) && entry.PricePerKg == PurchaseRequestRules.AgreedPricePerKg(request!))
+        if (entry.Cages == request!.RequestedCages && entry.PricePerKg == request.PricePerKg && pickup == request.PickupDate)
         {
-            return AppError.Invalid("Proposal", "The proposal changes neither the cages nor the price per kg.");
+            return AppError.Invalid("Proposal", "The proposal changes neither the cages, the price per kg nor the pickup date.");
         }
 
-        if (request!.ShiftInvitations.Count > 0 || await harvestPlans.IsPlannedAsync(request, cancellationToken))
+        if (await harvestPlans.HasOlderStaffingAsync(request, cancellationToken))
         {
-            return AppError.Invalid("Work plan", "The harvest of the request is planned on its terms.");
+            return AppError.Invalid("Work plan", "The request is staffed for its cages and date.");
         }
 
-        var before = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = PurchaseRequestRules.AgreedCages(request), PricePerKg = PurchaseRequestRules.AgreedPricePerKg(request) };
+        var before = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.RequestedCages, request.PricePerKg, request.PickupDate };
         request.ProposedCages = entry.Cages;
         request.ProposedPricePerKg = entry.PricePerKg;
+        request.ProposedPickupDate = pickup;
         request.ProposalNote = note;
         request.ProposedAt = timeProvider.GetUtcNow();
         request.ProposedByAccountId = currentUser.AccountId;
@@ -161,7 +172,7 @@ public sealed class PurchaseRequestResponseService(
             RecordId = request.Id,
             RecordCode = request.Code,
             Before = before,
-            After = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.ProposedCages, PricePerKg = request.ProposedPricePerKg, Note = note },
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.ProposedCages, PricePerKg = request.ProposedPricePerKg, PickupDate = pickup, Note = note },
         });
         var sending = await notifications.ProposalAsync(request, cancellationToken);
         if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, PurchaseRequestRules.AllowsProposal, r => StatusNameAsync(r, cancellationToken), cancellationToken) is { } lost)

@@ -38,6 +38,35 @@ internal static class PurchaseRequestRules
     /// <summary>The price per kg the request is for now: the proposed one once the trader agreed to it, else the trader's.</summary>
     public static decimal? AgreedPricePerKg(PurchaseRequest request) => request.ProposalAgreedAt is not null ? request.ProposedPricePerKg : request.PricePerKg;
 
+    /// <summary>The pickup date the request is for now: the proposed one once the trader agreed to it, else the trader's.</summary>
+    public static DateOnly AgreedPickup(PurchaseRequest request) => request.ProposalAgreedAt is not null ? request.ProposedPickupDate ?? request.PickupDate : request.PickupDate;
+
+    /// <summary>
+    /// The trader agreed to the proposal: its cages, price and date become the terms of the request, so a next proposal or answer starts from them. The proposal is kept
+    /// as the last one agreed. A request agreed before 29/11/2026 evening kept the trader's terms beside it; this takes them over too.
+    /// </summary>
+    public static void TakeAgreedProposal(PurchaseRequest request)
+    {
+        if (request.ProposalAgreedAt is null)
+        {
+            return;
+        }
+
+        request.RequestedCages = request.ProposedCages!.Value;
+        request.PricePerKg = request.ProposedPricePerKg;
+        request.PickupDate = request.ProposedPickupDate ?? request.PickupDate;
+    }
+
+    /// <summary>
+    /// The last day the harvest of the request may be planned on: the date the Owner accepted, else the agreed date, and not after the date of a proposal the trader
+    /// has not answered yet, which may become the terms.
+    /// </summary>
+    public static DateOnly LastHarvestDay(PurchaseRequest request)
+    {
+        var day = request.AgreedPickupDate ?? AgreedPickup(request);
+        return request.StatusId == StatusIds.PurchaseRequest.AwaitingTraderAgreement && request.ProposedPickupDate is { } proposed && proposed < day ? proposed : day;
+    }
+
     /// <summary>The code the screens, the harvest and the port name a request by: the day it is sent and the start of its id.</summary>
     public static string CodeOf(PurchaseRequest request, DateOnly sentOn) => $"YC-{sentOn:yyyyMMdd}-{request.Id.ToString("N")[..12].ToUpperInvariant()}";
 
@@ -107,11 +136,14 @@ internal static class PurchaseRequestRules
     public static bool AllowsDecline(int statusId) => AllowsResponse(statusId) || statusId == StatusIds.PurchaseRequest.AwaitingTraderAgreement;
 
     /// <summary>
-    /// The Owner proposes other terms (owner decision of 29/11/2026) before planning the harvest: only while the request waits for the answer
-    /// and nobody was asked for a shift yet, so no plan was made on the trader's terms.
+    /// The Owner proposes other terms (owner decisions of 29/11/2026) while the request waits for the answer, also once its harvest is planned: the plan does not have
+    /// enough people for the cages, or anything else changes. The trader agrees, sends other terms back, or refuses.
     /// </summary>
     public static bool AllowsProposal(int statusId) => statusId == StatusIds.PurchaseRequest.AwaitingResponse;
 
-    /// <summary>The trader answers a proposal once, while the request waits for that answer.</summary>
+    /// <summary>The trader answers a proposal once (agrees, sends other terms back, or refuses), while the request waits for that answer.</summary>
     public static bool AllowsProposalAnswer(int statusId) => statusId == StatusIds.PurchaseRequest.AwaitingTraderAgreement;
+
+    /// <summary>The harvest of a request is planned while the Owner may still answer it, also while the trader has not answered a proposal yet.</summary>
+    public static bool AllowsHarvestPlan(int statusId) => AllowsResponse(statusId) || statusId == StatusIds.PurchaseRequest.AwaitingTraderAgreement;
 }

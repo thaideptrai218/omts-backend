@@ -159,10 +159,12 @@ public sealed class SalesOrderFromRequestService(
     }
 
     /// <summary>
-    /// The trader agreed to the Owner's proposal (owner decision of 29/11/2026): the line of the Draft order the request made takes the agreed cages and price per kg, and the
-    /// totals follow. An order the Owner already took further, or one with another line than the request made, is left as it is. The caller saves.
+    /// The terms of the request changed (owner decisions of 29/11/2026: the trader agreed to the Owner's proposal, or sent other terms back): the line of the Draft order the
+    /// request made takes the estimated kg of the agreed cages at the agreed price per kg, the totals follow, and the order takes the agreed pickup date. An order the Owner
+    /// already took further, or one with another line than the request made, is left as it is. The caller saves.
     /// </summary>
-    public async Task UpdateDraftTermsAsync(PurchaseRequest request, Guid actorAccountId, CancellationToken cancellationToken)
+    /// <param name="reason">Why the order changed, kept in the audit log.</param>
+    public async Task UpdateDraftTermsAsync(PurchaseRequest request, Guid actorAccountId, string reason, CancellationToken cancellationToken)
     {
         if (await orders.FindByPurchaseRequestAsync(request.Id, cancellationToken) is not { StatusId: StatusIds.SalesOrder.Draft } found
             || await orders.GetForEditAsync(found.Id, cancellationToken) is not { StatusId: StatusIds.SalesOrder.Draft, DiscountAmount: 0m } order
@@ -176,12 +178,15 @@ public sealed class SalesOrderFromRequestService(
         }
 
         var line = order.Lines.Single();
-        var before = new { line.Quantity, line.UnitPrice, order.Total };
+        var before = new { line.Quantity, line.UnitPrice, order.Total, order.PickupDate };
+        var pickupDate = PurchaseRequestRules.AgreedPickup(request);
         line.Quantity = terms.Quantity;
         line.UnitPrice = terms.UnitPrice;
         line.Amount = amount;
         order.Subtotal = amount;
         order.Total = SalesOrderRules.Total(amount, order.DiscountAmount);
+        order.PickupDate = pickupDate;
+        order.PickupAt = BusinessClock.FromLocal(pickupDate.ToDateTime(TimeOnly.MinValue));
         unitOfWork.MarkChanged(order);
         audit.Record(new AuditEntry("SalesOrder.Updated", SalesOrderService.RecordType)
         {
@@ -189,8 +194,8 @@ public sealed class SalesOrderFromRequestService(
             RecordCode = order.Code,
             ActorAccountId = actorAccountId,
             Before = before,
-            After = new { line.Quantity, line.UnitPrice, order.Total },
-            Reason = "The trader agreed to the proposed terms of the purchase request.",
+            After = new { line.Quantity, line.UnitPrice, order.Total, order.PickupDate },
+            Reason = reason,
         });
     }
 

@@ -122,6 +122,16 @@ public sealed class PurchaseRequestNotifications(
             Record(request)),
         cancellationToken);
 
+    /// <summary>MSG-SALE-30 to the Owners (owner decisions of 29/11/2026): the trader answered the proposed terms with other terms, now those of the request.</summary>
+    public async Task CounteredAsync(PurchaseRequest request, CancellationToken cancellationToken) => await notifications.NotifyAsync(
+        await owners.GetActiveOwnerIdsAsync(cancellationToken),
+        new NotificationContent(
+            NotificationTypes.PurchaseRequestCountered,
+            "Other terms from the trader",
+            UserMessages.PurchaseRequestCountered(request.Customer.Name, request.Code, request.RequestedCages, request.PricePerKg!.Value, request.PickupDate, request.CounterNote),
+            Record(request)),
+        cancellationToken);
+
     private static NotificationContent Content(PurchaseRequest request, string cooperativeName, string? note) => new(
         NotificationTypes.PurchaseRequestResponse,
         "Response to your purchase request",

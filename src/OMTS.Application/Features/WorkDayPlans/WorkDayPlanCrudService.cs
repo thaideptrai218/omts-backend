@@ -10,6 +10,7 @@ using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.Purchasing.Receipts;
+using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Labor;
@@ -181,15 +182,15 @@ public sealed class WorkDayPlanCrudService(
             {
                 return AppError.Forbidden;
             }
-            else if (purchase.StatusId is not (StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff))
+            else if (!PurchaseRequestRules.AllowsHarvestPlan(purchase.StatusId))
             {
-                return AppError.Invalid("Purchase request", "The request is not waiting for its answer, or waits for the trader to agree to proposed terms.");
+                return AppError.Invalid("Purchase request", "The request is not waiting for its answer.");
             }
             else if (await plans.HarvestForPurchaseAsync(purchase.Id, cancellationToken) is { } planned)
             {
                 return AppError.AlreadyExists("Work plan", planned.Id);
             }
-            else if (request.WorkDate is { } day && day > (purchase.AgreedPickupDate ?? purchase.PickupDate))
+            else if (request.WorkDate is { } day && day > PurchaseRequestRules.LastHarvestDay(purchase))
             {
                 invalid.Add("Work date");
             }

@@ -85,6 +85,43 @@ public class PurchaseRequestProposalTests(AuthApiFactory factory) : IClassFixtur
         (await owner.AcceptAsync(await owner.ViewedByStaffAsync(request.Id()), 8)).EnsureSuccessStatusCode();
     }
 
+    // Owner decisions of 29/11/2026: the trader answers the proposal with other terms, which replace the terms; the Owner answers them again, and may propose again.
+    [Fact]
+    public async Task The_trader_sends_other_terms_back_and_the_owner_answers_them_again()
+    {
+        var (owner, trader, productId) = await WorldAsync();
+        var request = await PlaceAsync(trader.Client, productId, 10, 50_000m);
+        var proposed = await (await owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose",
+            new { cages = 8, pricePerKg = 48_000m, pickupDate = Today.AddDays(3), note = "Còn 8 lồng", rowVersion = request.RowVersion() })).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal(Today.AddDays(3), DateOnly.Parse(proposed.GetProperty("proposal").Text("pickupDate")!));
+        Assert.Equal(HttpStatusCode.Conflict, (await CounterAsync(trader.Client, await PlaceAsync(trader.Client, productId, 5, 50_000m), 4, 48_000m, Today.AddDays(3))).StatusCode);
+        var stranger = await factory.TraderAsync();
+        var mine = await trader.Client.MineAsync(request.Id());
+        Assert.Equal(HttpStatusCode.NotFound, (await CounterAsync(stranger.Client, mine, 9, 49_000m, Today.AddDays(3))).StatusCode);
+
+        var countered = await (await CounterAsync(trader.Client, mine, 9, 49_000m, Today.AddDays(3), "Lấy 9 lồng")).ReadAsync(HttpStatusCode.OK);
+
+        Assert.Equal(StatusIds.PurchaseRequest.AwaitingResponse, countered.GetProperty("statusId").GetInt32());
+        Assert.Equal((9, 49_000m, Today.AddDays(3)), (countered.GetProperty("requestedCages").GetInt32(), countered.GetProperty("pricePerKg").GetDecimal(), DateOnly.Parse(countered.Text("pickupDate")!)));
+        Assert.Equal((9, 49_000m), (countered.GetProperty("agreedCages").GetInt32(), countered.GetProperty("agreedPricePerKg").GetDecimal()));
+        Assert.Equal(JsonValueKind.Null, countered.GetProperty("proposal").ValueKind);
+        Assert.Equal("Lấy 9 lồng", countered.GetProperty("counter").Text("note"));
+        Assert.False(countered.GetProperty("canAnswerProposal").GetBoolean());
+        var staffView = await owner.ViewedByStaffAsync(request.Id());
+        Assert.Equal((225m, 49_000m), await DraftLineAsync(owner, staffView));
+        var order = await owner.GetFromJsonAsync<JsonElement>($"/api/sales-orders/{staffView.GetProperty("salesOrderId").GetGuid()}");
+        Assert.Equal(Today.AddDays(3), DateOnly.FromDateTime(DateTimeOffset.Parse(order.Text("pickupAt")!).ToOffset(TimeSpan.FromHours(7)).DateTime));
+        var told = (await factory.NotificationRowsAsync(request.Id())).InList().OfType(NotificationTypes.PurchaseRequestCountered).ToList();
+        Assert.NotEmpty(told);
+        Assert.All(told, n => Assert.Equal("MSG-SALE-30", n.MessageCode));
+
+        // The Owner proposes again from the trader's terms, and an agreement makes the proposal the terms.
+        (await owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose", new { cages = 9, pricePerKg = 48_500m, rowVersion = staffView.RowVersion() })).EnsureSuccessStatusCode();
+        var agreed = await (await AnswerAsync(trader.Client, await trader.Client.MineAsync(request.Id()), "agree")).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal((9, 48_500m, Today.AddDays(3)), (agreed.GetProperty("requestedCages").GetInt32(), agreed.GetProperty("pricePerKg").GetDecimal(), DateOnly.Parse(agreed.Text("agreedPickupDate")!)));
+        Assert.NotEqual(JsonValueKind.Null, agreed.GetProperty("proposal").GetProperty("agreedAt").ValueKind);
+    }
+
     [Fact]
     public async Task A_refused_proposal_cancels_the_request_and_its_draft_order()
     {
@@ -143,6 +180,9 @@ public class PurchaseRequestProposalTests(AuthApiFactory factory) : IClassFixtur
 
     private static Task<HttpResponseMessage> ProposeAsync(HttpClient client, JsonElement request, int cages, decimal pricePerKg, string? note) =>
         client.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose", new { cages, pricePerKg, note, rowVersion = request.RowVersion() });
+
+    private static Task<HttpResponseMessage> CounterAsync(HttpClient trader, JsonElement request, int cages, decimal pricePerKg, DateOnly pickupDate, string? note = null) =>
+        trader.PostAsJsonAsync($"/api/me/purchase-requests/{request.Id()}/counter", new { cages, pricePerKg, pickupDate, note, rowVersion = request.RowVersion() });
 
     private static Task<HttpResponseMessage> AnswerAsync(HttpClient trader, JsonElement request, string answer, string? reason = null) =>
         trader.PostAsJsonAsync($"/api/me/purchase-requests/{request.Id()}/{answer}", new { reason, rowVersion = request.RowVersion() });

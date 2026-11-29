@@ -235,8 +235,8 @@ public sealed class TraderPurchaseRequestService(
     }
 
     /// <summary>
-    /// The trader agrees to the Owner's proposal (owner decision of 29/11/2026): the proposed cages and price per kg become the terms of
-    /// the request, which waits for the Owner's answer again, and the Draft order it made takes them. The Owners are told.
+    /// The trader agrees to the Owner's proposal (owner decisions of 29/11/2026): the proposed cages, price per kg and pickup date become the terms of the request,
+    /// which waits for the Owner's answer again, and the Draft order it made takes them. The Owners are told.
     /// </summary>
     public async Task<Result<TraderPurchaseRequestView>> AgreeAsync(Guid accountId, Guid requestId, AnswerPurchaseRequestProposal entry, CancellationToken cancellationToken)
     {
@@ -246,18 +246,97 @@ public sealed class TraderPurchaseRequestService(
             return refused;
         }
 
-        request!.StatusId = StatusIds.PurchaseRequest.AwaitingResponse;
+        var before = new { Status = statusCatalog.CodeOf(StatusIds.PurchaseRequest.AwaitingTraderAgreement), request!.RequestedCages, request.PricePerKg, request.PickupDate };
+        request.StatusId = StatusIds.PurchaseRequest.AwaitingResponse;
         request.ProposalAgreedAt = timeProvider.GetUtcNow();
-        await orderFromRequest.UpdateDraftTermsAsync(request, accountId, cancellationToken);
+        PurchaseRequestRules.TakeAgreedProposal(request);
+        await orderFromRequest.UpdateDraftTermsAsync(request, accountId, "The trader agreed to the proposed terms of the purchase request.", cancellationToken);
         audit.Record(new AuditEntry("PurchaseRequest.ProposalAgreed", PurchaseRequestRules.RecordType)
         {
             RecordId = request.Id,
             RecordCode = request.Code,
             ActorAccountId = accountId,
-            Before = new { Status = statusCatalog.CodeOf(StatusIds.PurchaseRequest.AwaitingTraderAgreement), request.RequestedCages, request.PricePerKg },
-            After = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.ProposedCages, PricePerKg = request.ProposedPricePerKg },
+            Before = before,
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), request.RequestedCages, request.PricePerKg, request.PickupDate },
         });
         await notifications.ProposalAnsweredAsync(request, agreed: true, cancellationToken);
+        return await SaveAnswerAsync(request, cancellationToken);
+    }
+
+    /// <summary>
+    /// The trader answers the Owner's proposal with other terms (owner decisions of 29/11/2026): whole cages, a price per kg and a pickup date not before today nor before
+    /// the work day the harvest is planned on, at least one of them other than the proposal. They replace the terms of the request, the proposal is cleared, the request waits
+    /// for the Owner again (who accepts, proposes again or declines), and the Draft order takes them. The Owners are told (MSG-SALE-30).
+    /// </summary>
+    public async Task<Result<TraderPurchaseRequestView>> CounterAsync(Guid accountId, Guid requestId, CounterPurchaseRequestProposal entry, CancellationToken cancellationToken)
+    {
+        var (request, refused) = await LoadProposalAsync(accountId, requestId, entry.RowVersion, cancellationToken);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        var note = PurchaseRequestRules.CleanText(entry.Note);
+        var plannedOn = await harvestPlans.PlannedWorkDateAsync(request!, cancellationToken);
+        var invalid = new List<string>();
+        if (!PurchaseRequestRules.IsCages(entry.Cages))
+        {
+            invalid.Add("Requested cages");
+        }
+
+        if (!PurchaseRequestRules.IsPricePerKg(entry.PricePerKg))
+        {
+            invalid.Add(PriceField);
+        }
+
+        if (entry.PickupDate is not { } pickupDate || pickupDate < timeProvider.Today() || pickupDate < plannedOn)
+        {
+            invalid.Add("Pickup date");
+        }
+
+        if (note?.Length > PurchaseRequestRules.MaxTextLength)
+        {
+            invalid.Add("Note");
+        }
+
+        if (invalid.Count > 0)
+        {
+            return AppError.InvalidFields(invalid);
+        }
+
+        if (entry.Cages == request!.ProposedCages && entry.PricePerKg == request.ProposedPricePerKg && entry.PickupDate == request.ProposedPickupDate)
+        {
+            return AppError.Invalid("Counter", "These are the proposed terms: agree to them instead.");
+        }
+
+        var before = new
+        {
+            Status = statusCatalog.CodeOf(request.StatusId), request.RequestedCages, request.PricePerKg, request.PickupDate,
+            ProposedCages = request.ProposedCages, ProposedPricePerKg = request.ProposedPricePerKg, ProposedPickupDate = request.ProposedPickupDate,
+        };
+        request.RequestedCages = entry.Cages!.Value;
+        request.PricePerKg = entry.PricePerKg;
+        request.PickupDate = entry.PickupDate!.Value;
+        request.CounterNote = note;
+        request.CounteredAt = timeProvider.GetUtcNow();
+        request.ProposedCages = null;
+        request.ProposedPricePerKg = null;
+        request.ProposedPickupDate = null;
+        request.ProposalNote = null;
+        request.ProposedAt = null;
+        request.ProposedByAccountId = null;
+        request.ProposalAgreedAt = null;
+        request.StatusId = StatusIds.PurchaseRequest.AwaitingResponse;
+        await orderFromRequest.UpdateDraftTermsAsync(request, accountId, "The trader sent other terms for the purchase request.", cancellationToken);
+        audit.Record(new AuditEntry("PurchaseRequest.Countered", PurchaseRequestRules.RecordType)
+        {
+            RecordId = request.Id,
+            RecordCode = request.Code,
+            ActorAccountId = accountId,
+            Before = before,
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), request.RequestedCages, request.PricePerKg, request.PickupDate, Note = note },
+        });
+        await notifications.CounteredAsync(request, cancellationToken);
         return await SaveAnswerAsync(request, cancellationToken);
     }
 

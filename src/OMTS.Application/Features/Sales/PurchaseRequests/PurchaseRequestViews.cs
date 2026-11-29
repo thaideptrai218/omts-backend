@@ -48,7 +48,7 @@ public sealed class PurchaseRequestViews(
                 r.PricePerKg, Proposal(r), PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerKg(r),
                 r.PlacedByAccountId is not null, r.PlacedByAccountId is not null && PurchaseRequestRules.AllowsCancel(r.StatusId) && !isFulfilled,
                 plan is null ? null : new PurchaseRequestWorkPlanView(plan.Id, plan.Code, plan.Status, plan.WorkDate, plan.RequiredPeople, WorkDayPlanRules.IsStaffed(plan.Status)),
-                estimate(r));
+                estimate(r), PurchaseRequestRules.AgreedPickup(r), Counter(r));
         }).ToList();
     }
 
@@ -57,6 +57,7 @@ public sealed class PurchaseRequestViews(
         var fulfilled = await FulfilledAsync(rows, cancellationToken);
         var ordersOf = await OrdersOfAsync(rows, cancellationToken);
         var estimate = await EstimatesAsync(rows, cancellationToken);
+        var plansOf = (await workDayPlans.HarvestForPurchasesAsync(rows.Select(r => r.Id).ToList(), cancellationToken)).ToDictionary(p => p.PurchaseRequestId!.Value);
         return rows.Select(r =>
         {
             var isFulfilled = fulfilled.Contains(r.Id);
@@ -67,7 +68,8 @@ public sealed class PurchaseRequestViews(
                 RowVersionGuard.Encode(r.RowVersion),
                 r.Code, r.HarvestCompletedAt, ordersOf.GetValueOrDefault(r.Id)?.Code,
                 r.PricePerKg, Proposal(r), PurchaseRequestRules.AllowsProposalAnswer(r.StatusId),
-                PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerKg(r), r.PlacedByAccountId is not null, estimate(r));
+                PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerKg(r), r.PlacedByAccountId is not null, estimate(r),
+                PurchaseRequestRules.AgreedPickup(r), Counter(r), plansOf.GetValueOrDefault(r.Id)?.WorkDate);
         }).ToList();
     }
 
@@ -106,8 +108,10 @@ public sealed class PurchaseRequestViews(
     private string StatusName(PurchaseRequest r, bool fulfilled) => fulfilled ? PurchaseRequestRules.FulfilledStatus : statusCatalog.DisplayNameOf(r.StatusId);
 
     private static PurchaseRequestProposalView? Proposal(PurchaseRequest r) => r.ProposedAt is { } at
-        ? new PurchaseRequestProposalView(r.ProposedCages!.Value, r.ProposedPricePerKg!.Value, r.ProposalNote, at, r.ProposalAgreedAt)
+        ? new PurchaseRequestProposalView(r.ProposedCages!.Value, r.ProposedPricePerKg!.Value, r.ProposedPickupDate ?? r.PickupDate, r.ProposalNote, at, r.ProposalAgreedAt)
         : null;
+
+    private static PurchaseRequestCounterView? Counter(PurchaseRequest r) => r.CounteredAt is { } at ? new PurchaseRequestCounterView(r.CounterNote, at) : null;
 
     private static PurchaseRequestResponseView? Response(PurchaseRequest r) =>
         r.RespondedAt is { } at ? new PurchaseRequestResponseView(r.AcceptedCages, r.AgreedPickupDate, r.PayLaterAgreed, r.ResponseNote, at) : null;

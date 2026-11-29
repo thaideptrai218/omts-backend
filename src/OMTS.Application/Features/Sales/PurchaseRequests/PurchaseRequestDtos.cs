@@ -11,16 +11,26 @@ namespace OMTS.Application.Features.Sales.PurchaseRequests;
 public sealed record PlacePurchaseRequest(Guid? ProductId, int? RequestedCages, DateOnly? PickupDate, string? Note, Guid? ClientOperationId = null, decimal? PricePerKg = null);
 
 /// <summary>
-/// The Owner proposes other terms before planning the harvest (owner decision of 29/11/2026): as many or fewer cages than asked, and a
-/// price per kg of oysters in whole VND. At least one of the two differs from the trader's. The trader then agrees or refuses.
+/// The Owner proposes other terms (owner decisions of 29/11/2026), also once the harvest is planned: as many or fewer cages than the terms, a price per kg of oysters
+/// in whole VND, and a pickup date not before today nor before the work day of the harvest planned (left out, the date of the terms). At least one of the three differs
+/// from the terms. The trader then agrees, sends other terms back, or refuses.
 /// </summary>
-public sealed record ProposePurchaseRequest(int? Cages, decimal? PricePerKg, string? Note, string? RowVersion);
+public sealed record ProposePurchaseRequest(int? Cages, decimal? PricePerKg, string? Note, string? RowVersion, DateOnly? PickupDate = null);
 
 /// <summary>The trader agrees to a proposal, or refuses it with an optional reason (the request is then cancelled).</summary>
 public sealed record AnswerPurchaseRequestProposal(string? Reason, string? RowVersion);
 
-/// <summary>The terms the Owner proposed (owner decision of 29/11/2026); <paramref name="AgreedAt"/> once the trader agreed.</summary>
-public sealed record PurchaseRequestProposalView(int Cages, decimal PricePerKg, string? Note, DateTimeOffset ProposedAt, DateTimeOffset? AgreedAt);
+/// <summary>
+/// The trader answers a proposal with other terms (owner decisions of 29/11/2026): whole cages, a price per kg in whole VND and a pickup date not before today nor
+/// before the work day of the harvest planned, at least one of them other than the proposal; an optional note. They replace the terms and the Owner answers again.
+/// </summary>
+public sealed record CounterPurchaseRequestProposal(int? Cages, decimal? PricePerKg, DateOnly? PickupDate, string? Note, string? RowVersion);
+
+/// <summary>The terms the Owner proposed (owner decisions of 29/11/2026); <paramref name="AgreedAt"/> once the trader agreed. Cleared when the trader sends other terms back.</summary>
+public sealed record PurchaseRequestProposalView(int Cages, decimal PricePerKg, DateOnly PickupDate, string? Note, DateTimeOffset ProposedAt, DateTimeOffset? AgreedAt);
+
+/// <summary>The trader's last answer to a proposal with other terms, which are the terms of the request now (owner decisions of 29/11/2026).</summary>
+public sealed record PurchaseRequestCounterView(string? Note, DateTimeOffset CounteredAt);
 
 /// <summary>
 /// The entries of SALE-01 that the Cooperative Owner records for a customer who orders by phone or in person (OMTS-223), with the profile
@@ -62,6 +72,8 @@ public sealed record PurchaseRequestSendingView(string Channel, string? PhoneNum
 /// <param name="HarvestCompletedAt">When the Cooperative Owner marked the harvest done, on a request that carries the mark (the routes that set it are gone).</param>
 /// <param name="PricePerKg">The trader's price per kg of oysters; null on a request sent before 29/11/2026.</param>
 /// <param name="Estimate">The estimated kg and amount of the cages the request is for now (owner decision of 29/11/2026).</param>
+/// <param name="AgreedPickupDate">The pickup date the request is for now: that of an agreed proposal, else the trader's. The date the Owner accepted is in <paramref name="Response"/>.</param>
+/// <param name="Counter">The trader's last answer to a proposal with other terms; null when none.</param>
 /// <param name="AgreedCages">The cages the request is for now: those of an agreed proposal, else those asked.</param>
 /// <param name="AgreedPricePerKg">The price per kg the request is for now: that of an agreed proposal, else the trader's.</param>
 /// <param name="PlacedByCooperative">The Cooperative Owner recorded it for a customer outside the app (OMTS-223).</param>
@@ -73,7 +85,8 @@ public sealed record PurchaseRequestView(
     IReadOnlyList<PurchaseRequestSendingView> Sendings, string RowVersion, Guid? SalesOrderId = null, string? SalesOrderCode = null,
     string Code = "", PurchaseStaffingView? Staffing = null, DateTimeOffset? HarvestCompletedAt = null,
     decimal? PricePerKg = null, PurchaseRequestProposalView? Proposal = null, int AgreedCages = 0, decimal? AgreedPricePerKg = null,
-    bool PlacedByCooperative = false, bool CanCancel = false, PurchaseRequestWorkPlanView? WorkPlan = null, PurchaseRequestEstimateView? Estimate = null);
+    bool PlacedByCooperative = false, bool CanCancel = false, PurchaseRequestWorkPlanView? WorkPlan = null, PurchaseRequestEstimateView? Estimate = null,
+    DateOnly? AgreedPickupDate = null, PurchaseRequestCounterView? Counter = null);
 
 /// <summary>
 /// What the cages of a request come to (owner decision of 29/11/2026): <paramref name="KgPerCage"/> is the estimated kg of one cage (the factor of the Lồng unit of the product,
@@ -90,12 +103,16 @@ public sealed record PurchaseRequestWorkPlanView(Guid Id, string Code, WorkDayPl
 /// <param name="CanAnswerProposal">The Owner proposed other terms that the trader has not answered yet.</param>
 /// <param name="PlacedByCooperative">The Cooperative Owner recorded it for the trader, who ordered by phone or in person (OMTS-223).</param>
 /// <param name="Estimate">The estimated kg and amount of the cages the request is for now.</param>
+/// <param name="AgreedPickupDate">The pickup date the request is for now: that of an agreed proposal, else the trader's.</param>
+/// <param name="Counter">The trader's last answer to a proposal with other terms; null when none.</param>
+/// <param name="EarliestPickupDate">The first pickup date the trader may send back: the work day the harvest is planned on; null when it is not planned (then today).</param>
 public sealed record TraderPurchaseRequestView(
     Guid Id, Guid ProductId, string ProductName, int RequestedCages, DateOnly PickupDate, string? Note, DateTimeOffset SentAt,
     int StatusId, string Status, bool Fulfilled, bool CanCancel, PurchaseRequestResponseView? Response, string? CancelReason, DateTimeOffset? CancelledAt, string RowVersion,
     string Code = "", DateTimeOffset? HarvestCompletedAt = null, string? SalesOrderCode = null,
     decimal? PricePerKg = null, PurchaseRequestProposalView? Proposal = null, bool CanAnswerProposal = false, int AgreedCages = 0, decimal? AgreedPricePerKg = null,
-    bool PlacedByCooperative = false, PurchaseRequestEstimateView? Estimate = null);
+    bool PlacedByCooperative = false, PurchaseRequestEstimateView? Estimate = null, DateOnly? AgreedPickupDate = null, PurchaseRequestCounterView? Counter = null,
+    DateOnly? EarliestPickupDate = null);
 
 /// <summary>A sent request with MSG-GEN-05 (SALE-01 step 5). <paramref name="Replayed"/> when a retry answered the request already saved.</summary>
 public sealed record PurchaseRequestSaved(TraderPurchaseRequestView Request, string Message, string MessageCode, bool Replayed = false);

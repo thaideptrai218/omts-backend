@@ -51,12 +51,25 @@ public class PurchaseRequest : AuditableEntity, IHasStatus
     /// </summary>
     public int? ProposedCages { get; set; }
     public decimal? ProposedPricePerKg { get; set; }
+
+    /// <summary>The pickup date proposed with the cages and the price: the date of the terms then when the Owner keeps it.</summary>
+    public DateOnly? ProposedPickupDate { get; set; }
     public string? ProposalNote { get; set; }
     public DateTimeOffset? ProposedAt { get; set; }
     public Guid? ProposedByAccountId { get; set; }
 
-    /// <summary>When the trader agreed to the proposal: from then on the proposed cages and price are the terms of the request.</summary>
+    /// <summary>
+    /// When the trader agreed to the proposal: the proposed cages, price and date became the terms of the request (<see cref="RequestedCages"/>, <see cref="PricePerKg"/>,
+    /// <see cref="PickupDate"/>), and the proposal is kept as the last one agreed.
+    /// </summary>
     public DateTimeOffset? ProposalAgreedAt { get; set; }
+
+    /// <summary>
+    /// When the trader last answered a proposal with other terms (owner decision of 29/11/2026): the cages, price and date the trader sent replaced the terms of the
+    /// request, which waits for the Owner again, and the proposal was cleared. <see cref="CounterNote"/> is the trader's message with them.
+    /// </summary>
+    public DateTimeOffset? CounteredAt { get; set; }
+    public string? CounterNote { get; set; }
     public DateTimeOffset? RespondedAt { get; set; }
     public Guid? RespondedByAccountId { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }

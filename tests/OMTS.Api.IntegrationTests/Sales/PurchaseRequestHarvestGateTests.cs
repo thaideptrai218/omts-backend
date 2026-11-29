@@ -56,9 +56,13 @@ public class PurchaseRequestHarvestGateTests(AuthApiFactory factory) : IClassFix
         // A harvest plan without a request still comes from a line of a harvest plan.
         Assert.Equal(HttpStatusCode.Conflict, (await PlanHarvestOfAsync(owner, null, raft.Id)).StatusCode);
 
+        // Owner decisions of 29/11/2026: the harvest is also planned while the trader has not answered a proposal, on a day not after the date proposed.
         var proposed = await owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose",
-            new { cages = 8, pricePerKg = 45_000m, rowVersion = (await owner.ViewedByStaffAsync(request.Id())).RowVersion() });
+            new { cages = 8, pricePerKg = 45_000m, pickupDate = Today.AddDays(1), rowVersion = (await owner.ViewedByStaffAsync(request.Id())).RowVersion() });
         proposed.EnsureSuccessStatusCode();
+        Assert.Equal(["Work date"], await (await PlanHarvestOfAsync(owner, request.Id(), raft.Id, Today.AddDays(2))).InvalidFieldsAsync());
+        (await PlanHarvestOfAsync(owner, request.Id(), raft.Id, Today.AddDays(1))).EnsureSuccessStatusCode();
+        (await owner.DeclineAsync(await owner.ViewedByStaffAsync(request.Id()))).EnsureSuccessStatusCode();
         Assert.Equal(["Purchase request"], await (await PlanHarvestOfAsync(owner, request.Id(), raft.Id)).InvalidFieldsAsync());
 
         var other = await trader.Client.PlaceAsync(productId, 10);
@@ -102,8 +106,9 @@ public class PurchaseRequestHarvestGateTests(AuthApiFactory factory) : IClassFix
         Assert.Equal(["Work plan"], await (await AcceptAsIsAsync(owner, request.Id())).InvalidFieldsAsync());
     }
 
+    // Owner decisions of 29/11/2026: a plan short of people, or anything else, is sent to the trader as other terms, also once the harvest is planned.
     [Fact]
-    public async Task Once_the_harvest_is_planned_the_owner_no_longer_proposes_other_terms()
+    public async Task The_owner_proposes_other_terms_also_once_the_harvest_is_planned()
     {
         var (owner, ownerId, trader, productId) = await WorldAsync();
         var request = await trader.Client.PlaceAsync(productId, 10);
@@ -112,8 +117,41 @@ public class PurchaseRequestHarvestGateTests(AuthApiFactory factory) : IClassFix
 
         var proposal = await owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose", new { cages = 8, pricePerKg = 45_000m, rowVersion = view.RowVersion() });
 
-        Assert.Equal(["Work plan"], await proposal.InvalidFieldsAsync());
+        Assert.Equal(StatusIds.PurchaseRequest.AwaitingTraderAgreement, (await proposal.ReadAsync(HttpStatusCode.OK)).GetProperty("statusId").GetInt32());
     }
+
+    // The dates of the terms never fall before the work day of the harvest planned: proposed, sent back or accepted.
+    [Fact]
+    public async Task The_terms_keep_to_the_work_day_of_the_harvest_planned_and_the_trader_sends_other_terms_back()
+    {
+        var (owner, _, trader, productId) = await WorldAsync();
+        var raft = await RaftAsync();
+        var request = await trader.Client.PlaceAsync(productId, 10, Today.AddDays(3));
+        (await PlanHarvestOfAsync(owner, request.Id(), raft.Id, Today.AddDays(2))).EnsureSuccessStatusCode();
+
+        var tooEarly = await ProposeAsync(owner, request.Id(), 8, 45_000m, Today.AddDays(1));
+        Assert.Equal(["Proposed pickup date"], await tooEarly.InvalidFieldsAsync());
+        (await ProposeAsync(owner, request.Id(), 8, 45_000m, null)).EnsureSuccessStatusCode();
+
+        var mine = await trader.Client.MineAsync(request.Id());
+        Assert.Equal(Today.AddDays(2), DateOnly.Parse(mine.Text("earliestPickupDate")!));
+        Assert.Equal(Today.AddDays(3), DateOnly.Parse(mine.GetProperty("proposal").Text("pickupDate")!));
+        Assert.Equal(HttpStatusCode.BadRequest, (await CounterAsync(trader.Client, mine, 8, 45_000m, Today.AddDays(3))).StatusCode);
+        Assert.Equal(["Pickup date"], await (await CounterAsync(trader.Client, mine, 9, 45_000m, Today.AddDays(1))).InvalidFieldsAsync());
+        (await CounterAsync(trader.Client, mine, 9, 47_000m, Today.AddDays(4), "Lấy 9 lồng")).EnsureSuccessStatusCode();
+
+        var staff = await owner.ViewedByStaffAsync(request.Id());
+        Assert.Equal((StatusIds.PurchaseRequest.AwaitingResponse, 9, 47_000m), (staff.GetProperty("statusId").GetInt32(), staff.GetProperty("agreedCages").GetInt32(), staff.GetProperty("agreedPricePerKg").GetDecimal()));
+        Assert.Equal(["Pickup date"], await (await owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/accept",
+            new { acceptedCages = 9, pickupDate = Today.AddDays(1), payLaterAgreed = false, rowVersion = staff.RowVersion() })).InvalidFieldsAsync());
+    }
+
+    private static async Task<HttpResponseMessage> ProposeAsync(HttpClient owner, Guid requestId, int cages, decimal pricePerKg, DateOnly? pickupDate) =>
+        await owner.PostAsJsonAsync($"/api/purchase-requests/{requestId}/propose",
+            new { cages, pricePerKg, pickupDate, rowVersion = (await owner.ViewedByStaffAsync(requestId)).RowVersion() });
+
+    private static Task<HttpResponseMessage> CounterAsync(HttpClient trader, JsonElement mine, int cages, decimal pricePerKg, DateOnly pickupDate, string? note = null) =>
+        trader.PostAsJsonAsync($"/api/me/purchase-requests/{mine.Id()}/counter", new { cages, pricePerKg, pickupDate, note, rowVersion = mine.RowVersion() });
 
     private async Task<(HttpClient Owner, Guid OwnerId, TraderActor Trader, Guid ProductId)> WorldAsync()
     {

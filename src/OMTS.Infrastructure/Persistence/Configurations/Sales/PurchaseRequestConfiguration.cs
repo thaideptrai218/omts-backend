@@ -20,6 +20,7 @@ internal sealed class PurchaseRequestConfiguration : IEntityTypeConfiguration<Pu
         b.Property(x => x.PricePerKg).HasPrecision(18, 0);
         b.Property(x => x.ProposedPricePerKg).HasPrecision(18, 0);
         b.Property(x => x.ProposalNote).HasMaxLength(Lengths.Reason);
+        b.Property(x => x.CounterNote).HasMaxLength(Lengths.Reason);
         b.ReferencesAccount(nameof(PurchaseRequest.ProposedByAccountId));
         b.ReferencesAccount(nameof(PurchaseRequest.PlacedByAccountId));
         b.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
@@ -46,9 +47,9 @@ internal sealed class PurchaseRequestConfiguration : IEntityTypeConfiguration<Pu
         b.ToTable(t => t.HasCheckConstraint("CK_PurchaseRequest_Prices",
             "([PricePerKg] IS NULL OR [PricePerKg] > 0) AND ([ProposedPricePerKg] IS NULL OR [ProposedPricePerKg] > 0)"));
         b.ToTable(t => t.HasCheckConstraint("CK_PurchaseRequest_Proposal",
-            "([ProposedAt] IS NULL AND [ProposedCages] IS NULL AND [ProposedPricePerKg] IS NULL AND [ProposedByAccountId] IS NULL AND [ProposalAgreedAt] IS NULL) OR " +
+            "([ProposedAt] IS NULL AND [ProposedCages] IS NULL AND [ProposedPricePerKg] IS NULL AND [ProposedPickupDate] IS NULL AND [ProposedByAccountId] IS NULL AND [ProposalAgreedAt] IS NULL) OR " +
             "([ProposedAt] IS NOT NULL AND [ProposedCages] IS NOT NULL AND [ProposedCages] > 0 AND [ProposedCages] <= [RequestedCages] AND " +
-            "[ProposedPricePerKg] IS NOT NULL AND [ProposedByAccountId] IS NOT NULL)"));
+            "[ProposedPricePerKg] IS NOT NULL AND [ProposedPickupDate] IS NOT NULL AND [ProposedByAccountId] IS NOT NULL)"));
         b.ToTable(t => t.HasCheckConstraint("CK_PurchaseRequest_Staffing",
             "([PlannedCages] IS NULL AND [WorkDate] IS NULL AND [PlannedPickupDate] IS NULL AND [CagesPerEmployeePerDay] IS NULL) OR " +
             "([PlannedCages] IS NOT NULL AND [PlannedCages] > 0 AND [PlannedCages] <= [RequestedCages] AND " +
