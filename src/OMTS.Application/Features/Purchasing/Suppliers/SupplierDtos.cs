@@ -14,7 +14,7 @@ namespace OMTS.Application.Features.Purchasing.Suppliers;
 /// <param name="CompanyName">Without <paramref name="InvoiceBuyerType"/>: the company name, as an older client sends it. With it, the invoice name is <paramref name="InvoiceName"/> (or this entry when that is empty).</param>
 /// <param name="TaxCode">Organization only: 10 digits with an optional -3 digits branch part. Without <paramref name="InvoiceBuyerType"/> an older client may send 12 digits too.</param>
 /// <param name="InvoiceBuyerType">
-/// Organization or Individual (never Consumer). Sent, it replaces the whole invoice info: Organization needs the invoice name, tax code, email and address; Individual the name and address.
+/// Organization or Individual (never Consumer). Sent, it replaces the whole invoice info. The info is optional: with no name, tax code, personal tax number, email or invoice address the supplier saves with an empty invoice section (Individual, nothing kept). With any of them given it is checked in full: Organization needs the invoice name, tax code, email and address; Individual the name and address.
 /// Left out, the invoice info of an update stays as it is and is not checked (older clients); a create then holds Organization when a tax code is sent, else Individual.
 /// </param>
 /// <param name="InvoiceName">The company name of an Organization, the person's name of an Individual.</param>
