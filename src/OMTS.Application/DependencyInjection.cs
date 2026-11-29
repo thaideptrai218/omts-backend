@@ -106,6 +106,7 @@ public static class DependencyInjection
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanNurseryChecks>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanViews>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanCrudService>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanAttendanceService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanStaffingService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanOutsiderService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanHarvestLink>();
@@ -389,6 +390,7 @@ public static class DependencyInjection
         services.AddScoped<PurchaseRequestReadService>();
         services.AddScoped<TraderPurchaseRequestService>();
         services.AddScoped<CooperativePurchaseRequestService>();
+        services.AddScoped<PurchaseRequestHarvestPlans>();
         services.AddScoped<PurchaseRequestResponseService>();
         services.AddScoped<TraderMessageService>();
         // CLAIM-01 and CLAIM-02

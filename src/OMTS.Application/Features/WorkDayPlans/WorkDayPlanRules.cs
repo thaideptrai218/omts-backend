@@ -66,7 +66,7 @@ public static class WorkDayPlanRules
     /// A plan is completed by hand only when no record can complete it: the care of a running nursery batch and any other job. Seeding, harvest and the Start and Complete actions of the nursery complete when their
     /// record is saved; work that did not happen is cancelled with a reason.
     /// </summary>
-    public static bool AllowsManualComplete(WorkDayPlan plan) => plan.Kind == WorkDayPlanKind.Other || ActionOf(plan) == NurseryPlanAction.Care;
+    public static bool AllowsManualComplete(WorkDayPlan plan) => plan.Kind == WorkDayPlanKind.Other || ActionOf(plan) == NurseryPlanAction.Care || plan.Kind == WorkDayPlanKind.Harvest && plan.HarvestPlanLineId is null;
 
     /// <summary>The job types a plan of kind Other can use: the ones In Use that are not one of the three field jobs.</summary>
     public static bool UsableForOther(string jobName) => KindOfJob(jobName) is null;

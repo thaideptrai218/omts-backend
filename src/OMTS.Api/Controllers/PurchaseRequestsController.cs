@@ -52,11 +52,11 @@ public sealed class PurchaseRequestsController(
 
     /// <summary>
     /// The Owner proposes other terms before planning the harvest (owner decision of 29/11/2026): <c>cages</c> (at most those asked),
-    /// <c>pricePerCage</c> (whole VND), optional <c>note</c>, <c>rowVersion</c>. The request then waits for the trader's agreement.
+    /// <c>pricePerKg</c> (whole VND), optional <c>note</c>, <c>rowVersion</c>. The request then waits for the trader's agreement.
     /// </summary>
     /// <summary>
     /// The Owner records a request for a customer who orders by phone or in person (OMTS-223): <c>customerId</c>, the entries a trader sends
-    /// and the price per cage agreed. 201 for a new request; 200 when a retry with the same <c>clientOperationId</c> answers the request already saved.
+    /// and the price per kg agreed. 201 for a new request; 200 when a retry with the same <c>clientOperationId</c> answers the request already saved.
     /// </summary>
     [HttpPost]
     [RequireCooperativeOwner]

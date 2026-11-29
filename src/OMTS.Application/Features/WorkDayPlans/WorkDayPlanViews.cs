@@ -4,13 +4,14 @@ using OMTS.Application.Common.Concurrency;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Purchasing;
+using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.WorkDayPlans;
 
 /// <summary>Builds the answers of the work-day plans, with the buttons the caller may press.</summary>
-public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRepository plans, WorkDayPlanAccess access, TimeProvider timeProvider)
+public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRepository plans, WorkDayPlanAccess access, TimeProvider timeProvider, IAttendanceRepository? attendances = null)
 {
     /// <summary>The plan with its members and outsider lines.</summary>
     public async Task<WorkDayPlanItem> DetailAsync(WorkDayPlan plan, CancellationToken cancellationToken) =>
@@ -25,6 +26,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         var names = new Dictionary<Guid, string>();
         var vouchers = new Dictionary<Guid, string>();
         IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records = new Dictionary<Guid, WorkDayPlanRecordRow>();
+        var attended = new Dictionary<(Guid EmployeeId, DateOnly Day), Attendance>();
         if (detail)
         {
             var ids = list.SelectMany(p => p.Members.Select(m => m.ConfirmedByAccountId).Concat(p.OutsiderHires.Select(h => h.PaidByAccountId))).OfType<Guid>().Distinct().ToList();
@@ -36,15 +38,26 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             vouchers = (await plans.VoucherCodesAsync(list.SelectMany(p => p.OutsiderHires).Select(h => h.CashVoucherId).OfType<Guid>().ToList(), cancellationToken))
                 .ToDictionary(x => x.Key, x => x.Value);
             records = await plans.RecordsOfAsync(list.Select(p => p.Id).ToList(), cancellationToken);
+            if (attendances is not null)
+            {
+                foreach (var day in list.GroupBy(p => p.WorkDate))
+                {
+                    var employees = day.SelectMany(p => p.Members.Select(m => m.EmployeeId)).Distinct().ToList();
+                    foreach (var record in employees.Count == 0 ? [] : await attendances.ListOfEmployeesAsync(employees, day.Key, cancellationToken))
+                    {
+                        attended[(record.EmployeeId, day.Key)] = record;
+                    }
+                }
+            }
         }
 
         var today = timeProvider.Today();
-        return list.Select(p => ViewOf(p, who, detail, names, vouchers, records, today)).ToList();
+        return list.Select(p => ViewOf(p, who, detail, names, vouchers, records, attended, today)).ToList();
     }
 
     private static WorkDayPlanItem ViewOf(
         WorkDayPlan p, AccountAccess? who, bool detail, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers,
-        IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records, DateOnly today)
+        IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records, IReadOnlyDictionary<(Guid EmployeeId, DateOnly Day), Attendance> attended, DateOnly today)
     {
         var confirmed = p.Members.Count(m => m.IsConfirmed);
         var outsiders = p.OutsiderHires.Sum(h => h.People);
@@ -58,7 +71,8 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             CanComplete: p.Status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress && p.WorkDate <= today && WorkDayPlanRules.AllowsManualComplete(p) && mayStaff,
             CanStaff: open && mayStaff,
             CanSetRequiredPeople: open && mayEdit,
-            CanPayOutsiders: p.Status != WorkDayPlanStatus.Cancelled && who is not null && WorkDayPlanAccess.MayPayOutsiders(who));
+            CanPayOutsiders: p.Status != WorkDayPlanStatus.Cancelled && who is not null && WorkDayPlanAccess.MayPayOutsiders(who),
+            CanTakeAttendance: p.WorkDate == today && WorkDayPlanAccess.TakesAttendance(p.Status) && who is not null && WorkDayPlanAccess.MayTakeAttendance(who, p));
         return new WorkDayPlanItem(
             p.Id, p.Code, p.Kind, p.Status, p.WorkDate, p.StartsAt, p.ExpectedEndAt,
             new WorkDayPlanZoneRef(p.Zone.Id, p.Zone.Code, p.Zone.Name),
@@ -70,7 +84,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             p.RequiredPeople,
             new WorkDayPlanStaffingView(p.RequiredPeople, confirmed, outsiders, present, Math.Max(0, p.RequiredPeople - present), p.Members.Count(m => m.State == WorkDayMemberState.Invited), present >= p.RequiredPeople),
             p.Note, p.CompletedAt, p.CancelledAt, p.CancelReason, allowed, p.CreatedAt, RowVersionGuard.Encode(p.RowVersion),
-            detail ? p.Members.OrderBy(m => m.Employee.FullName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Id).Select(m => MemberOf(m, names)).ToList() : null,
+            detail ? p.Members.OrderBy(m => m.Employee.FullName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Id).Select(m => MemberOf(m, names, attended.GetValueOrDefault((m.EmployeeId, p.WorkDate)))).ToList() : null,
             detail ? p.OutsiderHires.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).Select(h => OutsiderOf(h, names, vouchers)).ToList() : null,
             records.TryGetValue(p.Id, out var record) ? new WorkDayPlanRecordRef(record.Kind, record.Id, record.Code, record.CycleId) : null,
             p.SourceNurseryBatch is { } source ? new WorkDayPlanBatchRef(source.Id, source.Code) : null,
@@ -79,7 +93,10 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             p.SourceSeedLotLine is { } lot ? new WorkDayPlanSeedLotRef(lot.Id, DocumentCodes.SeedLotCode(lot.Receipt.Code, lot.LineNumber), lot.Item?.Name) : null,
             ProductOf(p),
             WorkDayPlanRules.AllowsManualComplete(p),
-            p.Kind == WorkDayPlanKind.Other && p.JobType is { } job ? new WorkDayPlanJobTypeRef(job.Id, job.Name) : null);
+            p.Kind == WorkDayPlanKind.Other && p.JobType is { } job ? new WorkDayPlanJobTypeRef(job.Id, job.Name) : null,
+            p.PurchaseRequest is { } r && p.JobTypeId is null
+                ? new WorkDayPlanPurchaseRef(r.Id, r.Code, r.Customer.Name, r.ProductName, PurchaseRequestRules.AgreedCages(r), r.AgreedPickupDate ?? r.PickupDate)
+                : null);
     }
 
     /// <summary>The kind of oyster of the plan: the one of its source batch (Seeding), of its source seed lot (nursery Start) or of the batch it works on (nursery Care and Complete); null when it has none.</summary>
@@ -94,9 +111,10 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         return item?.Product is { } product ? new WorkDayPlanProductRef(product.Id, product.Name) : null;
     }
 
-    private static WorkDayMemberView MemberOf(WorkDayPlanMember m, IReadOnlyDictionary<Guid, string> names) => new(
+    private static WorkDayMemberView MemberOf(WorkDayPlanMember m, IReadOnlyDictionary<Guid, string> names, Attendance? attendance) => new(
         m.Id, m.EmployeeId, m.Employee.Code, m.Employee.FullName, m.Employee.PhoneNumber, m.State, m.InvitedAt, m.Deadline, m.RespondedAt, m.Reason,
-        m.ConfirmedByAccountId is { } by ? names.GetValueOrDefault(by) : null, m.Employee.AccountId is not null, m.WorkAssignmentId, RowVersionGuard.Encode(m.RowVersion));
+        m.ConfirmedByAccountId is { } by ? names.GetValueOrDefault(by) : null, m.Employee.AccountId is not null, m.WorkAssignmentId, RowVersionGuard.Encode(m.RowVersion),
+        attendance?.CheckInAt, attendance?.CheckOutAt, attendance?.CheckInMethod, attendance?.CheckOutMethod);
 
     private static PlanOutsiderHireView OutsiderOf(PlanOutsiderHire h, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers) => new(
         h.Id, h.People, h.RatePerSession, h.Amount, h.PayeeName, h.Note, h.IsPaid, h.CashVoucherId, h.CashVoucherId is { } v ? vouchers.GetValueOrDefault(v) : null,

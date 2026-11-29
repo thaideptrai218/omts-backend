@@ -125,6 +125,7 @@ public sealed class PurchaseRequestTests(AuthApiFactory factory) : IClassFixture
         Assert.True(agreed.IsSuccessStatusCode, await agreed.Content.ReadAsStringAsync());
         row = (await trader.GetFromJsonAsync<TraderPurchaseRequestView>($"/api/me/purchase-requests/{row.Id}"))!;
         reply = reply with { RowVersion = row.RowVersion };
+        await PurchaseRequestTestKit.PlanHarvestAsync(owner, row.Id);
         var response = await owner.PostAsJsonAsync($"/api/purchase-requests/{row.Id}/accept", reply);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var confirmed = (await trader.GetFromJsonAsync<TraderPurchaseRequestView>($"/api/me/purchase-requests/{row.Id}"))!;

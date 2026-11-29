@@ -27,6 +27,7 @@ public sealed class TraderPurchaseRequestService(
     PurchaseRequestViews views,
     IPurchaseRequestFulfilment fulfilment,
     PurchaseStaffingService staffing,
+    PurchaseRequestHarvestPlans harvestPlans,
     SalesOrderFromRequestService orderFromRequest,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
@@ -67,7 +68,7 @@ public sealed class TraderPurchaseRequestService(
         if (operation is { } operationId && await requests.FindOperationAsync(customer.Id, operationId, cancellationToken) is { } replay)
         {
             if (replay.ProductId != entry.ProductId || replay.RequestedCages != entry.RequestedCages || replay.PickupDate != entry.PickupDate || replay.Note != note
-                || (entry.PricePerCage is { } offered && replay.PricePerCage != offered))
+                || (entry.PricePerKg is { } offered && replay.PricePerKg != offered))
             {
                 return AppError.Invalid("Client operation");
             }
@@ -98,7 +99,7 @@ public sealed class TraderPurchaseRequestService(
             invalid.Add("Note");
         }
 
-        if (entry.PricePerCage is not null && !PurchaseRequestRules.IsPricePerCage(entry.PricePerCage))
+        if (entry.PricePerKg is not null && !PurchaseRequestRules.IsPricePerKg(entry.PricePerKg))
         {
             invalid.Add(PriceField);
         }
@@ -118,10 +119,10 @@ public sealed class TraderPurchaseRequestService(
             return AppError.NotUsableChoice($"Product {product.Name}", NotOnSaleStatus, "Product");
         }
 
-        // The trader's price per cage, else the sale price of a cage (owner decision of 29/11/2026). A product with no price cannot make the
+        // The trader's price per kg, else the sale price of a cage (owner decision of 29/11/2026). A product with no price cannot make the
         // order the request makes: refused with the field, not left without an order.
-        var pricePerCage = entry.PricePerCage ?? await orderFromRequest.ListPricePerCageAsync(product.Id, cancellationToken);
-        if (await orderFromRequest.PriceRefusalAsync(product.Id, entry.RequestedCages!.Value, pricePerCage, cancellationToken) is { } unpriced)
+        var pricePerKg = entry.PricePerKg ?? await orderFromRequest.ListPricePerKgAsync(product.Id, cancellationToken);
+        if (await orderFromRequest.PriceRefusalAsync(product.Id, entry.RequestedCages!.Value, pricePerKg, cancellationToken) is { } unpriced)
         {
             return unpriced;
         }
@@ -134,7 +135,7 @@ public sealed class TraderPurchaseRequestService(
             Product = product,
             ProductName = product.Name,
             RequestedCages = entry.RequestedCages!.Value,
-            PricePerCage = pricePerCage,
+            PricePerKg = pricePerKg,
             PickupDate = entry.PickupDate!.Value,
             Note = note,
             ClientOperationId = operation ?? Guid.NewGuid(),
@@ -151,7 +152,7 @@ public sealed class TraderPurchaseRequestService(
             ActorAccountId = actorAccountId,
             After = new
             {
-                Status = statusCatalog.CodeOf(request.StatusId), request.CustomerId, request.ProductId, ProductName = product.Name, request.RequestedCages, request.PricePerCage,
+                Status = statusCatalog.CodeOf(request.StatusId), request.CustomerId, request.ProductId, ProductName = product.Name, request.RequestedCages, request.PricePerKg,
                 request.PickupDate, request.Note, request.PlacedByAccountId,
             },
         });
@@ -218,6 +219,7 @@ public sealed class TraderPurchaseRequestService(
         request.CancelReason = reason;
         request.CancelledAt = timeProvider.GetUtcNow();
         await staffing.ReleaseAsync(request, cancellationToken);
+        await harvestPlans.CancelPlanAsync(request, reason, cancellationToken);
         await orderFromRequest.CancelDraftAsync(request, actorAccountId, reason, cancellationToken);
         audit.Record(new AuditEntry("PurchaseRequest.Cancelled", PurchaseRequestRules.RecordType)
         {
@@ -233,8 +235,8 @@ public sealed class TraderPurchaseRequestService(
     }
 
     /// <summary>
-    /// The trader agrees to the Owner's proposal (owner decision of 29/11/2026): the proposed cages and price per cage become the terms of
-    /// the request, which waits for the Owner's answer again, and the Draft order it made takes them. The Owners are told.
+    /// The trader agrees to the Owner's proposal (owner decisions of 29/11/2026): the proposed cages, price per kg and pickup date become the terms of the request,
+    /// which waits for the Owner's answer again, and the Draft order it made takes them. The Owners are told.
     /// </summary>
     public async Task<Result<TraderPurchaseRequestView>> AgreeAsync(Guid accountId, Guid requestId, AnswerPurchaseRequestProposal entry, CancellationToken cancellationToken)
     {
@@ -244,18 +246,97 @@ public sealed class TraderPurchaseRequestService(
             return refused;
         }
 
-        request!.StatusId = StatusIds.PurchaseRequest.AwaitingResponse;
+        var before = new { Status = statusCatalog.CodeOf(StatusIds.PurchaseRequest.AwaitingTraderAgreement), request!.RequestedCages, request.PricePerKg, request.PickupDate };
+        request.StatusId = StatusIds.PurchaseRequest.AwaitingResponse;
         request.ProposalAgreedAt = timeProvider.GetUtcNow();
-        await orderFromRequest.UpdateDraftTermsAsync(request, accountId, cancellationToken);
+        PurchaseRequestRules.TakeAgreedProposal(request);
+        await orderFromRequest.UpdateDraftTermsAsync(request, accountId, "The trader agreed to the proposed terms of the purchase request.", cancellationToken);
         audit.Record(new AuditEntry("PurchaseRequest.ProposalAgreed", PurchaseRequestRules.RecordType)
         {
             RecordId = request.Id,
             RecordCode = request.Code,
             ActorAccountId = accountId,
-            Before = new { Status = statusCatalog.CodeOf(StatusIds.PurchaseRequest.AwaitingTraderAgreement), request.RequestedCages, request.PricePerCage },
-            After = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.ProposedCages, PricePerCage = request.ProposedPricePerCage },
+            Before = before,
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), request.RequestedCages, request.PricePerKg, request.PickupDate },
         });
         await notifications.ProposalAnsweredAsync(request, agreed: true, cancellationToken);
+        return await SaveAnswerAsync(request, cancellationToken);
+    }
+
+    /// <summary>
+    /// The trader answers the Owner's proposal with other terms (owner decisions of 29/11/2026): whole cages, a price per kg and a pickup date not before today nor before
+    /// the work day the harvest is planned on, at least one of them other than the proposal. They replace the terms of the request, the proposal is cleared, the request waits
+    /// for the Owner again (who accepts, proposes again or declines), and the Draft order takes them. The Owners are told (MSG-SALE-30).
+    /// </summary>
+    public async Task<Result<TraderPurchaseRequestView>> CounterAsync(Guid accountId, Guid requestId, CounterPurchaseRequestProposal entry, CancellationToken cancellationToken)
+    {
+        var (request, refused) = await LoadProposalAsync(accountId, requestId, entry.RowVersion, cancellationToken);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        var note = PurchaseRequestRules.CleanText(entry.Note);
+        var plannedOn = await harvestPlans.PlannedWorkDateAsync(request!, cancellationToken);
+        var invalid = new List<string>();
+        if (!PurchaseRequestRules.IsCages(entry.Cages))
+        {
+            invalid.Add("Requested cages");
+        }
+
+        if (!PurchaseRequestRules.IsPricePerKg(entry.PricePerKg))
+        {
+            invalid.Add(PriceField);
+        }
+
+        if (entry.PickupDate is not { } pickupDate || pickupDate < timeProvider.Today() || pickupDate < plannedOn)
+        {
+            invalid.Add("Pickup date");
+        }
+
+        if (note?.Length > PurchaseRequestRules.MaxTextLength)
+        {
+            invalid.Add("Note");
+        }
+
+        if (invalid.Count > 0)
+        {
+            return AppError.InvalidFields(invalid);
+        }
+
+        if (entry.Cages == request!.ProposedCages && entry.PricePerKg == request.ProposedPricePerKg && entry.PickupDate == request.ProposedPickupDate)
+        {
+            return AppError.Invalid("Counter", "These are the proposed terms: agree to them instead.");
+        }
+
+        var before = new
+        {
+            Status = statusCatalog.CodeOf(request.StatusId), request.RequestedCages, request.PricePerKg, request.PickupDate,
+            ProposedCages = request.ProposedCages, ProposedPricePerKg = request.ProposedPricePerKg, ProposedPickupDate = request.ProposedPickupDate,
+        };
+        request.RequestedCages = entry.Cages!.Value;
+        request.PricePerKg = entry.PricePerKg;
+        request.PickupDate = entry.PickupDate!.Value;
+        request.CounterNote = note;
+        request.CounteredAt = timeProvider.GetUtcNow();
+        request.ProposedCages = null;
+        request.ProposedPricePerKg = null;
+        request.ProposedPickupDate = null;
+        request.ProposalNote = null;
+        request.ProposedAt = null;
+        request.ProposedByAccountId = null;
+        request.ProposalAgreedAt = null;
+        request.StatusId = StatusIds.PurchaseRequest.AwaitingResponse;
+        await orderFromRequest.UpdateDraftTermsAsync(request, accountId, "The trader sent other terms for the purchase request.", cancellationToken);
+        audit.Record(new AuditEntry("PurchaseRequest.Countered", PurchaseRequestRules.RecordType)
+        {
+            RecordId = request.Id,
+            RecordCode = request.Code,
+            ActorAccountId = accountId,
+            Before = before,
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), request.RequestedCages, request.PricePerKg, request.PickupDate, Note = note },
+        });
+        await notifications.CounteredAsync(request, cancellationToken);
         return await SaveAnswerAsync(request, cancellationToken);
     }
 
@@ -281,6 +362,7 @@ public sealed class TraderPurchaseRequestService(
         request.CancelReason = reason ?? ProposalRefusedReason;
         request.CancelledAt = timeProvider.GetUtcNow();
         await staffing.ReleaseAsync(request, cancellationToken);
+        await harvestPlans.CancelPlanAsync(request, request.CancelReason, cancellationToken);
         await orderFromRequest.CancelDraftAsync(request, accountId, request.CancelReason, cancellationToken);
         audit.Record(new AuditEntry("PurchaseRequest.ProposalRefused", PurchaseRequestRules.RecordType)
         {
@@ -298,8 +380,8 @@ public sealed class TraderPurchaseRequestService(
     /// <summary>The reason kept on a request cancelled because its trader refused the proposal without giving one.</summary>
     public const string ProposalRefusedReason = "The trader did not agree to the proposed terms.";
 
-    /// <summary>The field the trader's price per cage is named by.</summary>
-    public const string PriceField = "Price per cage";
+    /// <summary>The field the trader's price per kg is named by.</summary>
+    public const string PriceField = "Price per kg";
 
     // The status comes first, as in SALE-02: a proposal already answered or a request declined answers its status, not a stale form.
     private async Task<(PurchaseRequest? Request, AppError? Refused)> LoadProposalAsync(Guid accountId, Guid requestId, string? rowVersion, CancellationToken cancellationToken)

@@ -173,7 +173,7 @@ public sealed class WorkDayPlanStaffingServiceTests
             new EmployeeCallerAccess(user, permissions, clock), work, access, views, settler, notifier, payPeriods,
             new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
         var crud = new WorkDayPlanCrudService(
-            plansStub, null!, null!, null!, null!, accountsStub, access, views, null!, staffing, settler, notifier, null!, null!, new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
+            plansStub, null!, null!, null!, null!, null!, accountsStub, access, views, null!, staffing, settler, notifier, null!, null!, new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
         return new Services(staffing, new WorkDayPlanHarvestLink(plansStub, null!, access, staffing, crud, settler, user, audit, uow), new WorkDayPlanExpiryService(plansStub, notifier, audit, uow, clock));
     }
 

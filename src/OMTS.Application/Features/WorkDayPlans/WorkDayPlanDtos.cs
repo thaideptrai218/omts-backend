@@ -20,6 +20,9 @@ public sealed record WorkDayPlanProductRef(Guid Id, string Name);
 /// <summary>The line of a harvest plan (KHT) a harvest plan was made with.</summary>
 public sealed record WorkDayPlanHarvestRef(Guid HarvestPlanId, string HarvestPlanCode, Guid LineId, int LineNumber);
 
+/// <summary>The purchase request a harvest plan was made for on its own (owner decision of 29/11/2026), with the cages agreed.</summary>
+public sealed record WorkDayPlanPurchaseRef(Guid Id, string Code, string CustomerName, string ProductName, int Cages, DateOnly PickupDate);
+
 /// <summary>The record a seeding or nursery plan produced: <c>kind</c> is <c>SeedingRecord</c> (with its <c>cycleId</c>) or <c>NurseryBatch</c> (with its <c>code</c>). Only the detail carries it.</summary>
 public sealed record WorkDayPlanRecordRef(string Kind, Guid Id, string? Code, Guid? CycleId);
 
@@ -29,12 +32,17 @@ public sealed record WorkDayPlanAccountRef(Guid Id, string Name);
 public sealed record WorkDayPlanStaffingView(int Required, int Confirmed, int Outsiders, int Present, int Missing, int Invited, bool Full);
 
 /// <summary>What the caller may do with the plan now.</summary>
-public sealed record WorkDayPlanAllowed(bool CanEdit, bool CanCancel, bool CanComplete, bool CanStaff, bool CanSetRequiredPeople, bool CanPayOutsiders);
+/// <param name="CanTakeAttendance">The caller shows the attendance codes and records times by hand: the person in charge or the Owner, on the day of a plan Ready or In progress (owner decision of 29/11/2026).</param>
+public sealed record WorkDayPlanAllowed(bool CanEdit, bool CanCancel, bool CanComplete, bool CanStaff, bool CanSetRequiredPeople, bool CanPayOutsiders, bool CanTakeAttendance = false);
 
-/// <summary>One person of a plan. <c>hasAccount</c>: the employee could answer in an app; <c>assignmentId</c>: the work assignment a confirmed member has.</summary>
+/// <summary>
+/// One person of a plan. <c>hasAccount</c>: the employee could answer in an app; <c>assignmentId</c>: the work assignment a confirmed member has. <c>checkInAt</c> and
+/// <c>checkOutAt</c>: the times recorded for the person on the day of the plan, scanned or by hand, with how (<c>checkInMethod</c>, <c>checkOutMethod</c>).
+/// </summary>
 public sealed record WorkDayMemberView(
     Guid Id, Guid EmployeeId, string? Code, string Name, string? PhoneNumber, WorkDayMemberState State, DateTimeOffset InvitedAt, DateTimeOffset? Deadline,
-    DateTimeOffset? RespondedAt, string? Reason, string? ConfirmedBy, bool HasAccount, Guid? AssignmentId, string RowVersion);
+    DateTimeOffset? RespondedAt, string? Reason, string? ConfirmedBy, bool HasAccount, Guid? AssignmentId, string RowVersion,
+    DateTimeOffset? CheckInAt = null, DateTimeOffset? CheckOutAt = null, AttendanceMethod? CheckInMethod = null, AttendanceMethod? CheckOutMethod = null);
 
 /// <summary>People hired outside the system for the day. <c>cashVoucherId</c> and <c>cashVoucherCode</c> are set once the line is paid.</summary>
 public sealed record PlanOutsiderHireView(
@@ -82,7 +90,8 @@ public sealed record WorkDayPlanItem(
     WorkDayPlanSeedLotRef? SourceSeedLot = null,
     WorkDayPlanProductRef? Product = null,
     bool AllowManualComplete = false,
-    WorkDayPlanJobTypeRef? JobType = null);
+    WorkDayPlanJobTypeRef? JobType = null,
+    WorkDayPlanPurchaseRef? PurchaseRequest = null);
 
 /// <summary>The plans of the days asked for. At most 62 days; <c>zoneIds</c> are the zones of the header filter (repeat the parameter, at most 200; empty = every zone the caller sees).</summary>
 public sealed record WorkDayPlanListQuery(DateOnly From, DateOnly To, Guid[]? ZoneIds = null, WorkDayPlanKind? Kind = null, WorkDayPlanStatus? Status = null);
@@ -117,7 +126,8 @@ public sealed record SaveWorkDayPlanRequest(
     decimal? ExpectedQuantity = null,
     NurseryPlanAction? NurseryAction = null,
     Guid? SourceSeedLotId = null,
-    Guid? JobTypeId = null);
+    Guid? JobTypeId = null,
+    Guid? PurchaseRequestId = null);
 
 public sealed record CancelWorkDayPlanRequest(string? Reason, string? RowVersion);
 

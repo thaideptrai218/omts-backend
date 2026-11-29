@@ -2,6 +2,8 @@
 
 This records the user decisions of 31 October and 11 November 2026. Requests and staffing capacity use positive whole cages. Harvest records count cages; the kg sold are the weighed kg of the harvest lot (`POST /api/harvest-lots/{id}/weigh`) and are entered on the invoice. There is no conversion from requested cages to a requested weight.
 
+Since the owner decisions of 29/11/2026 a request is priced per kg and shows an estimated kg (cages times the kg of a cage); the harvest is planned as a work day plan of kind Harvest and must be staffed before the Owner accepts. The current flow and API for the screens are in [selling.md](selling.md).
+
 ## Workflow and API
 
 1. A linked trader sends `POST /api/me/purchase-requests` with `productId`, `requestedCages`, `pickupDate`, optional `note` and a stable `clientOperationId` for retries. The response wraps the trader DTO in `request`. `GET /api/me/purchases` returns `requests`; another trader's detail/cancellation answers 404.

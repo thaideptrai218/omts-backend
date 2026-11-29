@@ -21,6 +21,15 @@ public interface IWorkDayPlanRepository
     // ---- The older plan made for a purchase request (the staffing of a request for cages) ----
 
     Task<WorkDayPlan?> ForPurchaseAsync(Guid purchaseRequestId, CancellationToken ct);
+
+    /// <summary>
+    /// The harvest work-day plan made for a purchase request on its own (owner decision of 29/11/2026), not cancelled, loaded as for an edit; null when it has none. A plan of
+    /// the older staffing of a request (with a job type) or of a line of a harvest plan is not it.
+    /// </summary>
+    Task<WorkDayPlan?> HarvestForPurchaseAsync(Guid purchaseRequestId, CancellationToken ct);
+
+    /// <summary>The harvest work-day plans made for these purchase requests on their own, not cancelled, read only: at most one per request.</summary>
+    Task<IReadOnlyList<WorkDayPlan>> HarvestForPurchasesAsync(IReadOnlyCollection<Guid> purchaseRequestIds, CancellationToken ct);
     Task<IReadOnlyList<Account>> ResponsibleCandidatesAsync(CancellationToken ct);
     void Add(WorkDayPlan plan);
 

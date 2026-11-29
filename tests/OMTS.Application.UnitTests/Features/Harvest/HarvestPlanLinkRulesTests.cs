@@ -80,15 +80,17 @@ public class HarvestPlanLinkRulesTests
         return product;
     }
 
+    // Owner decisions of 29/11/2026: a request is priced per kg, so its line is in kg, the cages times the estimated kg of a cage.
     [Fact]
-    public void A_request_in_cages_takes_the_cage_unit_of_the_product_when_it_has_one()
+    public void A_request_in_cages_is_counted_in_kg_at_the_kg_of_the_cage_unit_of_the_product_when_it_has_one()
     {
         var product = ProductWith(("kg", true, 1m, 60_000m), ("Lồng", false, 20m, 1_200_000m));
 
-        var line = SalesOrderRequestLine.Of(product, 2.5m, kgPerCage: 25m);
+        var line = SalesOrderRequestLine.Of(product, 2.5m, averageKgPerCage: 25m);
 
         Assert.NotNull(line);
-        Assert.Equal(("Lồng", 2.5m, 1_200_000m), (line!.UnitName, line.Quantity, line.UnitPrice));
+        Assert.Equal(("kg", 50m, 60_000m), (line!.UnitName, line.Quantity, line.UnitPrice));
+        Assert.Equal(20m, SalesOrderRequestLine.KgPerCage(product, 25m));
     }
 
     [Fact]
@@ -96,15 +98,26 @@ public class HarvestPlanLinkRulesTests
     {
         var product = ProductWith(("kg", true, 1m, 60_000m));
 
-        var line = SalesOrderRequestLine.Of(product, 3m, kgPerCage: 25m);
+        var line = SalesOrderRequestLine.Of(product, 3m, averageKgPerCage: 25m);
 
         Assert.Equal(("kg", 75m, 60_000m), (line!.UnitName, line.Quantity, line.UnitPrice));
     }
 
     [Fact]
+    public void The_price_per_kg_of_the_request_prices_the_line_instead_of_the_sale_price()
+    {
+        var product = ProductWith(("kg", true, 1m, 60_000m), ("Lồng", false, 20m, 1_200_000m));
+
+        var line = SalesOrderRequestLine.Of(product, 3m, averageKgPerCage: 25m, pricePerKg: 55_000m);
+
+        Assert.Equal((60m, 55_000m), (line!.Quantity, line.UnitPrice));
+        Assert.Equal(60_000m, SalesOrderRequestLine.ListPricePerKg(product));
+    }
+
+    [Fact]
     public void A_product_with_no_unit_gives_no_line()
     {
-        Assert.Null(SalesOrderRequestLine.Of(ProductWith(), 3m, kgPerCage: 25m));
+        Assert.Null(SalesOrderRequestLine.Of(ProductWith(), 3m, averageKgPerCage: 25m));
     }
 
     [Fact]

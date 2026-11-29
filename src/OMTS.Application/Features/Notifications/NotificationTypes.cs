@@ -66,6 +66,9 @@ public static class NotificationTypes
     /// <summary>MSG-SALE-28 or MSG-SALE-29, the trader agreed to or refused the proposed terms, to the Owner (owner decision of 29/11/2026).</summary>
     public const string PurchaseRequestProposalAnswered = "PURCHASE_REQUEST_PROPOSAL_ANSWERED";
 
+    /// <summary>MSG-SALE-30, the trader answered the proposed terms with other terms, to the Owner (owner decisions of 29/11/2026).</summary>
+    public const string PurchaseRequestCountered = "PURCHASE_REQUEST_COUNTERED";
+
     /// <summary>MSG-CYCLE-02, the seeding of a raft is finished, to the Cooperative Owner to review it (CYCLE-02.1); once per cycle.</summary>
     public const string CycleSeedingCompleted = "CYCLE_SEEDING_COMPLETED";
 
@@ -193,6 +196,8 @@ public static class NotificationTypes
         new(PurchaseRequestProposal, "Proposed terms for a purchase request", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
         // Opens Respond to purchase request: after an agreement the Owner plans the harvest.
         new(PurchaseRequestProposalAnswered, "Answer to proposed terms", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
+        // Opens Respond to purchase request: the Owner answers the trader's terms.
+        new(PurchaseRequestCountered, "Other terms from the trader", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
         new(CycleSeedingCompleted, "Seeding finished", Default, [CooperativeOwner],
             NotificationOpenAccess.InZone(PermissionFunctions.CultivationCycles, PermissionAction.View)),
         new(HarvestLotRecorded, "New harvest lot", Default, [CooperativeOwner],
