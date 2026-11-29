@@ -12,4 +12,13 @@ public static class SalesInvoicePeriod
         var to = requestedTo ?? today;
         return PurchasePeriod.Check(requestedFrom ?? to, to);
     }
+
+    /// <summary>
+    /// A search by invoice code with no period looks back the longest period allowed (five years up to today), because a
+    /// link such as <c>?code=HD000001</c> names one invoice whatever its date; with a period, or without a code, it is <see cref="Resolve(DateOnly?, DateOnly?, DateOnly)"/>.
+    /// </summary>
+    public static Result<(DateOnly From, DateOnly To)> Resolve(DateOnly? requestedFrom, DateOnly? requestedTo, DateOnly today, string? code) =>
+        !string.IsNullOrWhiteSpace(code) && requestedFrom is null && requestedTo is null
+            ? PurchasePeriod.Check(today.AddYears(-PurchasePeriod.MaxYears), today)
+            : Resolve(requestedFrom, requestedTo, today);
 }

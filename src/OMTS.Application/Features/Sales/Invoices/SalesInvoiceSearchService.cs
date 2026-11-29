@@ -61,7 +61,7 @@ public sealed class SalesInvoiceSearchService(
             return AppError.Forbidden;
         }
 
-        var period = SalesInvoicePeriod.Resolve(query.From, query.To, timeProvider.Today());
+        var period = SalesInvoicePeriod.Resolve(query.From, query.To, timeProvider.Today(), query.Code);
         if (!period.IsSuccess)
         {
             return period.Error!;
