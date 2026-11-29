@@ -14,7 +14,7 @@ namespace OMTS.Application.Features.Sales.Orders;
 
 /// <summary>
 /// A trader's purchase request sent from the Mini App also makes a Draft order (DH) at once, so the Owner does not enter it again. The order is for the customer of the request, from the source App, with one line: the
-/// cages asked in the Lồng unit of the product (see <see cref="SalesOrderRequestLine"/>), priced at the sale price of that unit, to be collected on the pickup date. The request is not answered by it: it stays Awaiting
+/// estimated kg of the cages asked (see <see cref="SalesOrderRequestLine"/>), priced at the price per kg of the request, to be collected on the pickup date. The request is not answered by it: it stays Awaiting
 /// response until the Owner confirms the order (it becomes Ordered) or declines it, and the Owner declining it or the trader cancelling it cancels the Draft order too (<see cref="CancelDraftAsync"/>). The order and the request are saved by the caller's save, so one never exists
 /// without the other. "Người nhận đặt" is the first active Cooperative Owner, who is also told of the request.
 /// </summary>
@@ -30,22 +30,22 @@ public sealed class SalesOrderFromRequestService(
     TimeProvider timeProvider)
 {
     /// <summary>
-    /// MSG-GEN-01 on the field Product when the line the request would make has no price: the unit it is sold in (the Lồng unit, else kg) is on the price list at 0. The request is refused before anything is saved, so the
+    /// MSG-GEN-01 on the field Product when the line the request would make has no price: the request names no price per kg and the kg of the product is on the price list at 0. The request is refused before anything is saved, so the
     /// order is never made at 0 and the Owner never has to notice it. Null when the line is priced, or when no line can be made at all (<see cref="CreateDraftAsync"/> then leaves the Owner to answer the request).
     /// </summary>
-    /// <param name="pricePerCage">The price per cage of the request, which prices a line on the Lồng unit.</param>
-    public async Task<AppError?> PriceRefusalAsync(Guid productId, decimal cages, decimal? pricePerCage, CancellationToken cancellationToken)
+    /// <param name="pricePerKg">The price per kg of the request; null for the sale price per kg.</param>
+    public async Task<AppError?> PriceRefusalAsync(Guid productId, decimal cages, decimal? pricePerKg, CancellationToken cancellationToken)
     {
         var product = (await products.GetByIdsAsync([productId], cancellationToken)).FirstOrDefault();
         var cooperative = await cooperatives.GetCurrentAsync(cancellationToken);
-        return product is not null && cooperative is not null && SalesOrderRequestLine.Of(product, cages, cooperative.AverageKgPerCage, pricePerCage) is { UnitPrice: <= 0m }
+        return product is not null && cooperative is not null && SalesOrderRequestLine.Of(product, cages, cooperative.AverageKgPerCage, pricePerKg) is { UnitPrice: <= 0m }
             ? AppError.Invalid(ProductField, "The product has no price for the unit it is sold in.")
             : null;
     }
 
-    /// <summary>The sale price of one cage of the product, which a request offers when the trader gives none (owner decision of 29/11/2026); null when it is not sold in cages.</summary>
-    public async Task<decimal?> ListPricePerCageAsync(Guid productId, CancellationToken cancellationToken) =>
-        (await products.GetByIdsAsync([productId], cancellationToken)).FirstOrDefault() is { } product ? SalesOrderRequestLine.ListPricePerCage(product) : null;
+    /// <summary>The sale price of one kg of the product, which a request offers when the trader gives none (owner decision of 29/11/2026); null when it has none.</summary>
+    public async Task<decimal?> ListPricePerKgAsync(Guid productId, CancellationToken cancellationToken) =>
+        (await products.GetByIdsAsync([productId], cancellationToken)).FirstOrDefault() is { } product ? SalesOrderRequestLine.ListPricePerKg(product) : null;
 
     /// <summary>The field a request names its product by.</summary>
     public const string ProductField = "Product";
@@ -61,7 +61,7 @@ public sealed class SalesOrderFromRequestService(
         var product = (await products.GetByIdsAsync([request.ProductId], cancellationToken)).FirstOrDefault();
         var cooperative = await cooperatives.GetCurrentAsync(cancellationToken);
         if (receiver is null || product is null || cooperative is null
-            || SalesOrderRequestLine.Of(product, request.RequestedCages, cooperative.AverageKgPerCage, request.PricePerCage) is not { } line
+            || SalesOrderRequestLine.Of(product, request.RequestedCages, cooperative.AverageKgPerCage, request.PricePerKg) is not { } line
             || !SalesOrderRules.TryLineAmount(line.Quantity, line.UnitPrice, out var amount))
         {
             return null;
@@ -159,29 +159,34 @@ public sealed class SalesOrderFromRequestService(
     }
 
     /// <summary>
-    /// The trader agreed to the Owner's proposal (owner decision of 29/11/2026): the line of the Draft order the request made takes the agreed cages and price per cage, and the
-    /// totals follow. An order the Owner already took further, or one with another line than the request made, is left as it is. The caller saves.
+    /// The terms of the request changed (owner decisions of 29/11/2026: the trader agreed to the Owner's proposal, or sent other terms back): the line of the Draft order the
+    /// request made takes the estimated kg of the agreed cages at the agreed price per kg, the totals follow, and the order takes the agreed pickup date. An order the Owner
+    /// already took further, or one with another line than the request made, is left as it is. The caller saves.
     /// </summary>
-    public async Task UpdateDraftTermsAsync(PurchaseRequest request, Guid actorAccountId, CancellationToken cancellationToken)
+    /// <param name="reason">Why the order changed, kept in the audit log.</param>
+    public async Task UpdateDraftTermsAsync(PurchaseRequest request, Guid actorAccountId, string reason, CancellationToken cancellationToken)
     {
         if (await orders.FindByPurchaseRequestAsync(request.Id, cancellationToken) is not { StatusId: StatusIds.SalesOrder.Draft } found
             || await orders.GetForEditAsync(found.Id, cancellationToken) is not { StatusId: StatusIds.SalesOrder.Draft, DiscountAmount: 0m } order
             || order.Lines.Count != 1
             || (await products.GetByIdsAsync([request.ProductId], cancellationToken)).FirstOrDefault() is not { } product
             || await cooperatives.GetCurrentAsync(cancellationToken) is not { } cooperative
-            || SalesOrderRequestLine.Of(product, PurchaseRequestRules.AgreedCages(request), cooperative.AverageKgPerCage, PurchaseRequestRules.AgreedPricePerCage(request)) is not { } terms
+            || SalesOrderRequestLine.Of(product, PurchaseRequestRules.AgreedCages(request), cooperative.AverageKgPerCage, PurchaseRequestRules.AgreedPricePerKg(request)) is not { } terms
             || !SalesOrderRules.TryLineAmount(terms.Quantity, terms.UnitPrice, out var amount))
         {
             return;
         }
 
         var line = order.Lines.Single();
-        var before = new { line.Quantity, line.UnitPrice, order.Total };
+        var before = new { line.Quantity, line.UnitPrice, order.Total, order.PickupDate };
+        var pickupDate = PurchaseRequestRules.AgreedPickup(request);
         line.Quantity = terms.Quantity;
         line.UnitPrice = terms.UnitPrice;
         line.Amount = amount;
         order.Subtotal = amount;
         order.Total = SalesOrderRules.Total(amount, order.DiscountAmount);
+        order.PickupDate = pickupDate;
+        order.PickupAt = BusinessClock.FromLocal(pickupDate.ToDateTime(TimeOnly.MinValue));
         unitOfWork.MarkChanged(order);
         audit.Record(new AuditEntry("SalesOrder.Updated", SalesOrderService.RecordType)
         {
@@ -189,8 +194,8 @@ public sealed class SalesOrderFromRequestService(
             RecordCode = order.Code,
             ActorAccountId = actorAccountId,
             Before = before,
-            After = new { line.Quantity, line.UnitPrice, order.Total },
-            Reason = "The trader agreed to the proposed terms of the purchase request.",
+            After = new { line.Quantity, line.UnitPrice, order.Total, order.PickupDate },
+            Reason = reason,
         });
     }
 

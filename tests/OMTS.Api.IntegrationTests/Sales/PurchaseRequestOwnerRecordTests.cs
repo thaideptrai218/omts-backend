@@ -13,7 +13,7 @@ namespace OMTS.Api.IntegrationTests.Sales;
 
 /// <summary>
 /// OMTS-223: the Cooperative Owner records requests for customers who order by phone or in person, next to those traders send in the
-/// app, with the price per cage agreed. Such a request goes on as one sent in the app, and the Owner cancels it with a reason (SALE-02).
+/// app, with the price per kg agreed. Such a request goes on as one sent in the app, and the Owner cancels it with a reason (SALE-02).
 /// </summary>
 public class PurchaseRequestOwnerRecordTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
@@ -25,14 +25,14 @@ public class PurchaseRequestOwnerRecordTests(AuthApiFactory factory) : IClassFix
         var (owner, ownerId, productId) = await WorldAsync();
         var customer = await owner.CreateCustomerAsync("Chị Lan " + NewCode());
 
-        var body = await (await RecordAsync(owner, customer.Id(), productId, 30, 1_250_000m, "  Gọi điện đặt ")).ReadAsync(HttpStatusCode.Created);
+        var body = await (await RecordAsync(owner, customer.Id(), productId, 30, 50_000m, "  Gọi điện đặt ")).ReadAsync(HttpStatusCode.Created);
 
         Assert.Equal("MSG-GEN-05", body.Text("messageCode"));
         Assert.False(body.GetProperty("replayed").GetBoolean());
         var request = body.GetProperty("request");
         Assert.Equal(StatusIds.PurchaseRequest.AwaitingResponse, request.GetProperty("statusId").GetInt32());
         Assert.Equal(customer.Id(), request.GetProperty("customer").GetProperty("id").GetGuid());
-        Assert.Equal((30, 1_250_000m, "Gọi điện đặt"), (request.GetProperty("requestedCages").GetInt32(), request.GetProperty("pricePerCage").GetDecimal(), request.Text("note")));
+        Assert.Equal((30, 50_000m, "Gọi điện đặt"), (request.GetProperty("requestedCages").GetInt32(), request.GetProperty("pricePerKg").GetDecimal(), request.Text("note")));
         Assert.True(request.GetProperty("placedByCooperative").GetBoolean());
         Assert.True(request.GetProperty("canCancel").GetBoolean());
 
@@ -113,8 +113,8 @@ public class PurchaseRequestOwnerRecordTests(AuthApiFactory factory) : IClassFix
     }
 
     private static Task<HttpResponseMessage> RecordAsync(
-        HttpClient client, Guid? customerId, Guid? productId, int? cages = 30, decimal? pricePerCage = null, string? note = null, Guid? operation = null) =>
-        client.PostAsJsonAsync(Staff, new { customerId, productId, requestedCages = cages, pickupDate = Today.AddDays(2), note, clientOperationId = operation, pricePerCage });
+        HttpClient client, Guid? customerId, Guid? productId, int? cages = 30, decimal? pricePerKg = null, string? note = null, Guid? operation = null) =>
+        client.PostAsJsonAsync(Staff, new { customerId, productId, requestedCages = cages, pickupDate = Today.AddDays(2), note, clientOperationId = operation, pricePerKg });
 
     private static Task<HttpResponseMessage> OwnerCancelAsync(HttpClient owner, JsonElement request, string? reason = "Khách gọi báo hủy") =>
         owner.PostAsJsonAsync($"{Staff}/{request.Id()}/cancel", new { reason, rowVersion = request.RowVersion() });

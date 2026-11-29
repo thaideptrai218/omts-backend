@@ -3,6 +3,7 @@ using OMTS.Application.Common;
 using OMTS.Application.Common.Concurrency;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Authorization.Models;
+using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
 
@@ -54,7 +55,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         var allowed = new WorkDayPlanAllowed(
             CanEdit: open && mayEdit,
             CanCancel: open && who is not null && WorkDayPlanAccess.MayCancel(who, p),
-            CanComplete: p.Status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress && p.WorkDate <= today && p.Kind != WorkDayPlanKind.Harvest && mayStaff,
+            CanComplete: p.Status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress && p.WorkDate <= today && p.HarvestPlanLineId is null && mayStaff,
             CanStaff: open && mayStaff,
             CanSetRequiredPeople: open && mayEdit,
             CanPayOutsiders: p.Status != WorkDayPlanStatus.Cancelled && who is not null && WorkDayPlanAccess.MayPayOutsiders(who));
@@ -73,7 +74,10 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             detail ? p.OutsiderHires.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).Select(h => OutsiderOf(h, names, vouchers)).ToList() : null,
             records.TryGetValue(p.Id, out var record) ? new WorkDayPlanRecordRef(record.Kind, record.Id, record.Code, record.CycleId) : null,
             p.SourceNurseryBatch is { } source ? new WorkDayPlanBatchRef(source.Id, source.Code) : null,
-            p.ExpectedQuantity);
+            p.ExpectedQuantity,
+            p.PurchaseRequest is { } r && p.JobTypeId is null
+                ? new WorkDayPlanPurchaseRef(r.Id, r.Code, r.Customer.Name, r.ProductName, PurchaseRequestRules.AgreedCages(r), r.AgreedPickupDate ?? r.PickupDate)
+                : null);
     }
 
     private static WorkDayMemberView MemberOf(WorkDayPlanMember m, IReadOnlyDictionary<Guid, string> names) => new(

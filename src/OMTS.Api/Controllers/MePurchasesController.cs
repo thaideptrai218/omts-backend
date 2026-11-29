@@ -51,6 +51,15 @@ public sealed class MePurchasesController(
     public async Task<IActionResult> Agree(Guid id, AnswerPurchaseRequestProposal request, CancellationToken cancellationToken) =>
         (await requests.AgreeAsync(AccountId, id, request, cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>
+    /// The trader answers the proposed terms with other terms (owner decisions of 29/11/2026): the request waits for the Owner again. Body: <c>cages</c>, <c>pricePerKg</c>
+    /// (whole VND), <c>pickupDate</c>, optional <c>note</c>, <c>rowVersion</c>.
+    /// </summary>
+    [HttpPost("purchase-requests/{id:guid}/counter")]
+    [ProducesResponseType<TraderPurchaseRequestView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Counter(Guid id, CounterPurchaseRequestProposal request, CancellationToken cancellationToken) =>
+        (await requests.CounterAsync(AccountId, id, request, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>The trader refuses the proposed terms and the request is cancelled (owner decision of 29/11/2026). Body: optional <c>reason</c>, <c>rowVersion</c>.</summary>
     [HttpPost("purchase-requests/{id:guid}/refuse")]
     [ProducesResponseType<TraderPurchaseRequestView>(StatusCodes.Status200OK)]

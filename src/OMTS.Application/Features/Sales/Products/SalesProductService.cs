@@ -2,6 +2,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Concurrency;
 using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Results;
+using OMTS.Application.Features.Sales.Orders;
 using OMTS.Application.Features.Sales.Products.Dtos;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Sales;
@@ -10,7 +11,8 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.Sales.Products;
 
 /// <summary>The product list a trader picks from when sending a purchase request (SALE-01), and the way the Mini App lets the Owner write the catalogue, which goes through <see cref="ProductService"/>.</summary>
-public sealed class SalesProductService(ISalesProductRepository products, IAccountRepository accounts, ICurrentUser user, ProductService catalogue, RowVersionGuard versions, TimeProvider clock)
+public sealed class SalesProductService(
+    ISalesProductRepository products, ICooperativeRepository cooperatives, IAccountRepository accounts, ICurrentUser user, ProductService catalogue, RowVersionGuard versions, TimeProvider clock)
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
     public async Task<Result<IReadOnlyList<SalesProductView>>> ListAsync(bool includeUnavailable, CancellationToken ct)
@@ -18,7 +20,8 @@ public sealed class SalesProductService(ISalesProductRepository products, IAccou
         var account = user.AccountId is { } id ? await accounts.GetByIdAsync(id, ct) : null;
         if (account?.SubjectType is not (SubjectType.Trader or SubjectType.CooperativeOwner)) return AppError.Forbidden;
         if (includeUnavailable && account.SubjectType != SubjectType.CooperativeOwner) return AppError.Forbidden;
-        return Result<IReadOnlyList<SalesProductView>>.Success((await products.ListAsync(!includeUnavailable, Today, ct)).Select(View).ToList());
+        var kgPerCage = (await cooperatives.GetCurrentAsync(ct))?.AverageKgPerCage;
+        return Result<IReadOnlyList<SalesProductView>>.Success((await products.ListAsync(!includeUnavailable, Today, ct)).Select(p => View(p, kgPerCage)).ToList());
     }
     /// <summary>
     /// The Mini App writes the product catalogue through <see cref="ProductService"/>, so it keeps the rules of the web: a price above 0 (BR-SALE-05), a unique name and code, a hidden (deleted) product is not found, and only an In Use
@@ -65,7 +68,7 @@ public sealed class SalesProductService(ISalesProductRepository products, IAccou
         }
 
         var row = await products.GetAsync(savedId, ct);
-        return row is null ? AppError.NotFound : View(row);
+        return row is null ? AppError.NotFound : View(row, (await cooperatives.GetCurrentAsync(ct))?.AverageKgPerCage);
     }
 
     /// <summary>
@@ -88,6 +91,7 @@ public sealed class SalesProductService(ISalesProductRepository products, IAccou
 
     public static bool Available(Product p, DateOnly today) =>
         p.StatusId == StatusIds.Usage.InUse && (p.ValidFrom is null || p.ValidFrom <= today) && (p.ValidTo is null || p.ValidTo >= today);
-    private SalesProductView View(Product p) => new(p.Id, p.Code, p.Name, p.Description,
-        p.StatusId == StatusIds.Usage.InUse, Available(p, Today), RowVersionGuard.Encode(p.RowVersion));
+    private SalesProductView View(Product p, decimal? averageKgPerCage) => new(p.Id, p.Code, p.Name, p.Description,
+        p.StatusId == StatusIds.Usage.InUse, Available(p, Today), RowVersionGuard.Encode(p.RowVersion),
+        averageKgPerCage is { } kg ? SalesOrderRequestLine.KgPerCage(p, kg) : null);
 }

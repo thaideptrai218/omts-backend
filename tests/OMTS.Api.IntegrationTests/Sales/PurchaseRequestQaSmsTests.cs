@@ -143,6 +143,7 @@ public class PurchaseRequestQaSmsTests(PurchaseRequestQaSendFactory factory) : I
             return DeliveryResult.Sent("after-abort");
         };
         using var abort = new CancellationTokenSource();
+        await PurchaseRequestTestKit.PlanHarvestAsync(owner, request.Id());
         var call = owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/accept", new { acceptedCages = 100, pickupDate = PurchaseRequestTestKit.Today, payLaterAgreed = false, rowVersion = staffedVersion }, abort.Token);
 
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));

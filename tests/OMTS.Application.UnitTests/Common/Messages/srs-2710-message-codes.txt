@@ -181,5 +181,7 @@ MSG-SALE-26
 MSG-SALE-27
 MSG-SALE-28
 MSG-SALE-29
+# The trader answers the proposed terms with other terms (OMTS-223, owner decisions of 29/11/2026), added after the SRS 27/10 catalogue
+MSG-SALE-30
 # The Owner is told when the supplier payment SMS reach 80 % of the daily budget (OMTS-218, PM 17/11), added after the SRS 27/10 catalogue
 MSG-PURCHASE-11
