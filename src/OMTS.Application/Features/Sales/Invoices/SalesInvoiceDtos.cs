@@ -30,8 +30,9 @@ public enum SalesInvoiceRestPayment
 /// <param name="SalesOrderLineId">The line of the order this line delivers; null adds a line outside the order, which counts in no delivery.</param>
 /// <param name="UnitId">The unit of the line and of its price; the kg unit of the product when left out.</param>
 /// <param name="Quantity">The quantity in the unit; required for a unit other than kg.</param>
+/// <param name="VatRateId">The output VAT rate of the line, an active rate of the VAT list (400 MSG-GEN-01 on <c>Line n VAT rate</c> otherwise). Left out: the rate the saved line already has, else the rate of the order line it delivers, else the sales VAT rate of the product. The price is without VAT.</param>
 public sealed record SalesInvoiceLineEntry(
-    Guid? ProductId, Guid? HarvestLotId, decimal? Kg, decimal? UnitPrice = null, bool PriceDecidedByOwner = false, Guid? SalesOrderLineId = null, Guid? UnitId = null, decimal? Quantity = null);
+    Guid? ProductId, Guid? HarvestLotId, decimal? Kg, decimal? UnitPrice = null, bool PriceDecidedByOwner = false, Guid? SalesOrderLineId = null, Guid? UnitId = null, decimal? Quantity = null, Guid? VatRateId = null);
 
 /// <summary>The payment taken at the port (SALE-05.6 to SALE-05.8).</summary>
 /// <param name="CashAmount">The cash the trader hands over, 0 for none.</param>
@@ -95,7 +96,8 @@ public sealed record SalesInvoiceCustomerView(Guid Id, string Name, string? Phon
 /// <param name="SalesOrderLineId">The order line the line delivers; null outside an order.</param>
 public sealed record SalesInvoiceLineView(
     Guid Id, int LineNumber, Guid ProductId, string ProductName, Guid HarvestLotId, string LotCode, decimal Kg, decimal UnitPrice, decimal ListPrice, SalesPriceSource PriceSource,
-    decimal Amount, bool SoldWholeLot, SalesInvoiceUnitView Unit, decimal Quantity, Guid? SalesOrderLineId, decimal? SizeMinCm = null, decimal? SizeMaxCm = null, DateOnly? HarvestDate = null);
+    decimal Amount, bool SoldWholeLot, SalesInvoiceUnitView Unit, decimal Quantity, Guid? SalesOrderLineId, decimal? SizeMinCm = null, decimal? SizeMaxCm = null, DateOnly? HarvestDate = null,
+    Guid? VatRateId = null, string? VatRateName = null, decimal? VatPercent = null, decimal VatAmount = 0m);
 
 public sealed record SalesInvoiceUnitView(Guid Id, string Code, string Name, decimal Factor);
 
@@ -126,6 +128,8 @@ public sealed record SalesInvoiceSendingView(string Channel, string? PhoneNumber
 /// <param name="CancelReason">Set by SALE-08.</param>
 /// <param name="SalesOrder">The order the invoice was made from; null for an invoice saved before invoices came from orders.</param>
 /// <param name="Note">The seller's note.</param>
+/// <param name="Subtotal">The goods: the sum of the line amounts, without VAT.</param>
+/// <param name="VatTotal">The output VAT: the sum of the VAT of the lines; 0 when every line is KCT. <paramref name="Total"/> is the subtotal plus the VAT, less the discount and the price cuts, plus the other charges.</param>
 public sealed record SalesInvoiceView(
     Guid Id, string Code, DateTimeOffset InvoicedAt, DateOnly InvoiceDate, SalesInvoiceZoneView Zone, SalesInvoiceCustomerView? Customer, bool WalkInCustomer,
     Guid? PurchaseRequestId, bool TakesRequestInFull, IReadOnlyList<SalesInvoiceLineView> Lines, decimal TotalKg, decimal Subtotal, decimal Discount, bool DiscountDecidedByOwner,
@@ -134,7 +138,7 @@ public sealed record SalesInvoiceView(
     IReadOnlyList<SalesInvoiceSendingView> Sendings, string RowVersion, IReadOnlyList<SalesInvoicePriceCutView> PriceCuts, SalesInvoiceDebtEffect DebtEffect,
     IReadOnlyList<SalesInvoiceAction> AllowedActions, SalesInvoiceCorrectionKind? LastCorrectionKind, DateTimeOffset? LastCorrectedAt, string? LastCorrectionReason,
     IReadOnlyList<SalesInvoiceCorrectionView> Corrections, DateTimeOffset? CancelledAt, string? CancelReason, IReadOnlyList<SalesInvoiceReturnSummary> SalesReturns,
-    SalesInvoiceOrderRef? SalesOrder = null, string? Note = null);
+    SalesInvoiceOrderRef? SalesOrder = null, string? Note = null, decimal VatTotal = 0m);
 
 /// <summary>A sales return in the detail of its invoice (SALE-09.1), cancelled ones included; <c>GET /api/sales-returns/{id}</c> has its lines.</summary>
 public sealed record SalesInvoiceReturnSummary(Guid Id, string Code, DateOnly ReturnDate, decimal Value, int StatusId, string Status);

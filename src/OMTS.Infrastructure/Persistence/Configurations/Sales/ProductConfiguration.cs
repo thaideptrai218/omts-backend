@@ -25,6 +25,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex(x => x.CategoryId);
         builder.HasIndex(x => x.IsHidden);
         // Existing cage catalogue entries have no quoted kg price; 0 means that no kg price has been entered.
+        builder.HasOne(x => x.SalesVatRate).WithMany().HasForeignKey(x => x.SalesVatRateId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.SalesVatRateId);
         builder.ToTable(t => t.HasCheckConstraint("CK_Product_UnitPrice_Positive", "[UnitPrice] > 0 OR ([Code] <> N'' AND [UnitPrice] = 0)"));
     }
 }

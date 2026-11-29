@@ -2,8 +2,9 @@ namespace OMTS.Domain.Entities.Identity;
 
 /// <summary>
 /// DEBT-01, BR-DEBT-01: the one bank account of the cooperative that receives the transfers made with the VietQR codes
-/// of the sales invoices, as the Payment Notification Service accepted it. Owned by <see cref="Cooperative"/>. Never
-/// shown on the provenance page (BR-ORIGIN-04).
+/// of the sales invoices, as the Payment Notification Service accepted it. A read-only view of the cash account that
+/// <see cref="Cooperative.ReceivingCashAccountId"/> points at, never stored on its own. Never shown on the provenance
+/// page (BR-ORIGIN-04).
 /// </summary>
 public class ReceivingBankAccount
 {

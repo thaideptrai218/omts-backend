@@ -8,5 +8,5 @@ namespace OMTS.Application.Features.Sales.Invoices.Dtos;
 /// <param name="QrUrl">The provenance page of the invoice, null when it has no QR code.</param>
 public sealed record MyInvoiceView(
     Guid Id, string Code, DateTimeOffset InvoicedAt, DateOnly InvoiceDate, string ZoneName, Guid? PurchaseRequestId, string? PurchaseRequestCode, IReadOnlyList<MyInvoiceLineView> Lines,
-    decimal TotalKg, decimal Subtotal, decimal Discount, decimal OtherCharges, decimal PriceCutTotal, decimal Total, SalesPaymentTerm PaymentTerm, int StatusId, string Status,
+    decimal TotalKg, decimal Subtotal, decimal VatTotal, decimal Discount, decimal OtherCharges, decimal PriceCutTotal, decimal Total, SalesPaymentTerm PaymentTerm, int StatusId, string Status,
     bool? IsPaid, decimal Covered, decimal UnpaidAmount, IReadOnlyList<MyInvoicePaymentView> Payments, string? QrUrl);

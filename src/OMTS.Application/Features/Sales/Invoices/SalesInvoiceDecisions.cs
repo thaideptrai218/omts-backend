@@ -1,6 +1,8 @@
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
+using OMTS.Application.Features.Purchasing;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
@@ -10,15 +12,18 @@ namespace OMTS.Application.Features.Sales.Invoices;
 /// <param name="Resolved">The unit, the quantity in it and the order line the line delivers.</param>
 /// <param name="UnitPrice">Per unit of the line (per kg for a line of kg).</param>
 /// <param name="ListPrice">The price of the unit on the price list when the sale was decided (a sale paid by VietQR is saved later, at the prices shown).</param>
+/// <param name="Vat">The output VAT rate the line took.</param>
+/// <param name="VatAmount">The VAT of the line: its amount × the percent, rounded half up to the dong.</param>
 internal sealed record PricedLine(
-    SalesInvoiceLineEntries Entry, Product Product, HarvestLot Lot, ResolvedLine Resolved, decimal UnitPrice, SalesPriceSource PriceSource, decimal Amount, decimal ListPrice);
+    SalesInvoiceLineEntries Entry, Product Product, HarvestLot Lot, ResolvedLine Resolved, decimal UnitPrice, SalesPriceSource PriceSource, decimal Amount, decimal ListPrice, VatSnapshot Vat, decimal VatAmount);
 
 /// <summary>The money of the invoice and how it is paid at the port.</summary>
+/// <param name="VatTotal">The output VAT of the lines; <c>Total</c> includes it.</param>
 /// <param name="LaterAmount">What the invoice adds to the customer debt: the rest after the advance and the cash part with Pay later, else 0.</param>
 /// <param name="VietQrAmount">The amount of the VietQR code: the rest after the advance and the cash part when it is paid by VietQR, else 0 (the sale then waits for the transfer).</param>
 /// <param name="AdvanceUse">The part of the total covered by the reserved advance of the order, set against the invoice when it is saved.</param>
 internal sealed record SalesInvoiceDecision(
-    IReadOnlyList<PricedLine> Lines, decimal Subtotal, decimal Total, PortCashSplit Cash, SalesPaymentTerm Term, decimal LaterAmount, decimal VietQrAmount = 0m, decimal AdvanceUse = 0m)
+    IReadOnlyList<PricedLine> Lines, decimal Subtotal, decimal Total, PortCashSplit Cash, SalesPaymentTerm Term, decimal LaterAmount, decimal VietQrAmount = 0m, decimal AdvanceUse = 0m, decimal VatTotal = 0m)
 {
     public bool AwaitsTransfer => VietQrAmount > 0m;
 }
@@ -55,18 +60,26 @@ internal static class SalesInvoiceDecisions
                 return AppError.Invalid($"Line {entry.LineNumber} amount");
             }
 
-            lines.Add(new PricedLine(entry, product, lots[entry.LotId], resolved, unitPrice, source, amount, resolved.Unit.SalePrice));
+            // The price is without VAT; the line takes the rate it names, else the one of the order line it delivers, else the one of its product.
+            var inherited = resolved.OrderLine is null ? null : VatSnapshot.Of(resolved.OrderLine);
+            if (SalesVat.ForLine(entry.VatRateId, null, inherited, product.SalesVatRateId, facts.VatCatalogue ?? new Dictionary<Guid, VatRate>()) is not { } vat)
+            {
+                return AppError.Invalid($"Line {entry.LineNumber} VAT rate");
+            }
+
+            lines.Add(new PricedLine(entry, product, lots[entry.LotId], resolved, unitPrice, source, amount, resolved.Unit.SalePrice, vat, SalesVat.LineVat(amount, vat.Percent)));
         }
 
         var subtotal = InvoiceMoney.Subtotal(lines.Select(l => l.Amount));
-        var total = InvoiceMoney.Total(subtotal, entries.Discount, entries.OtherCharges);
+        var vatTotal = SalesVat.Total(lines.Select(l => l.VatAmount));
+        var total = InvoiceMoney.Total(subtotal, entries.Discount, entries.OtherCharges, vatTotal: vatTotal);
         if (total < 0m)
         {
             // BR-SALE-06: the discount cannot bring the total below 0.
             return AppError.Invalid("Discount");
         }
 
-        if (!InvoiceMoney.TotalsFit(subtotal, total))
+        if (!InvoiceMoney.TotalsFit(subtotal, total, vatTotal: vatTotal))
         {
             return AppError.Invalid("Total");
         }
@@ -76,7 +89,7 @@ internal static class SalesInvoiceDecisions
             return Question(UserMessages.DiscountNeedsOwnerDecision(entries.Discount), "discountDecidedByOwner", new());
         }
 
-        return DecidePayment(entries, facts, lines, subtotal, total);
+        return DecidePayment(entries, facts, lines, subtotal, vatTotal, total);
     }
 
     /// <summary>The discount was decided with the order, so an invoice that takes no more than its share of it needs no new answer.</summary>
@@ -85,7 +98,7 @@ internal static class SalesInvoiceDecisions
         && order.Order.DiscountAmount > 0m
         && discount <= SalesInvoiceOrderShare.DiscountShare(order.Order.DiscountAmount, order.Order.Subtotal, subtotal, order.DiscountShared);
 
-    private static Result<SalesInvoiceDecision> DecidePayment(SalesInvoiceEntries entries, SalesInvoiceFacts facts, List<PricedLine> lines, decimal subtotal, decimal fullTotal)
+    private static Result<SalesInvoiceDecision> DecidePayment(SalesInvoiceEntries entries, SalesInvoiceFacts facts, List<PricedLine> lines, decimal subtotal, decimal vatTotal, decimal fullTotal)
     {
         var customerName = facts.Customer?.Name ?? string.Empty;
         if (facts.Customer is null && entries.Rest == SalesInvoiceRestPayment.PayLater)
@@ -110,14 +123,14 @@ internal static class SalesInvoiceDecisions
             }
 
             var paid = InvoiceMoney.SplitCash(total, entries.Cash, 0m, subtractExtraFromDebt: false);
-            return new SalesInvoiceDecision(lines, subtotal, fullTotal, paid, term, 0m, 0m, advance);
+            return new SalesInvoiceDecision(lines, subtotal, fullTotal, paid, term, 0m, 0m, advance, vatTotal);
         }
 
         if (rest > 0m && entries.RestByVietQr)
         {
             // BR-SALE-07 (1), (5): the VietQR code of the invoice is for the rest; the invoice is saved Pay now when the transfer arrives (SALE-05 steps 7-8).
             var split = InvoiceMoney.SplitCash(total, entries.Cash, 0m, subtractExtraFromDebt: false);
-            return new SalesInvoiceDecision(lines, subtotal, fullTotal, split, term, 0m, split.Rest, advance);
+            return new SalesInvoiceDecision(lines, subtotal, fullTotal, split, term, 0m, split.Rest, advance, vatTotal);
         }
 
         if (rest > 0m)
@@ -156,7 +169,7 @@ internal static class SalesInvoiceDecisions
 
         var subtract = facts.Customer is not null && entries.SubtractExtraFromDebt == true;
         var cash = InvoiceMoney.SplitCash(total, entries.Cash, facts.Customer is null ? 0m : facts.DebtBefore, subtract);
-        return new SalesInvoiceDecision(lines, subtotal, fullTotal, cash, term, term == SalesPaymentTerm.PayLater ? cash.Rest : 0m, 0m, advance);
+        return new SalesInvoiceDecision(lines, subtotal, fullTotal, cash, term, term == SalesPaymentTerm.PayLater ? cash.Rest : 0m, 0m, advance, vatTotal);
     }
 
     private static AppError Question(UserMessage message, string confirmationField, Dictionary<string, object?> details)

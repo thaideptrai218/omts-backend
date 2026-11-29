@@ -4,7 +4,7 @@ namespace OMTS.Application.Features.Sales.Invoices;
 
 /// <summary>One line as read: the product, the lot, the kg weighed, and what the line names besides (its order line, its unit and quantity, the price entered; null: the order price).</summary>
 internal sealed record SalesInvoiceLineEntries(
-    int LineNumber, Guid ProductId, Guid LotId, decimal Kg, decimal? UnitPrice, bool PriceDecidedByOwner, Guid? OrderLineId = null, Guid? UnitId = null, decimal? Quantity = null);
+    int LineNumber, Guid ProductId, Guid LotId, decimal Kg, decimal? UnitPrice, bool PriceDecidedByOwner, Guid? OrderLineId = null, Guid? UnitId = null, decimal? Quantity = null, Guid? VatRateId = null);
 
 /// <summary>
 /// The fields of SALE-05 once their shapes are right; what they name is checked against the database after. The customer and the zone are the ones the request sent (they are the order's, and only checked
@@ -222,7 +222,7 @@ internal static class SalesInvoiceEntryReader
             if (invalid.Count == before)
             {
                 lines.Add(new SalesInvoiceLineEntries(
-                    number, line!.ProductId!.Value, line.HarvestLotId!.Value, line.Kg!.Value, line.UnitPrice, line.PriceDecidedByOwner, line.SalesOrderLineId, line.UnitId, line.Quantity));
+                    number, line!.ProductId!.Value, line.HarvestLotId!.Value, line.Kg!.Value, line.UnitPrice, line.PriceDecidedByOwner, line.SalesOrderLineId, line.UnitId, line.Quantity, line.VatRateId));
             }
         }
 

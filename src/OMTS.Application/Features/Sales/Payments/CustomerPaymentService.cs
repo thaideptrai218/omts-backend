@@ -62,7 +62,7 @@ public sealed class CustomerPaymentService(
         var collectors = await CollectorsAsync(cancellationToken);
         var banks = (await bankAccounts.ListAsync(CashAccountKind.Bank, includeInactive: false, cancellationToken))
             .Where(a => a.BankBin is not null && ReceivingBankAccountRules.IsValidAccountNumber(a.AccountNumber))
-            .Select(a => new CustomerPaymentBankAccount(a.Id, a.BankBin!, a.ProviderName, a.AccountNumber, a.HolderName, a.IsVietQr))
+            .Select(a => new CustomerPaymentBankAccount(a.Id, a.BankBin!, a.ProviderName, a.AccountNumber, a.HolderName, a.IsReceivingAccount))
             .ToList();
         return new CustomerPaymentForm(
             new CustomerDebtCustomer(customer.Id, customer.Name, customer.PhoneNumber, customer.Code), allocation.Debt, CustomerDebtMath.OwedBack(allocation.DebtApartFromReserved),

@@ -27,6 +27,7 @@ public sealed class ProductService(
     IProductRepository products,
     IInputUnitRepository units,
     IProductCategoryRepository categories,
+    IVatRateRepository vatRates,
     IProductStockRepository stock,
     ProductCodeService codes,
     ProductViews views,
@@ -90,7 +91,7 @@ public sealed class ProductService(
     /// <summary>Checks a new product and adds it (with its units, price history and audit row) to the unit of work without saving; the import stages every row and saves once.</summary>
     internal async Task<(Product? Product, AppError? Error)> StageCreateAsync(SaveProductRequest request, CancellationToken cancellationToken)
     {
-        var (values, invalid) = await ValidateAsync(request, cancellationToken);
+        var (values, invalid) = await ValidateAsync(request, null, cancellationToken);
         if (invalid.Count > 0)
         {
             return (null, AppError.InvalidFields(invalid));
@@ -144,7 +145,7 @@ public sealed class ProductService(
             return WrongStatus(product);
         }
 
-        var (values, invalid) = await ValidateAsync(request, cancellationToken);
+        var (values, invalid) = await ValidateAsync(request, product.SalesVatRateId, cancellationToken);
         if (invalid.Count > 0)
         {
             return AppError.InvalidFields(invalid);
@@ -386,9 +387,10 @@ public sealed class ProductService(
     private AppError WrongStatus(Product product) =>
         AppError.Conflict(UserMessages.WrongStatus($"{ObjectName} {product.Code}", statusCatalog.DisplayNameOf(product.StatusId)));
 
-    private sealed record Values(string Name, decimal UnitPrice, Guid? CategoryId, string? Description, string? Note, decimal? MinKg, decimal? MaxKg, decimal? SizeMinCm, decimal? SizeMaxCm);
+    private sealed record Values(string Name, decimal UnitPrice, Guid? CategoryId, string? Description, string? Note, decimal? MinKg, decimal? MaxKg, decimal? SizeMinCm, decimal? SizeMaxCm, Guid SalesVatRateId);
 
-    private async Task<(Values Values, List<string> Invalid)> ValidateAsync(SaveProductRequest request, CancellationToken cancellationToken)
+    /// <param name="currentVatRateId">The sales VAT rate the product has now (an update): it stays valid even when it was put out of use since; null for a new product.</param>
+    private async Task<(Values Values, List<string> Invalid)> ValidateAsync(SaveProductRequest request, Guid? currentVatRateId, CancellationToken cancellationToken)
     {
         var invalid = new List<string>();
         var name = DisplayNames.Normalize(request.Name);
@@ -457,7 +459,15 @@ public sealed class ProductService(
             invalid.Add("Size max (cm)");
         }
 
-        return (new Values(name, request.UnitPrice ?? 0, request.CategoryId, description, note, request.MinKg, request.MaxKg, sizeMin, sizeMax), invalid);
+        // The output VAT rate: the one sent (an active rate of the list), else the one the product has, else the sales default.
+        var vatCatalogue = await vatRates.CatalogueAsync(cancellationToken);
+        var vatRateId = request.SalesVatRateId ?? currentVatRateId ?? SalesVat.DefaultRate(vatCatalogue).Id;
+        if (request.SalesVatRateId is { } sentRate && sentRate != currentVatRateId && !(vatCatalogue.TryGetValue(sentRate, out var chosen) && chosen.IsActive))
+        {
+            invalid.Add("VAT rate");
+        }
+
+        return (new Values(name, request.UnitPrice ?? 0, request.CategoryId, description, note, request.MinKg, request.MaxKg, sizeMin, sizeMax, vatRateId), invalid);
     }
 
     private static void Apply(Product product, Values values)
@@ -471,6 +481,7 @@ public sealed class ProductService(
         product.MaxKg = values.MaxKg;
         product.SizeMinCm = values.SizeMinCm;
         product.SizeMaxCm = values.SizeMaxCm;
+        product.SalesVatRateId = values.SalesVatRateId;
     }
 
     private ProductPriceChange NewPriceChange(Product product, ProductUnit unit, decimal? oldPrice, decimal newPrice) => new()
@@ -627,7 +638,7 @@ public sealed class ProductService(
 
     private static object Snapshot(Product p, IReadOnlyList<UnitPlan>? plans) => new
     {
-        p.Code, p.Name, p.UnitPrice, p.CategoryId, p.Description, p.Note, p.MinKg, p.MaxKg, p.SizeMinCm, p.SizeMaxCm,
+        p.Code, p.Name, p.UnitPrice, p.CategoryId, p.Description, p.Note, p.MinKg, p.MaxKg, p.SizeMinCm, p.SizeMaxCm, p.SalesVatRateId,
         Units = plans is null
             ? p.Units.OrderByDescending(u => u.IsBase).ThenBy(u => u.Factor).Select(u => new { Unit = u.Unit?.Name ?? string.Empty, u.Factor, u.Code, u.IsBase, u.SalePrice }).ToList()
             : plans.OrderByDescending(x => x.IsBase).ThenBy(x => x.Factor).Select(x => new { Unit = x.Catalogue.Name, x.Factor, x.Code, x.IsBase, x.SalePrice }).ToList(),

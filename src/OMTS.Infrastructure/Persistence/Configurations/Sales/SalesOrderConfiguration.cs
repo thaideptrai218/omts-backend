@@ -19,6 +19,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
             nameof(SalesOrder.ReceivedByAccountId), nameof(SalesOrder.CreatedByAccountId), nameof(SalesOrder.CompletedByAccountId), nameof(SalesOrder.CancelledByAccountId));
         builder.Property(x => x.DiscountAmount).HasPrecision(18, 0);
         builder.Property(x => x.Subtotal).HasPrecision(18, 0);
+        builder.Property(x => x.VatTotal).HasPrecision(18, 0);
         builder.Property(x => x.Total).HasPrecision(18, 0);
         builder.Property(x => x.Note).HasMaxLength(Lengths.Reason);
         builder.Property(x => x.CancelReason).HasMaxLength(Lengths.Reason);
@@ -34,7 +35,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         builder.HasIndex(x => x.CustomerId);
         builder.HasIndex(x => x.PickupDate);
         builder.ToTable(t => t.HasCheckConstraint(
-            "CK_SalesOrder_Amounts", "[DiscountAmount] >= 0 AND [Subtotal] >= 0 AND [Total] >= 0 AND [DiscountAmount] <= [Subtotal] AND [Total] = [Subtotal] - [DiscountAmount]"));
+            "CK_SalesOrder_Amounts", "[DiscountAmount] >= 0 AND [Subtotal] >= 0 AND [VatTotal] >= 0 AND [Total] >= 0 AND [DiscountAmount] <= [Subtotal] AND [Total] = [Subtotal] + [VatTotal] - [DiscountAmount]"));
     }
 }
 
@@ -55,7 +56,12 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         builder.Property(x => x.UnitPrice).HasPrecision(18, 0);
         builder.Property(x => x.ListPrice).HasPrecision(18, 0);
         builder.Property(x => x.Amount).HasPrecision(18, 0);
+        builder.HasOne(x => x.VatRate).WithMany().HasForeignKey(x => x.VatRateId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.VatRateId);
+        builder.Property(x => x.VatRateName).HasMaxLength(50);
+        builder.Property(x => x.VatPercent).HasPrecision(5, 2);
+        builder.Property(x => x.VatAmount).HasPrecision(18, 0);
         builder.Property(x => x.Note).HasMaxLength(Lengths.Url);
-        builder.ToTable(t => t.HasCheckConstraint("CK_SalesOrderLine_Amounts", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Amount] >= 0"));
+        builder.ToTable(t => t.HasCheckConstraint("CK_SalesOrderLine_Amounts", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Amount] >= 0 AND [VatAmount] >= 0"));
     }
 }

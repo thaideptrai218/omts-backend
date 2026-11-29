@@ -23,6 +23,9 @@ public class VatRate : AuditableEntity
     /// <summary>The rate a new supply item starts with; exactly one active rate has it.</summary>
     public bool IsDefault { get; set; }
 
+    /// <summary>The rate a new product and the lines of a new order start with ("mức thuế bán ra mặc định"); exactly one active rate has it. KCT (the farm sells oysters, not subject to VAT) until the Owner chooses another.</summary>
+    public bool IsSalesDefault { get; set; }
+
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
 }

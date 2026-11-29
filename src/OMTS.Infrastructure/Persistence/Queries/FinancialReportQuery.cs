@@ -20,7 +20,7 @@ internal sealed class FinancialReportQuery(OmtsDbContext db) : IFinancialReportQ
         var entries = new List<FinancialEntry>();
         var invoices = db.SalesInvoices.AsNoTracking().Where(i => i.StatusId == StatusIds.SalesInvoice.Completed && i.InvoiceDate >= from && i.InvoiceDate <= to);
         entries.AddRange((await invoices.GroupBy(i => i.InvoiceDate)
-                .Select(g => new { Date = g.Key, Revenue = g.Sum(i => i.Subtotal + i.OtherCharges), Discounts = g.Sum(i => i.DiscountAmount), Cuts = g.Sum(i => i.PriceCutTotal) })
+                .Select(g => new { Date = g.Key, Revenue = g.Sum(i => i.Subtotal + i.VatTotal + i.OtherCharges), Discounts = g.Sum(i => i.DiscountAmount), Cuts = g.Sum(i => i.PriceCutTotal) })
                 .ToListAsync(cancellationToken))
             .SelectMany(d => new[]
             {

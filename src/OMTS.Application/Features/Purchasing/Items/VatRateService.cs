@@ -10,7 +10,7 @@ using OMTS.Domain.Entities.Purchasing;
 namespace OMTS.Application.Features.Purchasing.Items;
 
 /// <summary>
-/// The input VAT rates of the cooperative ("Thuế GTGT" of the settings). Reading follows the item catalogue; every write is Owner only (API filter) and audited. The percent of a rate can be edited
+/// The VAT rates of the cooperative ("Thuế GTGT" of the settings): the input rates of purchases and the output rates of sales come from this one list. Reading follows the item catalogue; every write is Owner only (API filter) and audited. The percent of a rate can be edited
 /// (documents made afterwards use it, documents made before keep the percent they took); the system rate KCT cannot be edited, deactivated or made the default; deactivating a rate that items still
 /// have needs a replacement, and those items move to it. A rate is never deleted, so the lines made with it keep naming it.
 /// </summary>
@@ -58,7 +58,7 @@ public sealed class VatRateService(
             return error;
         }
 
-        return View(rate, 0);
+        return View(rate, 0, 0);
     }
 
     /// <summary>Changes the name and the percent. 409 MSG-GEN-09 on the system rate. Existing document lines keep the percent they took.</summary>
@@ -150,8 +150,47 @@ public sealed class VatRateService(
     }
 
     /// <summary>
-    /// Takes the rate out of the pickers. 409 MSG-GEN-09 on KCT and on the default rate; 400 MSG-GEN-01 on <c>replacementId</c> when items still have the rate and no active rate other than it is named.
-    /// The items that have the rate (deleted ones too) move to the replacement.
+    /// Makes the rate the one a new product and the lines of a new order start with ("mức thuế bán ra mặc định"). KCT is allowed (it is the first default); 409 MSG-GEN-09 for a deactivated rate.
+    /// Products and documents that exist keep the rate they have.
+    /// </summary>
+    public async Task<Result<VatRateView>> SetSalesDefaultAsync(Guid rateId, CancellationToken cancellationToken)
+    {
+        var all = await rates.GetAllForEditAsync(cancellationToken);
+        var rate = all.FirstOrDefault(r => r.Id == rateId);
+        if (rate is null)
+        {
+            return AppError.NotFound;
+        }
+
+        if (!rate.IsActive)
+        {
+            return Refused(VatRateRules.InactiveNotSalesDefaultText(rate.Name), VatRateRules.InactiveNotSalesDefault);
+        }
+
+        if (!rate.IsSalesDefault)
+        {
+            var previous = all.FirstOrDefault(r => r.IsSalesDefault);
+            audit.Record(new AuditEntry("VatRate.SalesDefaultChanged", RecordType)
+            {
+                RecordId = rate.Id, RecordCode = rate.Name, Before = new { SalesDefault = previous?.Name }, After = new { SalesDefault = rate.Name },
+            });
+            if (previous is not null)
+            {
+                previous.IsSalesDefault = false;
+                unitOfWork.MarkChanged(previous);
+            }
+
+            rate.IsSalesDefault = true;
+            unitOfWork.MarkChanged(rate);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return await ViewOfAsync(rate.Id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Takes the rate out of the pickers. 409 MSG-GEN-09 on KCT, on the default rate and on the sales default rate; 400 MSG-GEN-01 on <c>replacementId</c> when items or products still have the rate and no active rate other than it is named.
+    /// The items and the products that have the rate (deleted ones too) move to the replacement.
     /// </summary>
     public async Task<Result<DeactivateVatRateResult>> DeactivateAsync(Guid rateId, DeactivateVatRateRequest request, CancellationToken cancellationToken)
     {
@@ -182,9 +221,15 @@ public sealed class VatRateService(
             return Refused(VatRateRules.DefaultNotDeactivatedText(rate.Name), VatRateRules.DefaultNotDeactivated);
         }
 
+        if (rate.IsSalesDefault)
+        {
+            return Refused(VatRateRules.SalesDefaultNotDeactivatedText(rate.Name), VatRateRules.SalesDefaultNotDeactivated);
+        }
+
         var itemCount = (await rates.ItemCountsAsync(cancellationToken)).GetValueOrDefault(rate.Id);
+        var productCount = (await rates.ProductCountsAsync(cancellationToken)).GetValueOrDefault(rate.Id);
         var replacement = request.ReplacementId is { } replacementId ? all.FirstOrDefault(r => r.Id == replacementId) : null;
-        if (VatRateRules.ReplacementProblem(rate, itemCount, request.ReplacementId, replacement))
+        if (VatRateRules.ReplacementProblem(rate, itemCount + productCount, request.ReplacementId, replacement))
         {
             return AppError.Invalid("replacementId");
         }
@@ -198,13 +243,19 @@ public sealed class VatRateService(
             unitOfWork.MarkChanged(item);
         }
 
+        foreach (var product in await rates.ProductsOfAsync(rate.Id, cancellationToken))
+        {
+            product.SalesVatRateId = target.Id;
+            unitOfWork.MarkChanged(product);
+        }
+
         rate.IsActive = false;
         audit.Record(new AuditEntry("VatRate.Deactivated", RecordType)
         {
-            RecordId = rate.Id, RecordCode = rate.Name, Before = new { Active = true }, After = new { Active = false, MovedItems = itemCount, Replacement = itemCount > 0 ? target.Name : null },
+            RecordId = rate.Id, RecordCode = rate.Name, Before = new { Active = true }, After = new { Active = false, MovedItems = itemCount, MovedProducts = productCount, Replacement = itemCount + productCount > 0 ? target.Name : null },
         });
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return new DeactivateVatRateResult(await ViewOfAsync(rate.Id, cancellationToken), itemCount);
+        return new DeactivateVatRateResult(await ViewOfAsync(rate.Id, cancellationToken), itemCount, productCount);
     }
 
     public async Task<Result<VatRateView>> ActivateAsync(Guid rateId, CancellationToken cancellationToken)
@@ -250,9 +301,10 @@ public sealed class VatRateService(
     private async Task<IReadOnlyList<VatRateView>> ViewsAsync(CancellationToken cancellationToken)
     {
         var counts = await rates.ItemCountsAsync(cancellationToken);
-        return (await rates.ListAsync(cancellationToken)).Select(r => View(r, counts.GetValueOrDefault(r.Id))).ToList();
+        var productCounts = await rates.ProductCountsAsync(cancellationToken);
+        return (await rates.ListAsync(cancellationToken)).Select(r => View(r, counts.GetValueOrDefault(r.Id), productCounts.GetValueOrDefault(r.Id))).ToList();
     }
 
-    private static VatRateView View(VatRate rate, int itemCount) => new(
-        rate.Id, rate.Name, rate.Percent, rate.IsExempt, rate.IsSystem, rate.IsDefault, rate.IsActive, rate.SortOrder, itemCount, RowVersionGuard.Encode(rate.RowVersion));
+    private static VatRateView View(VatRate rate, int itemCount, int productCount) => new(
+        rate.Id, rate.Name, rate.Percent, rate.IsExempt, rate.IsSystem, rate.IsDefault, rate.IsActive, rate.SortOrder, itemCount, RowVersionGuard.Encode(rate.RowVersion), rate.IsSalesDefault, productCount);
 }

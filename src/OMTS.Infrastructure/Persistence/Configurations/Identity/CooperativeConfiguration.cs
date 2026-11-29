@@ -38,12 +38,8 @@ internal sealed class CooperativeConfiguration : IEntityTypeConfiguration<Cooper
             t.HasCheckConstraint("CK_Cooperative_DaysBeforeAutoClose", "[DaysBeforeAutoClose] >= 1");
         });
 
-        builder.OwnsOne(x => x.BankAccount, bank =>
-        {
-            bank.Property(b => b.BankBin).HasMaxLength(6);
-            bank.Property(b => b.BankName).HasMaxLength(Lengths.Name);
-            bank.Property(b => b.AccountNumber).HasMaxLength(Lengths.Code);
-            bank.Property(b => b.AccountHolderName).HasMaxLength(Lengths.Name);
-        });
+        // The account the VietQR codes pay into is a Bank account of the cash book; the cash book cannot lose it while it is chosen.
+        builder.HasOne(x => x.ReceivingCashAccount).WithMany().HasForeignKey(x => x.ReceivingCashAccountId).OnDelete(DeleteBehavior.Restrict);
+        builder.Ignore(x => x.BankAccount);
     }
 }

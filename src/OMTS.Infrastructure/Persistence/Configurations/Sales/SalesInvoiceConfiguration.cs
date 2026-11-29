@@ -27,6 +27,7 @@ internal sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<Sales
         builder.Property(x => x.DiscountAmount).HasPrecision(18, 0);
         builder.Property(x => x.OtherCharges).HasPrecision(18, 0);
         builder.Property(x => x.Subtotal).HasPrecision(18, 0);
+        builder.Property(x => x.VatTotal).HasPrecision(18, 0);
         builder.Property(x => x.PriceCutTotal).HasPrecision(18, 0);
         builder.Property(x => x.Total).HasPrecision(18, 0);
         builder.Property(x => x.DeduplicationKey).HasMaxLength(Lengths.ShortText);
@@ -42,8 +43,8 @@ internal sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<Sales
         builder.HasIndex(x => x.PurchaseRequestId);
         builder.ToTable(t =>
         {
-            t.HasCheckConstraint("CK_SalesInvoice_Amounts", "[DiscountAmount] >= 0 AND [OtherCharges] >= 0 AND [Subtotal] >= 0 AND [PriceCutTotal] >= 0");
-            t.HasCheckConstraint("CK_SalesInvoice_Total", "[Total] >= 0 AND [Total] = [Subtotal] - [DiscountAmount] + [OtherCharges] - [PriceCutTotal]");
+            t.HasCheckConstraint("CK_SalesInvoice_Amounts", "[DiscountAmount] >= 0 AND [OtherCharges] >= 0 AND [Subtotal] >= 0 AND [VatTotal] >= 0 AND [PriceCutTotal] >= 0");
+            t.HasCheckConstraint("CK_SalesInvoice_Total", "[Total] >= 0 AND [Total] = [Subtotal] + [VatTotal] - [DiscountAmount] + [OtherCharges] - [PriceCutTotal]");
             t.HasCheckConstraint("CK_SalesInvoice_Request_Has_Customer", "[PurchaseRequestId] IS NULL OR [CustomerId] IS NOT NULL");
             t.HasCheckConstraint("CK_SalesInvoice_PayLater_Has_Customer", "[PaymentTerm] <> 'PayLater' OR [CustomerId] IS NOT NULL");
         });
@@ -70,11 +71,16 @@ internal sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<S
         builder.Property(x => x.UnitPrice).HasPrecision(18, 0);
         builder.Property(x => x.ListPrice).HasPrecision(18, 0);
         builder.Property(x => x.Amount).HasPrecision(18, 0);
+        builder.HasOne(x => x.VatRate).WithMany().HasForeignKey(x => x.VatRateId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.VatRateId);
+        builder.Property(x => x.VatRateName).HasMaxLength(50);
+        builder.Property(x => x.VatPercent).HasPrecision(5, 2);
+        builder.Property(x => x.VatAmount).HasPrecision(18, 0);
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_SalesInvoiceLine_Kg", "[Kg] > 0");
             t.HasCheckConstraint("CK_SalesInvoiceLine_Quantity", "[Quantity] > 0");
-            t.HasCheckConstraint("CK_SalesInvoiceLine_Prices", "[UnitPrice] > 0 AND [ListPrice] > 0 AND [Amount] >= 0");
+            t.HasCheckConstraint("CK_SalesInvoiceLine_Prices", "[UnitPrice] > 0 AND [ListPrice] > 0 AND [Amount] >= 0 AND [VatAmount] >= 0");
         });
     }
 }

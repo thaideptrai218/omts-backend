@@ -13,6 +13,7 @@ using OMTS.Application.Features.Sales.Products;
 using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Entities.Sales;
 
 namespace OMTS.Application.Features.Sales.Invoices;
@@ -33,11 +34,12 @@ internal sealed record SalesInvoiceOrderFacts(SalesOrder Order, IReadOnlyList<Cu
 /// <param name="Order">Null for a sale that was awaiting its transfer before invoices came from orders.</param>
 /// <param name="Standing">Where the customer stands against the debt limit; null for a walk-in customer, or while the debt warning is off.</param>
 /// <param name="AllowMoreDebtOverLimit">False: an invoice that leaves a debt for a customer over the limit is refused.</param>
+/// <param name="VatCatalogue">Every VAT rate by id, for the rate of each line; null where the rates are already on the lines (a sale saved from its VietQR transfer).</param>
 /// <param name="ReceivedTransfers">With the rest paid by transfer: what already arrived with the invoice code and no invoice, tracked, for the invoice to take.</param>
 internal sealed record SalesInvoiceFacts(
     Customer? Customer, PurchaseRequest? Request, IReadOnlyDictionary<Guid, Product> Products, IReadOnlyList<HarvestLot> Lots, Guid ZoneId, bool ByOwner, decimal DebtBefore,
     IReadOnlyDictionary<int, ResolvedLine> Resolved, SalesInvoiceOrderFacts? Order = null, CustomerDebtStanding? Standing = null, bool AllowMoreDebtOverLimit = true,
-    IReadOnlyList<CustomerPayment>? ReceivedTransfers = null)
+    IReadOnlyList<CustomerPayment>? ReceivedTransfers = null, IReadOnlyDictionary<Guid, VatRate>? VatCatalogue = null)
 {
     /// <summary>What arrived by transfer for this sale before its invoice was saved.</summary>
     public decimal ReceivedTransferAmount => ReceivedTransfers?.Sum(p => p.Amount) ?? 0m;
@@ -54,6 +56,7 @@ public sealed class SalesInvoiceFactsReader(
     IPurchaseRequestFulfilment fulfilment,
     ISalesOrderRepository orders,
     IProductRepository products,
+    IVatRateRepository vatRates,
     IHarvestLotRepository lots,
     IFarmingZoneRepository zones,
     HarvestLotStatusService lotStatuses,
@@ -153,7 +156,8 @@ public sealed class SalesInvoiceFactsReader(
         // "Chuyển khoản": the money that arrived with the invoice code before the sale was saved is taken by the invoice.
         var received = entries.Rest == SalesInvoiceRestPayment.Transfer && entries.Code is { } transferCode ? await payments.WithoutInvoiceForEditAsync(transferCode, cancellationToken) : [];
         return new SalesInvoiceFacts(
-            customer, request.Value, lineProducts.Value!, lineLots.Value!, zoneId, byOwner, debt, resolved.Value!, orderFacts, standing, policy.AllowMoreOverLimit, received);
+            customer, request.Value, lineProducts.Value!, lineLots.Value!, zoneId, byOwner, debt, resolved.Value!, orderFacts, standing, policy.AllowMoreOverLimit, received,
+            await vatRates.CatalogueAsync(cancellationToken));
     }
 
     /// <summary>

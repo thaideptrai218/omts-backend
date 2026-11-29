@@ -253,4 +253,46 @@ public sealed class PartyInvoiceRulesTests
         Assert.Equal(PickedAddress with { WardCode = 300 }, kept);
         Assert.Equal("Nowhere", text.WardName);
     }
+
+    // ---- the invoice information of a supplier is optional ----
+
+    [Theory]
+    [InlineData(InvoiceBuyerType.Individual)]
+    [InlineData(InvoiceBuyerType.Organization)]
+    public void An_invoice_section_with_only_the_buyer_type_and_the_same_as_contact_mark_is_empty(InvoiceBuyerType type) =>
+        Assert.True(new InvoiceInfoInput(type, "  ", null, "", true, AddressParts.Empty, null).IsEmpty);
+
+    [Fact]
+    public void An_invoice_section_with_a_blank_picked_address_is_still_empty()
+    {
+        var blank = new AddressParts(null, " ", null, "", " ");
+
+        Assert.True(new InvoiceInfoInput(InvoiceBuyerType.Individual, null, null, null, false, blank, null).IsEmpty);
+    }
+
+    [Theory]
+    [InlineData("Công ty ABC", null, null, null)]
+    [InlineData(null, "0100109106", null, null)]
+    [InlineData(null, null, "012345678901", null)]
+    [InlineData(null, null, null, "ketoan@abc.vn")]
+    public void Any_entry_of_the_invoice_section_makes_it_a_section_to_check(string? name, string? taxCode, string? personal, string? email) =>
+        Assert.False(new InvoiceInfoInput(InvoiceBuyerType.Organization, name, taxCode, personal, true, AddressParts.Empty, email).IsEmpty);
+
+    [Fact]
+    public void An_invoice_address_given_in_part_makes_the_section_one_to_check()
+    {
+        Assert.False(new InvoiceInfoInput(InvoiceBuyerType.Individual, null, null, null, false, new AddressParts(null, null, null, null, "Số 5"), null).IsEmpty);
+        Assert.False(new InvoiceInfoInput(InvoiceBuyerType.Individual, null, null, null, false, new AddressParts(1, "Thành phố Hà Nội", null, null, null), null).IsEmpty);
+    }
+
+    [Fact]
+    public void A_section_that_is_not_empty_is_checked_as_before_so_a_name_alone_still_asks_for_the_address()
+    {
+        var input = Input(InvoiceBuyerType.Individual, name: "Nguyễn Văn A", taxCode: null, email: null, same: true);
+
+        var (_, invalid) = Check(input, contact: AddressParts.Empty, fallback: InvoiceBuyerType.Individual, allowConsumer: false);
+
+        Assert.False(input.IsEmpty);
+        Assert.Contains("Province", invalid);
+    }
 }

@@ -14,6 +14,8 @@ public static class VatRateRules
     public const string ExemptNotDefault = "VAT_RATE_EXEMPT_NOT_DEFAULT";
     public const string InactiveNotDefault = "VAT_RATE_INACTIVE_NOT_DEFAULT";
     public const string DefaultNotDeactivated = "VAT_RATE_DEFAULT_NOT_DEACTIVATED";
+    public const string SalesDefaultNotDeactivated = "VAT_RATE_SALES_DEFAULT_NOT_DEACTIVATED";
+    public const string InactiveNotSalesDefault = "VAT_RATE_INACTIVE_NOT_SALES_DEFAULT";
 
     public static string SystemRateText(string name) => $"{name} là mức thuế của hệ thống, không thể sửa hoặc ngừng sử dụng.";
 
@@ -22,6 +24,10 @@ public static class VatRateRules
     public static string InactiveNotDefaultText(string name) => $"Mức thuế {name} đang ngừng sử dụng. Hãy dùng lại mức thuế này trước khi đặt làm mặc định.";
 
     public static string DefaultNotDeactivatedText(string name) => $"{name} đang là mức thuế mặc định. Hãy chọn mức mặc định khác trước khi ngừng sử dụng.";
+
+    public static string SalesDefaultNotDeactivatedText(string name) => $"{name} đang là mức thuế bán ra mặc định. Hãy chọn mức mặc định khác trước khi ngừng sử dụng.";
+
+    public static string InactiveNotSalesDefaultText(string name) => $"Mức thuế {name} đang ngừng sử dụng. Hãy dùng lại mức thuế này trước khi đặt làm mức thuế bán ra mặc định.";
 
     /// <summary>The rate a new supply item starts with: the active default; failing that the first active rate with a percent, and KCT as the last resort.</summary>
     public static VatRate DefaultOf(IReadOnlyDictionary<Guid, VatRate> catalogue) =>

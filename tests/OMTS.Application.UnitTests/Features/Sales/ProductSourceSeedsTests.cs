@@ -3,6 +3,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Interfaces.Storage;
 using OMTS.Application.Features.Sales.Products;
 using OMTS.Application.UnitTests.Features.Purchasing;
+using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Entities.Sales;
 
 namespace OMTS.Application.UnitTests.Features.Sales;
@@ -30,6 +31,7 @@ public sealed class ProductSourceSeedsTests
                 return seeds.Where(_ => (Guid)a[0]! == milky.Id).ToList();
             };
         }),
+        StubProxy.Create<IVatRateRepository>(h => h["CatalogueAsync"] = _ => (IReadOnlyDictionary<Guid, VatRate>)new Dictionary<Guid, VatRate>()),
         StubProxy.Create<IAccountRepository>(_ => { }),
         StubProxy.Create<IFileStorage>(_ => { }),
         new Catalog());

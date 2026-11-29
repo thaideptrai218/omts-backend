@@ -621,12 +621,14 @@ public sealed partial class SupplierService(
         InvoiceInfo? invoice = null;
         if (request.InvoiceBuyerType is not null)
         {
-            invoice = PartyInvoiceRules.Invoice(
-                new InvoiceInfoInput(
-                    request.InvoiceBuyerType, PartyInvoiceRules.First(request.InvoiceName, request.CompanyName), request.TaxCode, request.PersonalTaxId, request.InvoiceAddressSameAsContact,
-                    new AddressParts(request.InvoiceProvinceCode, request.InvoiceProvinceName, request.InvoiceWardCode, request.InvoiceWardName, request.InvoiceStreet),
-                    request.InvoiceEmail),
-                checkedContact, InvoiceBuyerType.Individual, allowConsumer: false, invalid);
+            var input = new InvoiceInfoInput(
+                request.InvoiceBuyerType, PartyInvoiceRules.First(request.InvoiceName, request.CompanyName), request.TaxCode, request.PersonalTaxId, request.InvoiceAddressSameAsContact,
+                new AddressParts(request.InvoiceProvinceCode, request.InvoiceProvinceName, request.InvoiceWardCode, request.InvoiceWardName, request.InvoiceStreet),
+                request.InvoiceEmail);
+            invoice = input.IsEmpty && request.InvoiceBuyerType is { } sentType && Enum.IsDefined(sentType) && sentType != InvoiceBuyerType.Consumer
+                // The invoice information of a supplier is optional: an empty section saves and clears what was kept. A section with any entry is checked in full.
+                ? new InvoiceInfo(InvoiceBuyerType.Individual, null, null, null, true, AddressParts.Empty, null)
+                : PartyInvoiceRules.Invoice(input, checkedContact, InvoiceBuyerType.Individual, allowConsumer: false, invalid);
         }
         else
         {

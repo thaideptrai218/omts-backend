@@ -1,5 +1,7 @@
 using OMTS.Application.Common.Messages;
+using OMTS.Application.Features.CashBook;
 using OMTS.Application.Features.ReceivingBankAccounts;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Infrastructure.Bootstrap.Demo;
 
@@ -22,9 +24,14 @@ internal sealed class DemoReceivingBankAccountStep : IDemoSeedStep
             return 0;
         }
 
-        var saved = await service.SaveAsync(
-            new SaveReceivingBankAccountRequest("970436", "000000000001", "HTX HAU VAN DON DEMO", ConfirmAccount: true, current.RowVersion),
-            cancellationToken);
+        // Bank accounts live in the cash book: the demo account is made there, then chosen as the receiving one.
+        var cashAccounts = context.Get<CashAccountService>();
+        var existing = (await cashAccounts.ListAsync(CashAccountKind.Bank, includeInactive: false, cancellationToken))
+            .FirstOrDefault(a => a.BankBin == "970436" && a.AccountNumber == "000000000001");
+        var cashAccountId = existing?.Id ?? DemoSeedContext.Ensure(
+            await cashAccounts.CreateAsync(new SaveCashAccountRequest(CashAccountKind.Bank, "970436", null, "000000000001", "HTX HAU VAN DON DEMO"), cancellationToken),
+            "creating the demo bank account").Id;
+        var saved = await service.SaveAsync(new SaveReceivingBankAccountRequest(cashAccountId, ConfirmAccount: true, current.RowVersion), cancellationToken);
         if (saved.Error?.Message.Code == MessageCodes.Debt02)
         {
             context.SkipReason = "the Payment Notification Service did not accept the account (MSG-DEBT-02). Set Payments:Provider=Fake in Development to have one.";

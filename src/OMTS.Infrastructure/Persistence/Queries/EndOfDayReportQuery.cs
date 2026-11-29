@@ -114,7 +114,7 @@ internal sealed class EndOfDayReportQuery(OmtsDbContext db) : IEndOfDayReportQue
                     CustomerName = o.Customer == null ? null : o.Customer.Name,
                     ZoneName = o.Zone == null ? null : o.Zone.Name,
                     Kg = o.Lines.Sum(l => l.Quantity * l.Factor),
-                    o.Subtotal,
+                    Subtotal = o.Subtotal + o.VatTotal,
                     o.DiscountAmount,
                 })
                 .ToListAsync(cancellationToken))
@@ -149,7 +149,7 @@ internal sealed class EndOfDayReportQuery(OmtsDbContext db) : IEndOfDayReportQue
                     CustomerName = i.Customer == null ? null : i.Customer.Name,
                     ZoneName = i.Zone.Name,
                     Kg = i.Lines.Sum(l => l.Kg),
-                    i.Subtotal,
+                    Subtotal = i.Subtotal + i.VatTotal,
                     Discount = i.DiscountAmount + i.PriceCutTotal,
                     i.OtherCharges,
                     i.Total,
@@ -196,7 +196,7 @@ internal sealed class EndOfDayReportQuery(OmtsDbContext db) : IEndOfDayReportQue
         var lines = await invoices.SelectMany(i => i.Lines)
             .Select(l => new EndOfDayLineFact(
                 l.Id, l.InvoiceId, l.Invoice.Code, l.Invoice.InvoicedAt, l.Invoice.Customer == null ? null : l.Invoice.Customer.Name, l.LineNumber, l.ProductId, l.Product.Code,
-                l.Product.Name, l.Product.CategoryId, l.Kg, l.Amount, l.Invoice.DiscountAmount + l.Invoice.PriceCutTotal))
+                l.Product.Name, l.Product.CategoryId, l.Kg, l.Amount + l.VatAmount, l.Invoice.DiscountAmount + l.Invoice.PriceCutTotal))
             .ToListAsync(cancellationToken);
         var returned = await returns.SelectMany(r => r.Lines.Select(rl => new EndOfDayReturnedLineFact(
                 r.Id, r.Code, r.CreatedAt, r.InvoiceId, r.Invoice.Code, r.Invoice.Customer == null ? null : r.Invoice.Customer.Name, rl.InvoiceLineId, rl.ReturnedKg)))
@@ -210,7 +210,7 @@ internal sealed class EndOfDayReportQuery(OmtsDbContext db) : IEndOfDayReportQue
             : await db.SalesInvoices.AsNoTracking().Where(i => missing.Contains(i.Id)).SelectMany(i => i.Lines)
                 .Select(l => new EndOfDayLineFact(
                     l.Id, l.InvoiceId, l.Invoice.Code, l.Invoice.InvoicedAt, l.Invoice.Customer == null ? null : l.Invoice.Customer.Name, l.LineNumber, l.ProductId, l.Product.Code,
-                    l.Product.Name, l.Product.CategoryId, l.Kg, l.Amount, l.Invoice.DiscountAmount + l.Invoice.PriceCutTotal))
+                    l.Product.Name, l.Product.CategoryId, l.Kg, l.Amount + l.VatAmount, l.Invoice.DiscountAmount + l.Invoice.PriceCutTotal))
                 .ToListAsync(cancellationToken);
         return new EndOfDayGoodsFacts(lines, returned, returnedInvoiceLines);
     }

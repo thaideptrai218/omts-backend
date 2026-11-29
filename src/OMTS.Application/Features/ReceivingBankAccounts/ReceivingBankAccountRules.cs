@@ -3,58 +3,45 @@ using System.Text;
 using System.Text.RegularExpressions;
 using OMTS.Application.Common.Interfaces.Payments;
 using OMTS.Application.Common.Validation;
+using OMTS.Domain.Entities.CashBook;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.ReceivingBankAccounts;
 
-/// <summary>The checks of BR-DEBT-01: the bank from the list, the VietQR format of the number, a holder name.</summary>
+/// <summary>The checks of BR-DEBT-01 on the cash account chosen to receive VietQR payments: the bank from the list, the VietQR format of the number, a holder name.</summary>
 public static partial class ReceivingBankAccountRules
 {
-    public const string BankField = "Bank";
-    public const string AccountNumberField = "Account number";
-    public const string AccountHolderField = "Account holder name";
+    /// <summary>The field of a request that names a cash account that cannot be the receiving account.</summary>
+    public const string CashAccountField = "Cash account";
 
     /// <summary>The length of the column; a real holder name is far shorter.</summary>
     public const int MaxAccountHolderName = 200;
 
     /// <summary>
     /// "The format that VietQR accepts": 1 to 19 letters or digits, the beneficiary number of NAPAS, with no spaces. The SRS
-    /// names no rule of its own (PM question). Case is kept: the bank decides whether it matters.
+    /// names no rule of its own (PM question). Case is kept: the bank decides whether it matters. It is also what may be typed for a bank account number in the cash book and on a customer
+    /// profile (the demo account is DEMO00000001).
     /// </summary>
     public static bool IsValidAccountNumber(string? number) => number is not null && AccountNumberPattern().IsMatch(number);
 
     /// <summary>
-    /// What a user may type from now on: 1 to 19 digits (tester report of 28/11/2026: a bank account number takes no letters).
-    /// <see cref="IsValidAccountNumber"/> stays wider so that an account stored before keeps its VietQR codes.
+    /// The account the Payment Notification Service is asked to accept, read from a cash account (the cash book is where bank accounts are kept): the bank from the list, a number the VietQR code
+    /// takes and a holder name, the holder in capitals as banks print it. Null when the cash account cannot receive VietQR payments: an e-wallet, one with no bank of the list, a number or a holder
+    /// name that is not valid. An inactive account is refused by the caller, which names the other reason.
     /// </summary>
-    public static bool IsEnterableAccountNumber(string? number) => IsValidAccountNumber(number) && number!.All(char.IsAsciiDigit);
-
-    /// <summary>The normalised account (holder name in capitals, as banks print it) and every invalid field, in form order.</summary>
-    public static (ReceivingAccountToAccept Account, IReadOnlyList<string> Invalid) Read(SaveReceivingBankAccountRequest request)
+    public static ReceivingAccountToAccept? Of(CashAccount account)
     {
-        var invalid = new List<string>();
-
-        var bank = BankCatalog.FindByBin(request.BankBin?.Trim());
-        if (bank is null)
-        {
-            invalid.Add(BankField);
-        }
-
-        var number = request.AccountNumber?.Trim() ?? string.Empty;
-        if (!IsEnterableAccountNumber(number))
-        {
-            invalid.Add(AccountNumberField);
-        }
-
-        // A bank detail is refused rather than changed unseen: a control, format or line-break character inside the name is
-        // MSG-GEN-01. A direction mark, for one, shows the MSG-DEBT-01 question in another order than the name sent to the service.
-        var entered = request.AccountHolderName?.Trim() ?? string.Empty;
+        var bank = account.Kind == CashAccountKind.Bank ? BankCatalog.FindByBin(account.BankBin) : null;
+        var number = account.AccountNumber.Trim();
+        // A bank detail is refused rather than changed unseen: a control, format or line-break character inside the name would show the MSG-DEBT-01 question in another order than the name sent to the service.
+        var entered = account.HolderName.Trim();
         var holder = DisplayNames.Normalize(entered);
-        if (holder.Length > MaxAccountHolderName || entered.EnumerateRunes().Any(HidesWhatIsRead) || HasNothingToRead(holder))
+        if (bank is null || !IsValidAccountNumber(number) || holder.Length is 0 or > MaxAccountHolderName || entered.EnumerateRunes().Any(HidesWhatIsRead) || HasNothingToRead(holder))
         {
-            invalid.Add(AccountHolderField);
+            return null;
         }
 
-        return (new ReceivingAccountToAccept(bank?.Bin ?? string.Empty, bank?.ShortName ?? string.Empty, number, holder.ToUpperInvariant()), invalid);
+        return new ReceivingAccountToAccept(bank.Bin, bank.ShortName, number, holder.ToUpperInvariant());
     }
 
     private static bool HidesWhatIsRead(Rune rune) => Rune.GetUnicodeCategory(rune)

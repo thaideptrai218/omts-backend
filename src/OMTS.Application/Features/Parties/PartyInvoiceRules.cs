@@ -21,7 +21,17 @@ public sealed record AddressParts(int? ProvinceCode, string? ProvinceName, int? 
 
 /// <summary>The invoice entries of a request, as sent.</summary>
 public sealed record InvoiceInfoInput(
-    InvoiceBuyerType? BuyerType, string? Name, string? TaxCode, string? PersonalTaxId, bool? AddressSameAsContact, AddressParts Address, string? Email);
+    InvoiceBuyerType? BuyerType, string? Name, string? TaxCode, string? PersonalTaxId, bool? AddressSameAsContact, AddressParts Address, string? Email)
+{
+    /// <summary>
+    /// No entry of the invoice information is given: no name, tax code, personal tax number, email or invoice address. The buyer type and the "same as contact" mark alone are not entries, since a form sends them
+    /// with defaults. A supplier with an empty invoice section saves; a customer never asks this (its invoice rules are unchanged).
+    /// </summary>
+    public bool IsEmpty =>
+        string.IsNullOrWhiteSpace(Name) && string.IsNullOrWhiteSpace(TaxCode) && string.IsNullOrWhiteSpace(PersonalTaxId) && string.IsNullOrWhiteSpace(Email)
+        && Address.ProvinceCode is null && string.IsNullOrWhiteSpace(Address.ProvinceName) && Address.WardCode is null && string.IsNullOrWhiteSpace(Address.WardName)
+        && string.IsNullOrWhiteSpace(Address.Street);
+}
 
 /// <summary>The invoice entries after the checks: what the buyer type does not use is empty.</summary>
 public sealed record InvoiceInfo(

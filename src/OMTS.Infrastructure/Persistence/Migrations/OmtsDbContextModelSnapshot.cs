@@ -2627,6 +2627,12 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<DateTimeOffset?>("ReceivingAcceptedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReceivingCashAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2659,6 +2665,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ReceivingCashAccountId");
 
                     b.HasIndex("TaxCode")
                         .IsUnique()
@@ -6816,6 +6824,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsExempt")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsSalesDefault")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsSystem")
                         .HasColumnType("bit");
 
@@ -6858,6 +6869,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             IsActive = true,
                             IsDefault = false,
                             IsExempt = true,
+                            IsSalesDefault = true,
                             IsSystem = true,
                             Name = "KCT",
                             RowVersion = new byte[0],
@@ -6870,6 +6882,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             IsActive = true,
                             IsDefault = false,
                             IsExempt = false,
+                            IsSalesDefault = false,
                             IsSystem = false,
                             Name = "0%",
                             Percent = 0m,
@@ -6883,6 +6896,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             IsActive = true,
                             IsDefault = false,
                             IsExempt = false,
+                            IsSalesDefault = false,
                             IsSystem = false,
                             Name = "5%",
                             Percent = 5m,
@@ -6896,6 +6910,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             IsActive = true,
                             IsDefault = false,
                             IsExempt = false,
+                            IsSalesDefault = false,
                             IsSystem = false,
                             Name = "8%",
                             Percent = 8m,
@@ -6909,6 +6924,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             IsActive = true,
                             IsDefault = true,
                             IsExempt = false,
+                            IsSalesDefault = false,
                             IsSystem = false,
                             Name = "10%",
                             Percent = 10m,
@@ -7522,6 +7538,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid>("SalesVatRateId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal?>("SizeMaxCm")
                         .HasPrecision(4, 1)
                         .HasColumnType("decimal(4,1)");
@@ -7561,6 +7580,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Name")
                         .IsUnique();
+
+                    b.HasIndex("SalesVatRateId");
 
                     b.HasIndex("StatusId");
 
@@ -8422,6 +8443,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal>("VatTotal")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
                     b.Property<Guid>("ZoneId")
                         .HasColumnType("uniqueidentifier");
 
@@ -8458,13 +8483,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("SalesInvoices", t =>
                         {
-                            t.HasCheckConstraint("CK_SalesInvoice_Amounts", "[DiscountAmount] >= 0 AND [OtherCharges] >= 0 AND [Subtotal] >= 0 AND [PriceCutTotal] >= 0");
+                            t.HasCheckConstraint("CK_SalesInvoice_Amounts", "[DiscountAmount] >= 0 AND [OtherCharges] >= 0 AND [Subtotal] >= 0 AND [VatTotal] >= 0 AND [PriceCutTotal] >= 0");
 
                             t.HasCheckConstraint("CK_SalesInvoice_PayLater_Has_Customer", "[PaymentTerm] <> 'PayLater' OR [CustomerId] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_SalesInvoice_Request_Has_Customer", "[PurchaseRequestId] IS NULL OR [CustomerId] IS NOT NULL");
 
-                            t.HasCheckConstraint("CK_SalesInvoice_Total", "[Total] >= 0 AND [Total] = [Subtotal] - [DiscountAmount] + [OtherCharges] - [PriceCutTotal]");
+                            t.HasCheckConstraint("CK_SalesInvoice_Total", "[Total] >= 0 AND [Total] = [Subtotal] + [VatTotal] - [DiscountAmount] + [OtherCharges] - [PriceCutTotal]");
                         });
                 });
 
@@ -8534,6 +8559,21 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)");
 
+                    b.Property<decimal>("VatAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<decimal?>("VatPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<Guid?>("VatRateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("VatRateName")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("HarvestLotId");
@@ -8542,6 +8582,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SalesOrderLineId");
 
+                    b.HasIndex("VatRateId");
+
                     b.HasIndex("InvoiceId", "LineNumber")
                         .IsUnique();
 
@@ -8549,7 +8591,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_SalesInvoiceLine_Kg", "[Kg] > 0");
 
-                            t.HasCheckConstraint("CK_SalesInvoiceLine_Prices", "[UnitPrice] > 0 AND [ListPrice] > 0 AND [Amount] >= 0");
+                            t.HasCheckConstraint("CK_SalesInvoiceLine_Prices", "[UnitPrice] > 0 AND [ListPrice] > 0 AND [Amount] >= 0 AND [VatAmount] >= 0");
 
                             t.HasCheckConstraint("CK_SalesInvoiceLine_Quantity", "[Quantity] > 0");
                         });
@@ -8696,6 +8738,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal>("VatTotal")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
                     b.Property<Guid?>("ZoneId")
                         .HasColumnType("uniqueidentifier");
 
@@ -8730,7 +8776,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("SalesOrders", t =>
                         {
-                            t.HasCheckConstraint("CK_SalesOrder_Amounts", "[DiscountAmount] >= 0 AND [Subtotal] >= 0 AND [Total] >= 0 AND [DiscountAmount] <= [Subtotal] AND [Total] = [Subtotal] - [DiscountAmount]");
+                            t.HasCheckConstraint("CK_SalesOrder_Amounts", "[DiscountAmount] >= 0 AND [Subtotal] >= 0 AND [VatTotal] >= 0 AND [Total] >= 0 AND [DiscountAmount] <= [Subtotal] AND [Total] = [Subtotal] + [VatTotal] - [DiscountAmount]");
                         });
                 });
 
@@ -8801,15 +8847,32 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)");
 
+                    b.Property<decimal>("VatAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<decimal?>("VatPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<Guid?>("VatRateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("VatRateName")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("VatRateId");
 
                     b.HasIndex("OrderId", "LineNumber");
 
                     b.ToTable("SalesOrderLines", t =>
                         {
-                            t.HasCheckConstraint("CK_SalesOrderLine_Amounts", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Amount] >= 0");
+                            t.HasCheckConstraint("CK_SalesOrderLine_Amounts", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Amount] >= 0 AND [VatAmount] >= 0");
                         });
                 });
 
@@ -9908,43 +9971,12 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.Cooperative", b =>
                 {
-                    b.OwnsOne("OMTS.Domain.Entities.Identity.ReceivingBankAccount", "BankAccount", b1 =>
-                        {
-                            b1.Property<Guid>("CooperativeId")
-                                .HasColumnType("uniqueidentifier");
+                    b.HasOne("OMTS.Domain.Entities.CashBook.CashAccount", "ReceivingCashAccount")
+                        .WithMany()
+                        .HasForeignKey("ReceivingCashAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
-                            b1.Property<DateTimeOffset>("AcceptedAt")
-                                .HasColumnType("datetimeoffset");
-
-                            b1.Property<string>("AccountHolderName")
-                                .IsRequired()
-                                .HasMaxLength(200)
-                                .HasColumnType("nvarchar(200)");
-
-                            b1.Property<string>("AccountNumber")
-                                .IsRequired()
-                                .HasMaxLength(50)
-                                .HasColumnType("nvarchar(50)");
-
-                            b1.Property<string>("BankBin")
-                                .IsRequired()
-                                .HasMaxLength(6)
-                                .HasColumnType("nvarchar(6)");
-
-                            b1.Property<string>("BankName")
-                                .IsRequired()
-                                .HasMaxLength(200)
-                                .HasColumnType("nvarchar(200)");
-
-                            b1.HasKey("CooperativeId");
-
-                            b1.ToTable("Cooperatives");
-
-                            b1.WithOwner()
-                                .HasForeignKey("CooperativeId");
-                        });
-
-                    b.Navigation("BankAccount");
+                    b.Navigation("ReceivingCashAccount");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.CooperativeCertification", b =>
@@ -11185,6 +11217,12 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("OMTS.Domain.Entities.Purchasing.VatRate", "SalesVatRate")
+                        .WithMany()
+                        .HasForeignKey("SalesVatRateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("OMTS.Domain.Entities.Platform.Status", "Status")
                         .WithMany()
                         .HasForeignKey("StatusId")
@@ -11192,6 +11230,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+
+                    b.Navigation("SalesVatRate");
 
                     b.Navigation("Status");
                 });
@@ -11499,6 +11539,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SalesOrderLineId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("OMTS.Domain.Entities.Purchasing.VatRate", "VatRate")
+                        .WithMany()
+                        .HasForeignKey("VatRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("HarvestLot");
 
                     b.Navigation("Invoice");
@@ -11506,6 +11551,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("SalesOrderLine");
+
+                    b.Navigation("VatRate");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesInvoicePriceCut", b =>
@@ -11612,9 +11659,16 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OMTS.Domain.Entities.Purchasing.VatRate", "VatRate")
+                        .WithMany()
+                        .HasForeignKey("VatRateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Order");
 
                     b.Navigation("Product");
+
+                    b.Navigation("VatRate");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesReturn", b =>
