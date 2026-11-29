@@ -90,7 +90,8 @@ public sealed record SeedingRecordView(
     string? ResponsibleName = null,
     Guid? WorkDayPlanId = null,
     string? WorkDayPlanCode = null,
-    Guid? NurseryBatchId = null);
+    Guid? NurseryBatchId = null,
+    string? NurseryCode = null);
 
 /// <summary>Answer of a saved session.</summary>
 /// <param name="OfferMarkComplete">No lane In Use is left Not seeded and the seeding is not yet marked complete (CYCLE-02.0 step 7).</param>

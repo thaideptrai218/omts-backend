@@ -21,6 +21,7 @@ public sealed record SeedingFigures(int LaneCount, int SeededCount, IReadOnlyLis
 public sealed class SeedingViews(
     IAccountRepository accounts,
     IWorkDayPlanRepository workPlans,
+    INurseryBatchRepository nurseries,
     Workforce.RecordCrewAttendance crewAttendance,
     PermissionService permissions,
     ICurrentUser currentUser,
@@ -52,7 +53,8 @@ public sealed class SeedingViews(
     {
         var names = await accounts.GetDisplayNamesAsync([record.RecordedByAccountId], cancellationToken);
         var planCodes = await PlanCodesAsync([record], cancellationToken);
-        return await ViewOneAsync(record, record.Cycle, names.GetValueOrDefault(record.RecordedByAccountId), await AccessAsync(cancellationToken), states, planCodes, cancellationToken);
+        var batchCodes = await BatchCodesAsync([record], cancellationToken);
+        return await ViewOneAsync(record, record.Cycle, names.GetValueOrDefault(record.RecordedByAccountId), await AccessAsync(cancellationToken), states, planCodes, batchCodes, cancellationToken);
     }
 
     /// <summary>The sessions of the cycle, which comes with its raft and zone, as they were read.</summary>
@@ -62,10 +64,11 @@ public sealed class SeedingViews(
         var names = await accounts.GetDisplayNamesAsync(records.Select(r => r.RecordedByAccountId).Distinct().ToList(), cancellationToken);
         var access = await AccessAsync(cancellationToken);
         var planCodes = await PlanCodesAsync(records, cancellationToken);
+        var batchCodes = await BatchCodesAsync(records, cancellationToken);
         var views = new List<SeedingRecordView>(records.Count);
         foreach (var record in records)
         {
-            views.Add(await ViewOneAsync(record, cycle, names.GetValueOrDefault(record.RecordedByAccountId), access, states, planCodes, cancellationToken));
+            views.Add(await ViewOneAsync(record, cycle, names.GetValueOrDefault(record.RecordedByAccountId), access, states, planCodes, batchCodes, cancellationToken));
         }
 
         return views;
@@ -75,9 +78,13 @@ public sealed class SeedingViews(
     private Task<IReadOnlyDictionary<Guid, string>> PlanCodesAsync(IEnumerable<SeedingRecord> records, CancellationToken cancellationToken) =>
         workPlans.CodesAsync(records.Select(r => r.WorkDayPlanId).OfType<Guid>().ToList(), cancellationToken);
 
+    /// <summary>The codes of the nursery batches the sessions took their seed from, in one query.</summary>
+    private Task<IReadOnlyDictionary<Guid, string>> BatchCodesAsync(IEnumerable<SeedingRecord> records, CancellationToken cancellationToken) =>
+        nurseries.CodesAsync(records.Select(r => r.NurseryBatchId).OfType<Guid>().ToList(), cancellationToken);
+
     private async Task<SeedingRecordView> ViewOneAsync(
         SeedingRecord record, CultivationCycle cycle, string? recordedBy, AccountAccess? access, IReadOnlyDictionary<Guid, LaneState> states, IReadOnlyDictionary<Guid, string> planCodes,
-        CancellationToken cancellationToken)
+        IReadOnlyDictionary<Guid, string> batchCodes, CancellationToken cancellationToken)
     {
         var raft = cycle.Raft;
         var inALot = record.Lanes.Any(l => states.TryGetValue(l.LaneId, out var state) && SeedingLaneRules.IsInAHarvestLot(state));
@@ -111,7 +118,8 @@ public sealed class SeedingViews(
             record.ResponsibleAccountId is { } responsible ? (await accounts.GetDisplayNamesAsync([responsible], cancellationToken)).GetValueOrDefault(responsible) : null,
             record.WorkDayPlanId,
             record.WorkDayPlanId is { } planId ? planCodes.GetValueOrDefault(planId) : null,
-            record.NurseryBatchId);
+            record.NurseryBatchId,
+            record.NurseryBatchId is { } batchId ? batchCodes.GetValueOrDefault(batchId) : null);
     }
 
     /// <summary>MSG-GEN-05 "Seeding session saved.", and the offer to mark the seeding complete when no lane is left Not seeded (CYCLE-02.0 step 7).</summary>
