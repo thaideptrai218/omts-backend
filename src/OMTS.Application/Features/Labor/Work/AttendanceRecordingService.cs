@@ -99,6 +99,24 @@ public sealed class AttendanceRecordingService(
         return row with { Message = recorded.Value!.Message.Text, MessageCode = recorded.Value.Message.Code };
     }
 
+    /// <summary>
+    /// A check-in or a check-out of the person of <paramref name="assignment"/> on a work-day plan (owner decision of 29/11/2026): <see cref="AttendanceMethod.PlanCode"/> when
+    /// the person scanned the code of the plan in the employee app, <see cref="AttendanceMethod.Manual"/> when the person in charge recorded it. The caller checked the plan,
+    /// its day and the person; the rules of a check-in or check-out (the plan has its people for a check-in, the pay period, the two times in order) are those of LABOR-04.
+    /// </summary>
+    internal async Task<Result<RecordedTime>> RecordOnPlanAsync(WorkAssignment assignment, bool isCheckIn, AttendanceMethod method, CancellationToken cancellationToken)
+    {
+        var periods = await assignments.ListOfEmployeesAsync([assignment.EmployeeId], assignment.Date, cancellationToken);
+        var current = periods.Count == 0 ? assignment : periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last();
+        if (isCheckIn && await planGates.CheckInAsync([current], cancellationToken) is { } noPlan)
+        {
+            return noPlan;
+        }
+
+        var employee = (await employeeReader.GetForWorkAsync([assignment.EmployeeId], cancellationToken))[0];
+        return await RecordAsync(employee, assignment.Date, isCheckIn, new RecordAttendanceRequest(null), current.ZoneId, cancellationToken, method: method);
+    }
+
     private async Task<bool> IsOpenOvernightShiftAsync(WorkAssignment assignment, bool isCheckIn, DateOnly today, CancellationToken cancellationToken)
     {
         if (isCheckIn || assignment.Date != today.AddDays(-1))
@@ -244,7 +262,9 @@ public sealed class AttendanceRecordingService(
 
         var time = at ?? WorkRules.Now(timeProvider);
         var record = await attendances.GetAsync(employee.Id, day, cancellationToken);
-        var account = currentUser.AccountId ?? throw new InvalidOperationException("Attendance is recorded by a logged-in user.");
+        // A scan of the code of a plan comes from the employee app, which has no account: the time is the employee's own.
+        var account = currentUser.AccountId
+            ?? (method == AttendanceMethod.PlanCode ? null : throw new InvalidOperationException("Attendance is recorded by a logged-in user."));
         if (isCheckIn && record?.CheckInAt is { } checkIn)
         {
             return Recorded(employee, "check-in", checkIn);
@@ -333,5 +353,5 @@ public sealed class AttendanceRecordingService(
 
     private static object Snapshot(Attendance a) => new { a.Date, a.CheckInAt, a.CheckOutAt, a.CheckInMethod, a.CheckOutMethod };
 
-    private sealed record RecordedTime(Attendance Attendance, UserMessage Message);
+    internal sealed record RecordedTime(Attendance Attendance, UserMessage Message);
 }

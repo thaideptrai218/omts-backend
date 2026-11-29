@@ -49,6 +49,15 @@ public sealed class WorkDayPlanAccess(WorkPlanAccessService workPlanAccess, IWor
         who.IsCooperativeOwner || plan.Kind != WorkDayPlanKind.Harvest && MaySee(who, plan)
             && who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Edit, PermissionScope.ZoneScoped, plan.ZoneId);
 
+    /// <summary>
+    /// Điểm danh (owner decision of 29/11/2026): the person in charge of the plan shows its attendance codes and records a time by hand for one of its people; the Owner
+    /// does it for any plan.
+    /// </summary>
+    public static bool MayTakeAttendance(AccountAccess who, WorkDayPlan plan) => who.IsCooperativeOwner || plan.ResponsibleAccountId == who.AccountId;
+
+    /// <summary>Attendance is taken on a plan that has its people or has started; not while it is staffed, nor once it is completed or cancelled.</summary>
+    public static bool TakesAttendance(WorkDayPlanStatus status) => status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress;
+
     /// <summary>A plan of a line of a harvest plan is cancelled with its line; a harvest plan made for a purchase request is cancelled by the Owner, or with its request.</summary>
     public static bool MayCancel(AccountAccess who, WorkDayPlan plan) =>
         plan.Kind == WorkDayPlanKind.Harvest

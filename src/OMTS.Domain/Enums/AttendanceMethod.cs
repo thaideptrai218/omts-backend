@@ -17,4 +17,7 @@ public enum AttendanceMethod
 
     /// <summary>Entered by the Cooperative Owner with a reason (LABOR-04.4).</summary>
     Correction,
+
+    /// <summary>The employee scanned the QR code the person in charge of the work-day plan showed for the check-in or the check-out (owner decision of 29/11/2026).</summary>
+    PlanCode,
 }

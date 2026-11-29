@@ -4,6 +4,7 @@ using OMTS.Api.Common;
 using OMTS.Api.Extensions;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Labor.Work;
+using OMTS.Application.Features.WorkDayPlans;
 
 namespace OMTS.Api.Controllers;
 
@@ -15,8 +16,17 @@ namespace OMTS.Api.Controllers;
 [ApiController]
 [Route("api/me")]
 [Authorize(AuthenticationSchemes = EmployeeAppAuthentication.Scheme)]
-public sealed class MeWorkforceController(WorkQueryService queries, EmployeeRequestService requests) : ControllerBase
+public sealed class MeWorkforceController(WorkQueryService queries, EmployeeRequestService requests, WorkDayPlanAttendanceService planAttendance) : ControllerBase
 {
+    /// <summary>
+    /// Điểm danh (owner decision of 29/11/2026): the employee scanned the QR code the person in charge of a work-day plan showed; the check-in or check-out it stands for
+    /// is recorded for the employee, a confirmed person of the plan. Body: <c>code</c>. 400 on QR code for a code that is not current, on Plan member for a person not on the plan.
+    /// </summary>
+    [HttpPost("attendance-scans")]
+    [ProducesResponseType<PlanAttendanceScanned>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ScanAttendance(ScanPlanAttendance request, CancellationToken cancellationToken) =>
+        (await planAttendance.ScanAsync(request, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>LABOR-08: own assignments, attendance days with the hours of each job type, and requests from <c>from</c> to <c>to</c> (at most 62 days).</summary>
     [HttpGet("workforce")]
     [ProducesResponseType<MyWork>(StatusCodes.Status200OK)]

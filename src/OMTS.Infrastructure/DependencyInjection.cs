@@ -205,6 +205,7 @@ public static class DependencyInjection
         services.AddSessionRevocation(configuration);
         services.AddSingleton<IVerificationCodeHasher, HmacVerificationCodeHasher>();
         services.AddSingleton<IAttendanceQrCodes, HmacAttendanceQrCodes>();
+        services.AddSingleton<IPlanAttendanceCodes, HmacPlanAttendanceCodes>();
         services.AddOptions<VerificationLimitOptions>().Bind(configuration.GetSection(VerificationLimitOptions.SectionName));
         services.AddOptions<OMTS.Application.Features.Purchasing.Payments.SupplierSmsBudgetOptions>().Bind(configuration.GetSection(OMTS.Application.Features.Purchasing.Payments.SupplierSmsBudgetOptions.SectionName));
         services.AddSingleton<IPasswordHasher, PasswordHasher>();

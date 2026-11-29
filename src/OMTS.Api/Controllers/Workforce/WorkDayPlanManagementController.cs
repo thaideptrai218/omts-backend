@@ -16,8 +16,40 @@ namespace OMTS.Api.Controllers.Workforce;
 [ApiController]
 [Authorize]
 [Route("api/work-day-plans")]
-public sealed class WorkDayPlanManagementController(WorkDayPlanCrudService plans, WorkDayPlanStaffingService staffing, WorkDayPlanOutsiderService outsiders) : ControllerBase
+public sealed class WorkDayPlanManagementController(
+    WorkDayPlanCrudService plans, WorkDayPlanStaffingService staffing, WorkDayPlanOutsiderService outsiders, WorkDayPlanAttendanceService attendance) : ControllerBase
 {
+    /// <summary>
+    /// Điểm danh (owner decision of 29/11/2026): a QR code for the check-in (<c>action=CheckIn</c>) or the check-out (<c>action=CheckOut</c>) of the plan, for its people to
+    /// scan in the employee app. The person in charge of the plan or the Owner, on the day of a plan Ready or In progress; the code works 30 seconds, so the app asks for the
+    /// next one before <c>expiresAt</c>.
+    /// </summary>
+    [HttpGet("{id:guid}/attendance-code")]
+    [ProducesResponseType<PlanAttendanceCodeView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> AttendanceCode(Guid id, string? action, CancellationToken cancellationToken) =>
+        (await attendance.IssueCodeAsync(id, action, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Điểm danh from the Mini App (owner decision of 29/11/2026): the caller, whose account is linked to an employee profile, scanned the QR code the person in charge of a
+    /// plan showed; the check-in or check-out it stands for is recorded for the caller. Body: <c>code</c>. The employee app sends the same to <c>POST api/me/attendance-scans</c>.
+    /// </summary>
+    [HttpPost("attendance-scans")]
+    [ProducesResponseType<PlanAttendanceScanned>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ScanAttendance(ScanPlanAttendance request, CancellationToken cancellationToken) =>
+        (await attendance.ScanAsync(request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>The person in charge records the check-in of a confirmed person of the plan by hand (for one who cannot scan); answers the plan.</summary>
+    [HttpPost("{id:guid}/members/{memberId:guid}/check-in")]
+    [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> MemberCheckIn(Guid id, Guid memberId, CancellationToken cancellationToken) =>
+        (await attendance.RecordForMemberAsync(id, memberId, isCheckIn: true, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>The person in charge records the check-out of a confirmed person of the plan by hand; answers the plan.</summary>
+    [HttpPost("{id:guid}/members/{memberId:guid}/check-out")]
+    [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> MemberCheckOut(Guid id, Guid memberId, CancellationToken cancellationToken) =>
+        (await attendance.RecordForMemberAsync(id, memberId, isCheckIn: false, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>
     /// The plans of the days <c>from</c> to <c>to</c> (at most 62 days) in the zones of <c>zoneIds</c> (the header zone filter; none = every zone the caller sees), by date then code, without members. The reads (this list, the
     /// plan and <c>day-options</c>) are open to the Owner, a Zone Manager (WORK_ASSIGNMENTS in some zone) and the Accountant (read only); the service answers 403 to anyone else.

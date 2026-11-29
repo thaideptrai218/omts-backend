@@ -23,12 +23,17 @@ public sealed record WorkDayPlanAccountRef(Guid Id, string Name);
 public sealed record WorkDayPlanStaffingView(int Required, int Confirmed, int Outsiders, int Present, int Missing, int Invited, bool Full);
 
 /// <summary>What the caller may do with the plan now.</summary>
-public sealed record WorkDayPlanAllowed(bool CanEdit, bool CanCancel, bool CanComplete, bool CanStaff, bool CanSetRequiredPeople, bool CanPayOutsiders);
+/// <param name="CanTakeAttendance">The caller shows the attendance codes and records times by hand: the person in charge or the Owner, on the day of a plan Ready or In progress (owner decision of 29/11/2026).</param>
+public sealed record WorkDayPlanAllowed(bool CanEdit, bool CanCancel, bool CanComplete, bool CanStaff, bool CanSetRequiredPeople, bool CanPayOutsiders, bool CanTakeAttendance = false);
 
-/// <summary>One person of a plan. <c>hasAccount</c>: the employee could answer in an app; <c>assignmentId</c>: the work assignment a confirmed member has.</summary>
+/// <summary>
+/// One person of a plan. <c>hasAccount</c>: the employee could answer in an app; <c>assignmentId</c>: the work assignment a confirmed member has. <c>checkInAt</c> and
+/// <c>checkOutAt</c>: the times recorded for the person on the day of the plan, scanned or by hand, with how (<c>checkInMethod</c>, <c>checkOutMethod</c>).
+/// </summary>
 public sealed record WorkDayMemberView(
     Guid Id, Guid EmployeeId, string? Code, string Name, string? PhoneNumber, WorkDayMemberState State, DateTimeOffset InvitedAt, DateTimeOffset? Deadline,
-    DateTimeOffset? RespondedAt, string? Reason, string? ConfirmedBy, bool HasAccount, Guid? AssignmentId, string RowVersion);
+    DateTimeOffset? RespondedAt, string? Reason, string? ConfirmedBy, bool HasAccount, Guid? AssignmentId, string RowVersion,
+    DateTimeOffset? CheckInAt = null, DateTimeOffset? CheckOutAt = null, AttendanceMethod? CheckInMethod = null, AttendanceMethod? CheckOutMethod = null);
 
 /// <summary>People hired outside the system for the day. <c>cashVoucherId</c> and <c>cashVoucherCode</c> are set once the line is paid.</summary>
 public sealed record PlanOutsiderHireView(
