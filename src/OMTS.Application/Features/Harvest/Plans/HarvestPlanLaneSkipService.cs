@@ -26,7 +26,7 @@ public sealed class HarvestPlanLaneSkipService(
 {
     public async Task<Result<HarvestPlanView>> SkipAsync(Guid planId, Guid lineId, SkipHarvestPlanLanesRequest request, CancellationToken cancellationToken)
     {
-        var read = await ReadAsync(planId, lineId, p => HarvestPlanRules.AllowsHarvest(p.StatusId, p.Executor), cancellationToken);
+        var read = await ReadAsync(planId, lineId, p => HarvestPlanRules.AllowsHarvest(p.StatusId), cancellationToken);
         if (!read.IsSuccess)
         {
             return read.Error!;
@@ -79,7 +79,7 @@ public sealed class HarvestPlanLaneSkipService(
     /// <summary>Puts lanes left out back to be harvested, while the line has no lot. Not told to anyone.</summary>
     public async Task<Result<HarvestPlanView>> UnskipAsync(Guid planId, Guid lineId, SkipHarvestPlanLanesRequest request, CancellationToken cancellationToken)
     {
-        var read = await ReadAsync(planId, lineId, p => HarvestPlanRules.AllowsUnskip(p.StatusId, p.Executor), cancellationToken);
+        var read = await ReadAsync(planId, lineId, p => HarvestPlanRules.AllowsUnskip(p.StatusId), cancellationToken);
         if (!read.IsSuccess)
         {
             return read.Error!;

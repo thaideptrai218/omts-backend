@@ -111,7 +111,7 @@ public sealed class HarvestPlanService(
 
     // ---- Changing ----
 
-    /// <summary>Replaces the header, the orders and the lines of a plan that is not over. After the hand-over, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03).</summary>
+    /// <summary>Replaces the header, the orders and the lines of a plan that is not over. Once confirmed, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03).</summary>
     public async Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
@@ -201,7 +201,7 @@ public sealed class HarvestPlanService(
             // Lines taken out or added can finish the plan, or leave one open; a zone a line was added in is told, as the plan was handed over before it was there.
             progress.Settle(plan, allDoneBefore);
             var brought = HarvestPlanAccess.ZoneIdsOf(plan).Except(zonesBefore).ToList();
-            if (brought.Count > 0 && plan.Executor == HarvestPlanExecutor.ZoneManager)
+            if (brought.Count > 0)
             {
                 await notifier.AssignedAsync(plan, brought, currentUser.AccountId!.Value, cancellationToken);
             }
@@ -222,7 +222,7 @@ public sealed class HarvestPlanService(
     }
 
     /// <summary>"Giao QLV": the Draft is handed to the Zone Managers of its zone, who are told. Every raft needs an Open cycle, and no lane may wait in another open plan.</summary>
-    public async Task<Result<HarvestPlanSaved>> AssignAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken)
+    public async Task<Result<HarvestPlanSaved>> ConfirmAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
         if (plan is null || !await access.MayReadAsync(plan, cancellationToken))
@@ -235,15 +235,9 @@ public sealed class HarvestPlanService(
             return AppError.Forbidden;
         }
 
-        if (!HarvestPlanRules.AllowsAssign(plan.StatusId))
+        if (!HarvestPlanRules.AllowsConfirm(plan.StatusId))
         {
             return WrongStatus(plan);
-        }
-
-        var executor = request.Executor ?? HarvestPlanExecutor.ZoneManager;
-        if (!Enum.IsDefined(executor))
-        {
-            return AppError.Invalid("Executor");
         }
 
         if (request.RowVersion is not null && await rowVersions.CheckAsync(plan, request.RowVersion, cancellationToken) is { } conflict)
@@ -280,15 +274,10 @@ public sealed class HarvestPlanService(
         var me = currentUser.AccountId!.Value;
         plan.AssignedAt = timeProvider.GetUtcNow();
         plan.AssignedByAccountId = me;
-        plan.Executor = executor;
         await workPlans.ApplyExecutorAsync(plan, cancellationToken);
         progress.Move(plan, StatusIds.HarvestPlan.Assigned);
-        audit.Record(new AuditEntry("HarvestPlan.ExecutorSet", RecordType) { RecordId = plan.Id, RecordCode = plan.Code, After = new { Executor = executor.ToString() } });
-        // A plan the Owner harvests himself is not handed to anyone: the Zone Managers are not told and never see it.
-        if (executor == HarvestPlanExecutor.ZoneManager)
-        {
-            await notifier.AssignedAsync(plan, HarvestPlanAccess.ZoneIdsOf(plan), me, cancellationToken);
-        }
+        audit.Record(new AuditEntry("HarvestPlan.Confirmed", RecordType) { RecordId = plan.Id, RecordCode = plan.Code });
+        await notifier.AssignedAsync(plan, HarvestPlanAccess.ZoneIdsOf(plan), me, cancellationToken);
 
         if (await SaveAsync(plan, cancellationToken) is { } error)
         {
@@ -298,47 +287,11 @@ public sealed class HarvestPlanService(
         return await SavedAsync(plan.Id, cancellationToken);
     }
 
-    /// <summary>"Hoàn thành": only the Owner, only a plan a Zone Manager handed over ("Bàn giao": every line has its lot or all its lanes left out). The system never completes a plan by itself.</summary>
-    public async Task<Result<HarvestPlanSaved>> FinishAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken)
-    {
-        var plan = await plans.GetForEditAsync(planId, cancellationToken);
-        if (plan is null || !await access.MayReadAsync(plan, cancellationToken))
-        {
-            return AppError.NotFound;
-        }
+    /// <summary>The Owner's manual "Hoàn thành" is gone: a plan completes by itself when every line is done. 409 HARVEST_PLAN_AUTOMATIC, nothing changed.</summary>
+    public Task<Result<HarvestPlanSaved>> FinishAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<Result<HarvestPlanSaved>>(HarvestPlanHandoverService.Finish());
 
-        if (!await access.IsOwnerAsync(cancellationToken))
-        {
-            return AppError.Forbidden;
-        }
-
-        if (!HarvestPlanRules.AllowsFinish(plan.StatusId, plan.Executor, HarvestPlanProgress.AllDone(plan)))
-        {
-            return WrongStatus(plan);
-        }
-
-        if (request.RowVersion is not null && await rowVersions.CheckAsync(plan, request.RowVersion, cancellationToken) is { } conflict)
-        {
-            return conflict;
-        }
-
-        var left = plan.Lines.Where(l => !HarvestPlanRules.LineDone(HarvestPlanRules.FactsOf(l))).ToList();
-        progress.Move(plan, StatusIds.HarvestPlan.Completed);
-        audit.Record(new AuditEntry("HarvestPlan.Finished", RecordType)
-        {
-            RecordId = plan.Id,
-            RecordCode = plan.Code,
-            After = new { LinesLeft = left.Count, LanesLeft = left.Sum(l => l.Lanes.Count(lane => !lane.IsSkipped)), RaftsLeft = left.Select(l => l.Raft.Code).ToList() },
-        });
-        if (await SaveAsync(plan, cancellationToken) is { } error)
-        {
-            return error;
-        }
-
-        return await SavedAsync(plan.Id, cancellationToken);
-    }
-
-    /// <summary>Cancels a Draft, an Assigned or a Received plan with no lot, with a reason. A plan that has started is handed over and completed instead (MSG-PLAN-04).</summary>
+    /// <summary>Cancels a plan that is not over and has no lot (Draft, Đã chốt, or Đang thu with only lanes left out), with a reason (MSG-PLAN-04 once a lot exists).</summary>
     public async Task<Result<HarvestPlanSaved>> CancelAsync(Guid planId, CancelHarvestPlanRequest request, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
@@ -350,11 +303,6 @@ public sealed class HarvestPlanService(
         if (!await access.MayWriteAsync(HarvestPlanAccess.ZoneIdsOf(plan), PermissionAction.Delete, cancellationToken))
         {
             return AppError.Forbidden;
-        }
-
-        if (plan.StatusId is StatusIds.HarvestPlan.Harvesting or StatusIds.HarvestPlan.HandedOver)
-        {
-            return AppError.Conflict(UserMessages.PlanCannotBeCancelled(plan.Code));
         }
 
         if (!HarvestPlanRules.AllowsCancel(plan.StatusId))

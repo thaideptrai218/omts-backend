@@ -131,7 +131,7 @@ public static class NotificationTypes
     /// <summary>MSG-PLAN-06, lanes of a harvest plan a Zone Manager will not harvest ("Không thu"), with the reason, to the Owners (not to an Owner who did it); not mandatory.</summary>
     public const string HarvestPlanLanesSkipped = "HARVEST_PLAN_LANES_SKIPPED";
 
-    /// <summary>A Zone Manager handed a harvest plan over ("Bàn giao"), to the Owners (not to an Owner who did it); not mandatory.</summary>
+    /// <summary>A Zone Manager handed a harvest plan over ("Bàn giao"). No longer sent (the step is gone); old notices of this type still open.</summary>
     public const string HarvestPlanHandedOver = "HARVEST_PLAN_HANDED_OVER";
 
     /// <summary>An employee was invited to a work-day plan and has until the deadline to answer; to the employee (the answer is given by phone or Zalo until the Mini App answers).</summary>

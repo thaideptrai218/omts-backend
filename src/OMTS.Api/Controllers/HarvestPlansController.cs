@@ -85,42 +85,46 @@ public sealed class HarvestPlansController(
     public async Task<IActionResult> Update(Guid id, SaveHarvestPlanRequest request, CancellationToken cancellationToken) =>
         (await plans.UpdateAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>"Giao QLV": hands a Draft to the Zone Managers of every zone of its lines (the Owners for a zone with none), who are told (MSG-PLAN-05). Every raft needs an Open cycle. Body <c>{}</c>.</summary>
+    /// <summary>
+    /// "Chốt kế hoạch": confirms a Draft (status Assigned, "Đã chốt"); the Zone Managers of every zone of its lines (the Owners for a zone with none) are told (MSG-PLAN-05). Every raft needs an Open cycle, and every line's work-day plan
+    /// needs its people (409 MSG-GEN-09 PLAN_SHORT_OF_PEOPLE with <c>plans</c>). Body <c>{}</c> or <c>{"rowVersion"}</c>. <c>assign</c> is the older name of the same route.
+    /// </summary>
+    [HttpPost("{id:guid}/confirm")]
     [HttpPost("{id:guid}/assign")]
     [RequirePermission(PermissionFunctions.HarvestPlans, PermissionAction.Edit, PermissionScope.AnyZone)]
     [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Assign(Guid id, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
-        (await plans.AssignAsync(id, request, cancellationToken)).ToActionResult(Ok);
+    public async Task<IActionResult> Confirm(Guid id, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
+        (await plans.ConfirmAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>"Nhận": a Zone Manager (HARVESTS Create in a zone of the plan; the Owner too) receives an Assigned plan; there is no refusal. 409 MSG-GEN-09 for another status. Body <c>{}</c> or <c>{"rowVersion"}</c>.</summary>
+    /// <summary>Gone: always 409 MSG-GEN-09 <c>HARVEST_PLAN_AUTOMATIC</c>. A confirmed plan records its lots at once.</summary>
     [HttpPost("{id:guid}/receive")]
     [RequirePermission(PermissionFunctions.Harvests, PermissionAction.Create, PermissionScope.AnyZone)]
     [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Receive(Guid id, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
         (await handover.ReceiveAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>"Bàn giao": a Zone Manager hands over a Harvesting plan once every line of the plan has its lot or all its lanes left out; the Owners are told. 409 MSG-GEN-09 for another status or lines still to harvest. Body <c>{}</c>.</summary>
+    /// <summary>Gone: always 409 MSG-GEN-09 <c>HARVEST_PLAN_AUTOMATIC</c>. A plan completes by itself when every line is done.</summary>
     [HttpPost("{id:guid}/hand-over")]
     [RequirePermission(PermissionFunctions.Harvests, PermissionAction.Create, PermissionScope.AnyZone)]
     [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
     public async Task<IActionResult> HandOver(Guid id, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
         (await handover.HandOverAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>"Hoàn thành": the Owner alone completes a plan a Zone Manager handed over (HandedOver). 409 MSG-GEN-09 for another status. The system never completes a plan. Body <c>{}</c>.</summary>
+    /// <summary>Gone: always 409 MSG-GEN-09 <c>HARVEST_PLAN_AUTOMATIC</c>. A plan completes by itself when every line is done.</summary>
     [HttpPost("{id:guid}/finish")]
     [RequirePermission(PermissionFunctions.HarvestPlans, PermissionAction.Edit, PermissionScope.AnyZone)]
     [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Finish(Guid id, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
         (await plans.FinishAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>Cancels a Draft, an Assigned or a Received plan with no lot, with a reason. 409 MSG-PLAN-04 for a plan that has started (hand it over and complete it instead).</summary>
+    /// <summary>Cancels a plan that is not over and has no lot (Draft, Đã chốt, or Đang thu with only lanes left out), with a reason. 409 MSG-PLAN-04 once a lot exists.</summary>
     [HttpPost("{id:guid}/cancel")]
     [RequirePermission(PermissionFunctions.HarvestPlans, PermissionAction.Delete, PermissionScope.AnyZone)]
     [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Cancel(Guid id, CancelHarvestPlanRequest request, CancellationToken cancellationToken) =>
         (await plans.CancelAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>"Không thu": leaves lanes of a line out with a reason (<c>laneNumbers</c>, <c>reason</c>); the Owners are told (MSG-PLAN-06). While the plan is Received or Harvesting and the line has no lot (409 MSG-PLAN-03).</summary>
+    /// <summary>"Không thu": leaves lanes of a line out with a reason (<c>laneNumbers</c>, <c>reason</c>); the Owners are told (MSG-PLAN-06). While the plan is Đã chốt or Harvesting and the line has no lot (409 MSG-PLAN-03).</summary>
     [HttpPost("{id:guid}/lines/{lineId:guid}/skip-lanes")]
     [RequirePermission(PermissionFunctions.Harvests, PermissionAction.Create, PermissionScope.AnyZone)]
     [ProducesResponseType<HarvestPlanView>(StatusCodes.Status200OK)]

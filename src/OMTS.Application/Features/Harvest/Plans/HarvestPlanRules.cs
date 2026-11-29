@@ -25,47 +25,27 @@ public static class HarvestPlanRules
     public const int MaxSkipReasonLength = 500;
     public const int MaxOrders = 20;
 
-    /// <summary>Draft, Assigned, Received, Harvesting or HandedOver: the plan is not over.</summary>
+    /// <summary>Draft, Assigned (Đã chốt) or Harvesting: the plan is not over. Received and HandedOver are no longer reached (older plans were moved on): they count as open only so a plan not yet moved is never lost from a list.</summary>
     public static bool IsOpen(int statusId) =>
         statusId is StatusIds.HarvestPlan.Draft or StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Received or StatusIds.HarvestPlan.Harvesting or StatusIds.HarvestPlan.HandedOver;
 
-    /// <summary>The Owner changes a plan until the Zone Manager hands it over.</summary>
-    public static bool AllowsEdit(int statusId) => IsOpen(statusId) && statusId != StatusIds.HarvestPlan.HandedOver;
+    /// <summary>The Owner changes a plan while it is open.</summary>
+    public static bool AllowsEdit(int statusId) => IsOpen(statusId);
 
-    public static bool AllowsAssign(int statusId) => statusId == StatusIds.HarvestPlan.Draft;
+    /// <summary>"Chốt kế hoạch": a Draft is confirmed (status Assigned, "Đã chốt") once every line's work-day plan has its people.</summary>
+    public static bool AllowsConfirm(int statusId) => statusId == StatusIds.HarvestPlan.Draft;
 
-    /// <summary>"Nhận": a Zone Manager receives a plan the Owner assigned; there is no refusal. A plan the Owner harvests himself is never received.</summary>
-    public static bool AllowsReceive(int statusId, HarvestPlanExecutor executor = HarvestPlanExecutor.ZoneManager) =>
-        executor == HarvestPlanExecutor.ZoneManager && statusId == StatusIds.HarvestPlan.Assigned;
-
-    /// <summary>"Bàn giao": a Zone Manager hands over a plan being harvested once every line is done (see <see cref="AllDone"/>). A plan the Owner harvests himself is never handed over.</summary>
-    public static bool AllowsHandOver(int statusId, HarvestPlanExecutor executor = HarvestPlanExecutor.ZoneManager) =>
-        executor == HarvestPlanExecutor.ZoneManager && statusId == StatusIds.HarvestPlan.Harvesting;
+    /// <summary>A plan with no lot yet can be cancelled while it is open and none of its lines has a lot; the caller checks the lots.</summary>
+    public static bool AllowsCancel(int statusId) => statusId is StatusIds.HarvestPlan.Draft or StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Harvesting;
 
     /// <summary>
-    /// "Hoàn thành" (the Finish action): only the Owner. A plan harvested by Zone Managers is finished once they handed it over; a plan the Owner harvests himself is finished from Harvesting once every line is
-    /// harvested or left out (<paramref name="allLinesDone"/>). The system never completes a plan by itself.
+    /// Lots are recorded from the lines, and lanes left out, once the plan is confirmed (Assigned) or being harvested, and only from a line whose work-day plan has its people (Ready or InProgress: checked with the
+    /// recording gate of the work-day plan).
     /// </summary>
-    public static bool AllowsFinish(int statusId, HarvestPlanExecutor executor = HarvestPlanExecutor.ZoneManager, bool allLinesDone = false) =>
-        executor == HarvestPlanExecutor.Owner ? statusId == StatusIds.HarvestPlan.Harvesting && allLinesDone : statusId == StatusIds.HarvestPlan.HandedOver;
+    public static bool AllowsHarvest(int statusId) => statusId is StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Harvesting;
 
-    /// <summary>A plan with no lot yet can be cancelled while it is a Draft, Assigned or Received; once harvesting starts it is handed over instead.</summary>
-    public static bool AllowsCancel(int statusId) => statusId is StatusIds.HarvestPlan.Draft or StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Received;
-
-    /// <summary>
-    /// Lots are recorded from the lines, and lanes left out, only after a Zone Manager received the plan and before it is handed over; on a plan the Owner harvests himself, as soon as it is Assigned (there is no
-    /// reception) and until the Owner finishes it.
-    /// </summary>
-    public static bool AllowsHarvest(int statusId, HarvestPlanExecutor executor = HarvestPlanExecutor.ZoneManager) =>
-        executor == HarvestPlanExecutor.Owner
-            ? statusId is StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Harvesting
-            : statusId is StatusIds.HarvestPlan.Received or StatusIds.HarvestPlan.Harvesting;
-
-    /// <summary>A lane left out is put back while the plan is being harvested; a plan already handed over or completed opens again (Harvesting).</summary>
-    public static bool AllowsUnskip(int statusId, HarvestPlanExecutor executor = HarvestPlanExecutor.ZoneManager) =>
-        executor == HarvestPlanExecutor.Owner
-            ? statusId is StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Harvesting or StatusIds.HarvestPlan.Completed
-            : statusId is StatusIds.HarvestPlan.Received or StatusIds.HarvestPlan.Harvesting or StatusIds.HarvestPlan.HandedOver or StatusIds.HarvestPlan.Completed;
+    /// <summary>A lane left out is put back while the plan is confirmed or being harvested; a plan already completed opens again (Harvesting).</summary>
+    public static bool AllowsUnskip(int statusId) => statusId is StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Harvesting or StatusIds.HarvestPlan.Completed;
 
     public static HarvestPlanLaneState LaneState(bool inLot, bool skipped) =>
         inLot ? HarvestPlanLaneState.Harvested : skipped ? HarvestPlanLaneState.Skipped : HarvestPlanLaneState.Planned;
@@ -88,37 +68,37 @@ public static class HarvestPlanRules
     public static bool Started(IReadOnlyCollection<PlanLineFacts> lines) => lines.Any(l => l.HasLot || l.SkippedCount > 0);
 
     /// <summary>
-    /// The statuses a plan passes through after a lot, a lane left out or a change of its lines, in order (none when nothing moves). A Received plan becomes Harvesting with its first lot or lane left out and stays
-    /// there until a Zone Manager hands it over: the system never completes a plan. A HandedOver plan, or a Completed one that was whole before the change, opens again (Harvesting) when a line is not done any more.
+    /// The statuses a plan passes through after a lot, a lane left out or put back, or a change of its lines, in order (none when nothing moves). A confirmed plan (Assigned) becomes Harvesting with its first lot or lane left
+    /// out, and Completed by itself when every line is done (a lot recorded, or every lane left out); a Harvesting plan completes the same way. A Completed plan that was whole before the change opens again (Harvesting) when
+    /// a line is not done any more. A plan still in Received or HandedOver (older data) is settled the same way as a Harvesting one.
     /// </summary>
     /// <param name="allDoneBefore">Every line was done before this change; tells a Completed plan that was whole from one closed with lanes still to do.</param>
-    public static IReadOnlyList<int> Settle(int statusId, IReadOnlyCollection<PlanLineFacts> lines, bool allDoneBefore, HarvestPlanExecutor executor = HarvestPlanExecutor.ZoneManager)
+    public static IReadOnlyList<int> Settle(int statusId, IReadOnlyCollection<PlanLineFacts> lines, bool allDoneBefore)
     {
         var moves = new List<int>();
         var done = AllDone(lines);
         switch (statusId)
         {
-            case StatusIds.HarvestPlan.Assigned:
-                // A plan the Owner harvests himself has no reception: its first lot or lane left out starts the harvest.
-                if (executor == HarvestPlanExecutor.Owner && Started(lines))
-                {
-                    moves.Add(StatusIds.HarvestPlan.Harvesting);
-                }
-
-                break;
-            case StatusIds.HarvestPlan.Received:
+            case StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Received:
                 if (Started(lines))
                 {
                     moves.Add(StatusIds.HarvestPlan.Harvesting);
+                    if (done)
+                    {
+                        moves.Add(StatusIds.HarvestPlan.Completed);
+                    }
+                }
+
+                break;
+            case StatusIds.HarvestPlan.Harvesting:
+                if (done)
+                {
+                    moves.Add(StatusIds.HarvestPlan.Completed);
                 }
 
                 break;
             case StatusIds.HarvestPlan.HandedOver:
-                if (!done)
-                {
-                    moves.Add(StatusIds.HarvestPlan.Harvesting);
-                }
-
+                moves.Add(done ? StatusIds.HarvestPlan.Completed : StatusIds.HarvestPlan.Harvesting);
                 break;
             case StatusIds.HarvestPlan.Completed:
                 if (!done && allDoneBefore)
@@ -133,14 +113,11 @@ public static class HarvestPlanRules
     }
 
     /// <summary>
-    /// The buttons of a plan for a caller. Edit and Assign are the Owner's (HARVEST_PLANS Edit), Finish (the Owner completes a handed over plan) is the Owner's alone, Cancel needs Delete and a plan without a lot;
-    /// Receive, HandOver, Harvest and SkipLane need the right to harvest (HARVESTS Create) in a zone of the plan the caller sees, whether the caller is the Owner or a Zone Manager.
+    /// The buttons of a plan for a caller. Edit and Confirm are the Owner's (HARVEST_PLANS Edit), Cancel needs Delete and a plan without a lot; Harvest and SkipLane need the right to harvest (HARVESTS Create) in a zone of
+    /// the plan the caller sees, whether the caller is the Owner or a Zone Manager. There is no reception, hand-over or finish button: a plan completes by itself when every line is done.
     /// </summary>
     /// <param name="canHarvestNow">Some line the caller sees is still open and in a zone where the caller may harvest.</param>
-    /// <param name="mayHarvestInPlan">The caller sees a line of the plan in a zone where it may harvest.</param>
-    /// <param name="allLinesDone">Every line of the whole plan, also in zones the caller does not see, has its lot or has every lane left out.</param>
-    public static IReadOnlyList<HarvestPlanAction> AllowedActions(
-        int statusId, HarvestPlanCaller caller, bool hasLot, bool canHarvestNow, bool mayHarvestInPlan = false, bool allLinesDone = false, HarvestPlanExecutor executor = HarvestPlanExecutor.ZoneManager)
+    public static IReadOnlyList<HarvestPlanAction> AllowedActions(int statusId, HarvestPlanCaller caller, bool hasLot, bool canHarvestNow)
     {
         var actions = new List<HarvestPlanAction>();
         var mayEdit = caller.IsOwner || caller.CanEdit;
@@ -149,24 +126,9 @@ public static class HarvestPlanRules
             actions.Add(HarvestPlanAction.Edit);
         }
 
-        if (AllowsAssign(statusId) && mayEdit)
+        if (AllowsConfirm(statusId) && mayEdit)
         {
-            actions.Add(HarvestPlanAction.Assign);
-        }
-
-        if (AllowsReceive(statusId, executor) && mayHarvestInPlan)
-        {
-            actions.Add(HarvestPlanAction.Receive);
-        }
-
-        if (AllowsHandOver(statusId, executor) && mayHarvestInPlan && allLinesDone)
-        {
-            actions.Add(HarvestPlanAction.HandOver);
-        }
-
-        if (AllowsFinish(statusId, executor, allLinesDone) && caller.IsOwner)
-        {
-            actions.Add(HarvestPlanAction.Finish);
+            actions.Add(HarvestPlanAction.Confirm);
         }
 
         if (AllowsCancel(statusId) && !hasLot && (caller.IsOwner || caller.CanDelete))
@@ -174,7 +136,7 @@ public static class HarvestPlanRules
             actions.Add(HarvestPlanAction.Cancel);
         }
 
-        if (AllowsHarvest(statusId, executor) && canHarvestNow)
+        if (AllowsHarvest(statusId) && canHarvestNow)
         {
             actions.Add(HarvestPlanAction.Harvest);
             actions.Add(HarvestPlanAction.SkipLane);

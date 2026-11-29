@@ -43,7 +43,7 @@ internal sealed class HarvestPlanRepository(OmtsDbContext db) : IHarvestPlanRepo
         {
             // A Zone Manager (limited to zones) never sees a plan the Owner harvests himself.
             var zones = zoneIds.ToList();
-            query = query.Where(p => p.Executor == HarvestPlanExecutor.ZoneManager && p.Lines.Any(l => zones.Contains(l.Raft.ZoneId)));
+            query = query.Where(p => p.Lines.Any(l => zones.Contains(l.Raft.ZoneId)));
         }
 
         var ids = await query.Select(p => p.Id).ToListAsync(cancellationToken);
@@ -192,7 +192,7 @@ internal sealed class HarvestPlanRepository(OmtsDbContext db) : IHarvestPlanRepo
 
         if (filter.AssignedOnly)
         {
-            plans = plans.Where(p => p.AssignedAt != null && p.Executor == HarvestPlanExecutor.ZoneManager);
+            plans = plans.Where(p => p.AssignedAt != null);
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Search))

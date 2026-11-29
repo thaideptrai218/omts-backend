@@ -1464,7 +1464,7 @@ public static class UserMessages
 
     /// <summary>MSG-PLAN-05: the plan was handed to the Zone Managers of its zone (to the Owners when the zone has none).</summary>
     public static UserMessage PlanAssignedNotice(string planCode, string zoneCode, DateTimeOffset plannedAt, int lineCount) => new(
-        Plan05, $"Kế hoạch thu hoạch {planCode} của vùng {zoneCode} đã được giao, dự kiến {BusinessClock.Format(plannedAt)}, {lineCount.ToString(CultureInfo.InvariantCulture)} bè.")
+        Plan05, $"Kế hoạch thu hoạch {planCode} của vùng {zoneCode} đã được chốt, dự kiến {BusinessClock.Format(plannedAt)}, {lineCount.ToString(CultureInfo.InvariantCulture)} bè. Ghi nhận lô thu hoạch từ từng dòng khi bè đủ người.")
     {
         Parameters = new Dictionary<string, object?>
         {

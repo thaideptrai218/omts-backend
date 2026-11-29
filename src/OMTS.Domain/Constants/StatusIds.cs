@@ -208,8 +208,8 @@ public static class StatusIds
     }
 
     /// <summary>
-    /// A harvest plan (KHT): a Draft is prepared by the Owner; Assigned once handed to the Zone Managers of its zone; Received when a Zone Manager presses "Nhận"; Harvesting from the first lot or the first lane left out;
-    /// HandedOver when a Zone Manager presses "Bàn giao" (every line has its lot or all its lanes left out); Completed by the Owner from HandedOver; Cancelled ends a plan that has no lot.
+    /// A harvest plan (KHT): a Draft is prepared by the Owner; Assigned ("Đã chốt") once the Owner confirms it, when every line's work-day plan has its people; Harvesting from the first lot or the first lane left out;
+    /// Completed by itself when every line has its lot or all its lanes left out; Cancelled ends a plan that has no lot. Received and HandedOver are no longer reached: older plans in them were moved on by the data move.
     /// </summary>
     public static class HarvestPlan
     {

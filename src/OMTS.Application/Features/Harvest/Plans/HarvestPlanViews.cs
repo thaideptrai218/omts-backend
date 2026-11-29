@@ -52,7 +52,7 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
         var caller = await access.CallerAsync(HarvestPlanAccess.ZoneIdsOf(plan), cancellationToken);
         AccountRef? Ref(Guid? id) => id is { } value ? new AccountRef(value, names.GetValueOrDefault(value) ?? string.Empty) : null;
 
-        var inProgress = HarvestPlanRules.AllowsHarvest(plan.StatusId, plan.Executor);
+        var inProgress = HarvestPlanRules.AllowsHarvest(plan.StatusId);
         var mayHarvest = new Dictionary<Guid, bool>();
         foreach (var zoneId in visible.Select(l => l.Raft.ZoneId).Distinct())
         {
@@ -68,7 +68,9 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
             var lanes = line.Lanes.OrderBy(l => l.Lane.LaneNumber).Select(l => new HarvestPlanLaneView(
                 l.LaneId, l.Lane.LaneNumber, HarvestPlanRules.LaneState(inLot.Contains(l.LaneId), l.IsSkipped), inLot.Contains(l.LaneId) ? line.Lot?.LotCode : null,
                 l.SkippedAt, Ref(l.SkippedByAccountId), l.SkipReason)).ToList();
-            var canHarvest = inProgress && !HarvestPlanRules.LineDone(fact) && mayHarvest[line.Raft.ZoneId];
+            // A lot is recorded from a line when the plan is confirmed or being harvested and the work-day plan of the line has its people (Ready or InProgress).
+            var canHarvest = inProgress && !HarvestPlanRules.LineDone(fact) && mayHarvest[line.Raft.ZoneId]
+                && (line.WorkDayPlan is null || line.WorkDayPlan.Status is OMTS.Domain.Enums.WorkDayPlanStatus.Ready or OMTS.Domain.Enums.WorkDayPlanStatus.InProgress);
             canHarvestNow |= canHarvest;
             lineViews.Add(new HarvestPlanLineView(
                 line.Id, line.LineNumber, line.RaftId, line.Raft.Code, ZoneView(line.Raft.Zone),
@@ -85,7 +87,7 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
             plan.Id, plan.Code, plan.StatusId, statusCatalog.DisplayNameOf(plan.StatusId), plan.Executor, ZonesOf(visible), plan.PlannedAt, plan.Note,
             Ref(plan.CreatedByAccountId), plan.AssignedAt, Ref(plan.AssignedByAccountId), plan.CompletedAt, plan.CancelledAt, Ref(plan.CancelledByAccountId), plan.CancelReason,
             lineViews, OrderViews(plan), Progress(visible),
-            HarvestPlanRules.AllowedActions(plan.StatusId, caller, hasLot, canHarvestNow, mayHarvest.Values.Any(m => m), HarvestPlanProgress.AllDone(plan), plan.Executor),
+            HarvestPlanRules.AllowedActions(plan.StatusId, caller, hasLot, canHarvestNow),
             plan.CreatedAt, RowVersionGuard.Encode(plan.RowVersion), StaffingOf(plan));
     }
 

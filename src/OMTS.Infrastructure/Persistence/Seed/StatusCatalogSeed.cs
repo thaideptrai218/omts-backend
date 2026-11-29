@@ -106,7 +106,7 @@ internal static class StatusCatalogSeed
         NewStatus(S.SalesOrder.Completed, G.SalesOrder, "COMPLETED", "Completed"),
         NewStatus(S.SalesOrder.Cancelled, G.SalesOrder, "CANCELLED", "Cancelled", final: true),
         NewStatus(S.HarvestPlan.Draft, G.HarvestPlan, "DRAFT", "Draft"),
-        NewStatus(S.HarvestPlan.Assigned, G.HarvestPlan, "ASSIGNED", "Assigned"),
+        NewStatus(S.HarvestPlan.Assigned, G.HarvestPlan, "ASSIGNED", "Đã chốt"),
         NewStatus(S.HarvestPlan.Harvesting, G.HarvestPlan, "HARVESTING", "Harvesting"),
         NewStatus(S.HarvestPlan.Completed, G.HarvestPlan, "COMPLETED", "Completed"),
         NewStatus(S.HarvestPlan.Cancelled, G.HarvestPlan, "CANCELLED", "Cancelled", final: true),

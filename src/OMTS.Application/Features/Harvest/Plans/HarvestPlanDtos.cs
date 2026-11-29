@@ -7,13 +7,19 @@ namespace OMTS.Application.Features.Harvest.Plans;
 public enum HarvestPlanAction
 {
     Edit,
+    /// <summary>Older name of the confirmation; no longer given.</summary>
     Assign,
+    /// <summary>No longer given: a plan completes by itself.</summary>
     Finish,
     Cancel,
     Harvest,
     SkipLane,
+    /// <summary>No longer given: a confirmed plan records its lots at once.</summary>
     Receive,
+    /// <summary>No longer given: a plan completes by itself.</summary>
     HandOver,
+    /// <summary>"Chốt kế hoạch": a Draft whose every line has its people becomes Đã chốt.</summary>
+    Confirm,
 }
 
 /// <summary>A lane of a plan line: still to harvest, in the line's lot, or left out ("Không thu").</summary>
