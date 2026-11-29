@@ -162,6 +162,31 @@ public sealed class WorkDayPlanCrudService(
         return Result<IReadOnlyList<WorkDayPlanJobTypeRef>>.Success(list);
     }
 
+    /// <summary>The job type that pays the people of each kind of field plan (Harvest, Nursery, Seeding), with its pay of one công when the caller may read pay rates; a kind with no job type In Use is left out.</summary>
+    public async Task<Result<IReadOnlyList<WorkDayFieldJobOption>>> FieldJobOptionsAsync(CancellationToken cancellationToken)
+    {
+        var who = await access.CurrentAsync(cancellationToken);
+        if (who is null || !who.IsCooperativeOwner && who.PermittedZonesFor(PermissionFunctions.WorkAssignments, PermissionAction.Create).IsEmpty)
+        {
+            return AppError.Forbidden;
+        }
+
+        var readsRates = who.Allows(PermissionFunctions.PayRules, PermissionAction.View, PermissionScope.AnyZone, null);
+        var today = timeProvider.Today();
+        var list = new List<WorkDayFieldJobOption>();
+        foreach (var kind in new[] { WorkDayPlanKind.Harvest, WorkDayPlanKind.Nursery, WorkDayPlanKind.Seeding })
+        {
+            if (await jobTypes.FindInUseByPlanKindAsync(kind, null, cancellationToken) is not { } held || await jobTypes.GetForEditAsync(held.Id, cancellationToken) is not { } job)
+            {
+                continue;
+            }
+
+            list.Add(new WorkDayFieldJobOption(kind, job.Id, job.Name, readsRates ? ShiftRate.EffectiveOn(job.ShiftRates, today)?.Amount : null));
+        }
+
+        return Result<IReadOnlyList<WorkDayFieldJobOption>>.Success(list);
+    }
+
     private async Task<Result<IReadOnlyList<WorkDayPlanItem>>> ReadAsync(
         AccountAccess who, DateOnly from, DateOnly to, Guid[]? zoneIds, WorkDayPlanKind? kind, WorkDayPlanStatus? status, CancellationToken cancellationToken)
     {

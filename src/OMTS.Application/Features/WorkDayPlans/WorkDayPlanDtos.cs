@@ -11,6 +11,12 @@ public sealed record WorkDayPlanBatchRef(Guid Id, string Code);
 /// <summary>The job type of a plan of kind Other (the shift rate of its people); also an option of the job types such a plan can use.</summary>
 public sealed record WorkDayPlanJobTypeRef(Guid Id, string Name);
 
+/// <summary>
+/// The job type In Use that holds a kind of plan (Harvest, Nursery, Seeding): the people of a new plan of that kind are paid as it. <c>shiftRate</c> is its pay of one công today; it is left out for a caller who may not read pay
+/// rates (only the Owner and whoever holds PAY_RULES View read them) and when the job type has no rate in force yet.
+/// </summary>
+public sealed record WorkDayFieldJobOption(WorkDayPlanKind Kind, Guid JobTypeId, string Name, decimal? ShiftRate);
+
 /// <summary>The seed lot (receipt line) a nursery Start plan takes its seed from: <c>code</c> is the lot code (PN000123-1), <c>name</c> the seed item.</summary>
 public sealed record WorkDayPlanSeedLotRef(Guid Id, string Code, string? Name);
 
