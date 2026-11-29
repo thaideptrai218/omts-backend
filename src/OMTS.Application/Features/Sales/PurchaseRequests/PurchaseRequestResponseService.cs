@@ -16,8 +16,9 @@ namespace OMTS.Application.Features.Sales.PurchaseRequests;
 
 /// <summary>
 /// SALE-03 – only the Cooperative Owner responds (API filter), once, while the request is Awaiting response or Awaiting staff
-/// (BR-SALE-02). The Owner accepts by hand after looking at the work plan: accepting while the staff who agreed are short is allowed, and no staffing check
-/// stands in the way (the screen may show a warning). The response is saved first; the trader is told afterwards, and a message that is not accepted undoes nothing (GFR-06).
+/// (BR-SALE-02). Owner decision of 29/11/2026: the harvest of the request is planned first (a harvest plan serving its order), and the Owner accepts only once every work day
+/// plan of that harvest has enough people (<see cref="PurchaseRequestHarvestPlans"/>). The response is saved first; the trader is told afterwards, and a message that is not
+/// accepted undoes nothing (GFR-06).
 /// </summary>
 public sealed class PurchaseRequestResponseService(
     IPurchaseRequestRepository requests,
@@ -25,6 +26,7 @@ public sealed class PurchaseRequestResponseService(
     PurchaseRequestViews views,
     IPurchaseRequestFulfilment fulfilment,
     PurchaseStaffingService staffing,
+    PurchaseRequestHarvestPlans harvestPlans,
     SalesOrderFromRequestService orderFromRequest,
     INotificationDispatcher dispatcher,
     TraderMessageService traderMessages,
@@ -73,6 +75,12 @@ public sealed class PurchaseRequestResponseService(
         if (invalid.Count > 0)
         {
             return AppError.InvalidFields(invalid);
+        }
+
+        // Owner decision of 29/11/2026: the harvest is planned first, and the request is accepted once every work day plan of it has enough people.
+        if (await harvestPlans.AcceptRefusalAsync(request!, cancellationToken) is { } unplanned)
+        {
+            return unplanned;
         }
 
         request!.AcceptedCages = entry.AcceptedCages;
@@ -135,7 +143,7 @@ public sealed class PurchaseRequestResponseService(
             return AppError.Invalid("Proposal", "The proposal changes neither the cages nor the price per cage.");
         }
 
-        if (request!.ShiftInvitations.Count > 0 || await staffing.IsPlannedAsync(request, cancellationToken))
+        if (request!.ShiftInvitations.Count > 0 || await harvestPlans.IsPlannedAsync(request, cancellationToken))
         {
             return AppError.Invalid("Work plan", "The harvest of the request is planned on its terms.");
         }
@@ -188,6 +196,7 @@ public sealed class PurchaseRequestResponseService(
         }
 
         await staffing.ReleaseAsync(request!, cancellationToken);
+        await harvestPlans.CancelPlanAsync(request!, note, cancellationToken);
         await orderFromRequest.CancelDraftAsync(request!, currentUser.AccountId!.Value, note, cancellationToken);
         return await SaveResponseAsync(request!, StatusIds.PurchaseRequest.Declined, note, "PurchaseRequest.Declined", PurchaseRequestRules.AllowsDecline, cancellationToken);
     }

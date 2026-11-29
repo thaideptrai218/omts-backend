@@ -388,6 +388,7 @@ public static class DependencyInjection
         services.AddScoped<PurchaseRequestReadService>();
         services.AddScoped<TraderPurchaseRequestService>();
         services.AddScoped<CooperativePurchaseRequestService>();
+        services.AddScoped<PurchaseRequestHarvestPlans>();
         services.AddScoped<PurchaseRequestResponseService>();
         services.AddScoped<TraderMessageService>();
         // CLAIM-01 and CLAIM-02

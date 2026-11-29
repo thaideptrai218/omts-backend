@@ -41,14 +41,19 @@ public sealed class WorkDayPlanAccess(WorkPlanAccessService workPlanAccess, IWor
     public static bool MayStaff(AccountAccess who, WorkDayPlan plan) =>
         who.IsCooperativeOwner || MaySee(who, plan) && who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.ZoneScoped, plan.ZoneId);
 
-    /// <summary>Change, and set the number of people needed: the Owner for any plan, a Zone Manager for a nursery or seeding plan of its zones.</summary>
+    /// <summary>
+    /// Change, and set the number of people needed: the Owner for any plan, a Zone Manager for a nursery or seeding plan of its zones. A harvest plan made for a purchase
+    /// request (owner decision of 29/11/2026) is the Owner's, as the request is.
+    /// </summary>
     public static bool MayEdit(AccountAccess who, WorkDayPlan plan) =>
         who.IsCooperativeOwner || plan.Kind != WorkDayPlanKind.Harvest && MaySee(who, plan)
             && who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Edit, PermissionScope.ZoneScoped, plan.ZoneId);
 
+    /// <summary>A plan of a line of a harvest plan is cancelled with its line; a harvest plan made for a purchase request is cancelled by the Owner, or with its request.</summary>
     public static bool MayCancel(AccountAccess who, WorkDayPlan plan) =>
-        plan.Kind != WorkDayPlanKind.Harvest && (who.IsCooperativeOwner || MaySee(who, plan)
-            && who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Delete, PermissionScope.ZoneScoped, plan.ZoneId));
+        plan.Kind == WorkDayPlanKind.Harvest
+            ? plan.HarvestPlanLineId is null && who.IsCooperativeOwner
+            : who.IsCooperativeOwner || MaySee(who, plan) && who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Delete, PermissionScope.ZoneScoped, plan.ZoneId);
 
     public static bool MayPayOutsiders(AccountAccess who) => who.Allows(PermissionFunctions.Payroll, PermissionAction.Create, PermissionScope.NoZone, null);
 

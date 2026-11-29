@@ -24,6 +24,7 @@ namespace OMTS.Application.Features.WorkDayPlans;
 /// </summary>
 public sealed class WorkDayPlanCrudService(
     IWorkDayPlanRepository plans,
+    IPurchaseRequestRepository purchases,
     IRaftRepository rafts,
     IFarmingZoneRepository zones,
     INurseryBatchRepository batches,
@@ -144,8 +145,10 @@ public sealed class WorkDayPlanCrudService(
     // ---- Making and changing ----
 
     /// <summary>
-    /// A nursery or seeding plan. 400 MSG-GEN-01 naming the wrong field; 403 for a caller who may not create work assignments in the zone; 409 MSG-GEN-02 for a code another plan has, and for a harvest plan (it comes from a line
-    /// of a harvest plan). A repeated <c>clientOperationId</c> answers the plan already made.
+    /// A nursery or seeding plan, or a harvest plan for a purchase request (owner decision of 29/11/2026: the Owner plans the harvest of a request on a raft before accepting it;
+    /// one plan per request, while the request waits for its answer, on a day not after its pickup). 400 MSG-GEN-01 naming the wrong field; 403 for a caller who may not create
+    /// work assignments in the zone, and for a harvest plan made by another than the Owner; 409 MSG-GEN-02 for a code another plan has, for a second plan of a request, and for a
+    /// harvest plan without a request (it comes from a line of a harvest plan). A repeated <c>clientOperationId</c> answers the plan already made.
     /// </summary>
     public async Task<Result<WorkDayPlanItem>> CreateAsync(SaveWorkDayPlanRequest request, CancellationToken cancellationToken)
     {
@@ -155,15 +158,41 @@ public sealed class WorkDayPlanCrudService(
             return AppError.Forbidden;
         }
 
-        if (request.Kind == WorkDayPlanKind.Harvest)
+        if (request.Kind == WorkDayPlanKind.Harvest && request.PurchaseRequestId is null)
         {
-            return WorkDayPlanStaffingService.Refused("Kế hoạch ngày làm thu hoạch được tạo cùng dòng của kế hoạch thu hoạch (KHT), không tạo riêng.", "HARVEST_FROM_PLAN");
+            return WorkDayPlanStaffingService.Refused("Kế hoạch ngày làm thu hoạch được tạo cho một yêu cầu mua, hoặc cùng dòng của kế hoạch thu hoạch (KHT).", "HARVEST_FROM_PLAN");
         }
 
         var invalid = new List<string>();
-        if (request.Kind is not (WorkDayPlanKind.Nursery or WorkDayPlanKind.Seeding))
+        if (request.Kind is not (WorkDayPlanKind.Nursery or WorkDayPlanKind.Seeding or WorkDayPlanKind.Harvest))
         {
             invalid.Add("Kind");
+        }
+
+        var purchase = request.PurchaseRequestId is { } purchaseId ? await purchases.GetAsync(purchaseId, cancellationToken) : null;
+        if (request.PurchaseRequestId is not null)
+        {
+            // Purchase requests are the Owner's alone, and only a harvest is planned for one.
+            if (request.Kind != WorkDayPlanKind.Harvest || purchase is null)
+            {
+                invalid.Add("Purchase request");
+            }
+            else if (!who.IsCooperativeOwner)
+            {
+                return AppError.Forbidden;
+            }
+            else if (purchase.StatusId is not (StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff))
+            {
+                return AppError.Invalid("Purchase request", "The request is not waiting for its answer, or waits for the trader to agree to proposed terms.");
+            }
+            else if (await plans.HarvestForPurchaseAsync(purchase.Id, cancellationToken) is { } planned)
+            {
+                return AppError.AlreadyExists("Work plan", planned.Id);
+            }
+            else if (request.WorkDate is { } day && day > (purchase.AgreedPickupDate ?? purchase.PickupDate))
+            {
+                invalid.Add("Work date");
+            }
         }
 
         var place = request.Kind is null ? null : await PlaceAsync(request.Kind.Value, request.RaftId, request.ZoneId, request.NurseryBatchId, invalid, cancellationToken);
@@ -250,6 +279,8 @@ public sealed class WorkDayPlanCrudService(
             SourceNurseryBatchId = source?.Id,
             SourceNurseryBatch = source,
             ExpectedQuantity = source is null ? null : request.ExpectedQuantity,
+            PurchaseRequestId = purchase?.Id,
+            PurchaseRequest = purchase,
             CreatorAccountId = who.AccountId,
             CreatorAccount = (await accounts.GetByIdAsync(who.AccountId, cancellationToken))!,
             ResponsibleAccountId = responsible.Id,
@@ -305,7 +336,8 @@ public sealed class WorkDayPlanCrudService(
             return AppError.InvalidFields(["Kind"]);
         }
 
-        var harvest = plan.Kind == WorkDayPlanKind.Harvest;
+        // The day and raft of a plan of a line of a harvest plan follow the line; a harvest plan made for a purchase request changes like a seeding plan.
+        var harvest = plan.HarvestPlanLineId is not null;
         var invalid = new List<string>();
         var date = harvest ? plan.WorkDate : request.WorkDate;
         var place = harvest ? null : await PlaceAsync(plan.Kind, request.RaftId, request.ZoneId, request.NurseryBatchId, invalid, cancellationToken);
@@ -448,7 +480,7 @@ public sealed class WorkDayPlanCrudService(
             return AppError.NotFound;
         }
 
-        if (plan.Kind == WorkDayPlanKind.Harvest && who!.IsCooperativeOwner)
+        if (plan.HarvestPlanLineId is not null && who!.IsCooperativeOwner)
         {
             return WorkDayPlanStaffingService.Refused($"Kế hoạch {plan.Code} được hủy cùng dòng của kế hoạch thu hoạch.", "HARVEST_FROM_PLAN");
         }
@@ -500,7 +532,7 @@ public sealed class WorkDayPlanCrudService(
             return AppError.Forbidden;
         }
 
-        if (plan.Kind == WorkDayPlanKind.Harvest)
+        if (plan.HarvestPlanLineId is not null)
         {
             return WorkDayPlanStaffingService.Refused($"Kế hoạch {plan.Code} hoàn thành khi dòng kế hoạch thu hoạch của nó xong.", "HARVEST_FROM_PLAN");
         }

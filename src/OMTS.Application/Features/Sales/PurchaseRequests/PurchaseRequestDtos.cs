@@ -1,4 +1,5 @@
 using OMTS.Application.Features.Sales.Requests.Dtos;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Sales.PurchaseRequests;
 
@@ -64,13 +65,17 @@ public sealed record PurchaseRequestSendingView(string Channel, string? PhoneNum
 /// <param name="AgreedPricePerCage">The price per cage the request is for now: that of an agreed proposal, else the trader's.</param>
 /// <param name="PlacedByCooperative">The Cooperative Owner recorded it for a customer outside the app (OMTS-223).</param>
 /// <param name="CanCancel">The Owner may cancel it for the customer: recorded by the Owner, still cancellable and not Fulfilled.</param>
+/// <param name="WorkPlan">The harvest work day plan made for the request (owner decision of 29/11/2026); the request is accepted once it is staffed.</param>
 public sealed record PurchaseRequestView(
     Guid Id, PurchaseRequestCustomerView Customer, Guid ProductId, string ProductName, int RequestedCages, DateOnly PickupDate, string? Note, DateTimeOffset SentAt,
     int StatusId, string Status, bool Fulfilled, PurchaseRequestResponseView? Response, string? CancelReason, DateTimeOffset? CancelledAt,
     IReadOnlyList<PurchaseRequestSendingView> Sendings, string RowVersion, Guid? SalesOrderId = null, string? SalesOrderCode = null,
     string Code = "", PurchaseStaffingView? Staffing = null, DateTimeOffset? HarvestCompletedAt = null,
     decimal? PricePerCage = null, PurchaseRequestProposalView? Proposal = null, int AgreedCages = 0, decimal? AgreedPricePerCage = null,
-    bool PlacedByCooperative = false, bool CanCancel = false);
+    bool PlacedByCooperative = false, bool CanCancel = false, PurchaseRequestWorkPlanView? WorkPlan = null);
+
+/// <summary>The harvest work day plan of a request: <paramref name="Staffed"/> once it has enough people (Ready or later), when the Owner may accept the request.</summary>
+public sealed record PurchaseRequestWorkPlanView(Guid Id, string Code, WorkDayPlanStatus Status, DateOnly WorkDate, int RequiredPeople, bool Staffed);
 
 /// <summary>A request as its trader sees it (SCR-SALE-01): no other customer's data, no internal field; its own price and the Owner's proposal.</summary>
 /// <param name="HarvestCompletedAt">When the Cooperative Owner marked the harvest done (decision of 11/11/2026).</param>

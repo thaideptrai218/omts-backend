@@ -11,6 +11,9 @@ public sealed record WorkDayPlanBatchRef(Guid Id, string Code);
 /// <summary>The line of a harvest plan (KHT) a harvest plan was made with.</summary>
 public sealed record WorkDayPlanHarvestRef(Guid HarvestPlanId, string HarvestPlanCode, Guid LineId, int LineNumber);
 
+/// <summary>The purchase request a harvest plan was made for on its own (owner decision of 29/11/2026), with the cages agreed.</summary>
+public sealed record WorkDayPlanPurchaseRef(Guid Id, string Code, string CustomerName, string ProductName, int Cages, DateOnly PickupDate);
+
 /// <summary>The record a seeding or nursery plan produced: <c>kind</c> is <c>SeedingRecord</c> (with its <c>cycleId</c>) or <c>NurseryBatch</c> (with its <c>code</c>). Only the detail carries it.</summary>
 public sealed record WorkDayPlanRecordRef(string Kind, Guid Id, string? Code, Guid? CycleId);
 
@@ -68,7 +71,8 @@ public sealed record WorkDayPlanItem(
     IReadOnlyList<PlanOutsiderHireView>? Outsiders = null,
     WorkDayPlanRecordRef? Record = null,
     WorkDayPlanBatchRef? SourceNurseryBatch = null,
-    decimal? ExpectedQuantity = null);
+    decimal? ExpectedQuantity = null,
+    WorkDayPlanPurchaseRef? PurchaseRequest = null);
 
 /// <summary>The plans of the days asked for. At most 62 days; <c>zoneIds</c> are the zones of the header filter (repeat the parameter, at most 200; empty = every zone the caller sees).</summary>
 public sealed record WorkDayPlanListQuery(DateOnly From, DateOnly To, Guid[]? ZoneIds = null, WorkDayPlanKind? Kind = null, WorkDayPlanStatus? Status = null);
@@ -98,7 +102,8 @@ public sealed record SaveWorkDayPlanRequest(
     Guid? ClientOperationId,
     string? RowVersion,
     Guid? SourceNurseryBatchId = null,
-    decimal? ExpectedQuantity = null);
+    decimal? ExpectedQuantity = null,
+    Guid? PurchaseRequestId = null);
 
 public sealed record CancelWorkDayPlanRequest(string? Reason, string? RowVersion);
 
