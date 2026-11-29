@@ -4533,13 +4533,15 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_WorkDayPlan_HarvestLine", "[HarvestPlanLineId] IS NULL OR [Kind] = 'Harvest'");
 
-                            t.HasCheckConstraint("CK_WorkDayPlan_Kind", "[Kind] IN ('Harvest', 'Nursery', 'Seeding')");
+                            t.HasCheckConstraint("CK_WorkDayPlan_Kind", "[Kind] IN ('Harvest', 'Nursery', 'Seeding', 'Other')");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_NurseryAction", "[NurseryAction] IS NULL OR ([Kind] = 'Nursery' AND [NurseryAction] IN ('Start', 'Care', 'Complete'))");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_NurseryActionBatch", "[NurseryAction] IS NULL OR [NurseryAction] = 'Start' OR [NurseryBatchId] IS NOT NULL");
 
-                            t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] <> 'Nursery' AND [RaftId] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_WorkDayPlan_OtherJob", "[Kind] <> 'Other' OR [JobTypeId] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] IN ('Harvest', 'Seeding') AND [RaftId] IS NOT NULL) OR [Kind] = 'Other'");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_RequiredPeople", "[RequiredPeople] BETWEEN 1 AND 500");
 

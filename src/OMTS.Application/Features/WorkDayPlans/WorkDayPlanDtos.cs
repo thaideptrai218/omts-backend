@@ -8,6 +8,9 @@ public sealed record WorkDayPlanRaftRef(Guid Id, string Code);
 
 public sealed record WorkDayPlanBatchRef(Guid Id, string Code);
 
+/// <summary>The job type of a plan of kind Other (the shift rate of its people); also an option of the job types such a plan can use.</summary>
+public sealed record WorkDayPlanJobTypeRef(Guid Id, string Name);
+
 /// <summary>The seed lot (receipt line) a nursery Start plan takes its seed from: <c>code</c> is the lot code (PN000123-1), <c>name</c> the seed item.</summary>
 public sealed record WorkDayPlanSeedLotRef(Guid Id, string Code, string? Name);
 
@@ -78,7 +81,8 @@ public sealed record WorkDayPlanItem(
     NurseryPlanAction? NurseryAction = null,
     WorkDayPlanSeedLotRef? SourceSeedLot = null,
     WorkDayPlanProductRef? Product = null,
-    bool AllowManualComplete = false);
+    bool AllowManualComplete = false,
+    WorkDayPlanJobTypeRef? JobType = null);
 
 /// <summary>The plans of the days asked for. At most 62 days; <c>zoneIds</c> are the zones of the header filter (repeat the parameter, at most 200; empty = every zone the caller sees).</summary>
 public sealed record WorkDayPlanListQuery(DateOnly From, DateOnly To, Guid[]? ZoneIds = null, WorkDayPlanKind? Kind = null, WorkDayPlanStatus? Status = null);
@@ -92,6 +96,7 @@ public sealed record WorkDayPlanDayQuery(DateOnly Date, Guid[]? ZoneIds = null);
 /// <c>clientOperationId</c> makes a repeated create one plan. <c>code</c> empty = the next KNL number on create, the stored one on update.
 /// A Seeding plan made now needs <c>sourceNurseryBatchId</c> (a ready batch of the zone of the raft) and <c>expectedQuantity</c> (pieces, more than 0, within what the batch has left after the other open plans); both must be left out for a Nursery plan.
 /// An older Seeding plan that has neither may be saved without them.
+/// A plan of kind Other needs <c>jobTypeId</c> (a job type In Use that is not Thu hoạch, Ươm or Treo giống) and <c>zoneId</c>; <c>raftId</c> is optional (a raft In Use of that zone); it sends no batch, lot or quantity. <c>jobTypeId</c> is sent for no other kind.
 /// A Nursery plan needs <c>nurseryAction</c>: Start needs <c>sourceSeedLotId</c> and <c>expectedQuantity</c> (and no batch), Care and Complete need <c>nurseryBatchId</c> of a Nursing batch of the zone (and neither source nor quantity).
 /// </summary>
 public sealed record SaveWorkDayPlanRequest(
@@ -111,7 +116,8 @@ public sealed record SaveWorkDayPlanRequest(
     Guid? SourceNurseryBatchId = null,
     decimal? ExpectedQuantity = null,
     NurseryPlanAction? NurseryAction = null,
-    Guid? SourceSeedLotId = null);
+    Guid? SourceSeedLotId = null,
+    Guid? JobTypeId = null);
 
 public sealed record CancelWorkDayPlanRequest(string? Reason, string? RowVersion);
 

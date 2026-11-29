@@ -444,9 +444,14 @@ public sealed class WorkDayPlanStaffingService(
             : Refused($"Kế hoạch {plan.Code} đang ở trạng thái {WorkDayPlanRules.StatusName(plan.Status)} nên không thể chọn hay đổi nhân công.", "PLAN_CLOSED");
     }
 
-    /// <summary>The job type of the plan's kind, In Use.</summary>
+    /// <summary>The job type of the plan's kind (the one the plan names for another job), In Use.</summary>
     private async Task<Result<Guid>> JobOfAsync(WorkDayPlan plan, CancellationToken cancellationToken)
     {
+        if (plan.Kind == WorkDayPlanKind.Other)
+        {
+            return plan.JobType is { StatusId: StatusIds.Usage.InUse } own ? own.Id : AppError.Conflict(UserMessages.PlanStaffingJobMissing(plan.JobType?.Name ?? "Việc khác"));
+        }
+
         var name = WorkDayPlanRules.JobNameOf(plan.Kind);
         var job = await jobTypes.FindByNameAsync(name, null, cancellationToken);
         return job is { StatusId: StatusIds.Usage.InUse } ? job.Id : AppError.Conflict(UserMessages.PlanStaffingJobMissing(name));

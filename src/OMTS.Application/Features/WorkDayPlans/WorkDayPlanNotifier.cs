@@ -17,6 +17,7 @@ public sealed class WorkDayPlanNotifier(INotificationDispatcher notifications)
     {
         WorkDayPlanKind.Harvest => "thu hoạch",
         WorkDayPlanKind.Nursery => "ươm giống",
+        WorkDayPlanKind.Other => plan.JobType?.Name.ToLowerInvariant() ?? "việc khác",
         _ => "thả giống",
     };
 

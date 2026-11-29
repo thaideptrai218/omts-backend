@@ -78,7 +78,8 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             WorkDayPlanRules.ActionOf(p),
             p.SourceSeedLotLine is { } lot ? new WorkDayPlanSeedLotRef(lot.Id, DocumentCodes.SeedLotCode(lot.Receipt.Code, lot.LineNumber), lot.Item?.Name) : null,
             ProductOf(p),
-            WorkDayPlanRules.AllowsManualComplete(p));
+            WorkDayPlanRules.AllowsManualComplete(p),
+            p.Kind == WorkDayPlanKind.Other && p.JobType is { } job ? new WorkDayPlanJobTypeRef(job.Id, job.Name) : null);
     }
 
     /// <summary>The kind of oyster of the plan: the one of its source batch (Seeding), of its source seed lot (nursery Start) or of the batch it works on (nursery Care and Complete); null when it has none.</summary>

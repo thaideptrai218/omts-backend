@@ -40,7 +40,7 @@ public static class WorkDayPlanRules
 
     public static bool ValidRequiredPeople(int? value) => value is >= MinRequiredPeople and <= MaxRequiredPeople;
 
-    /// <summary>The job type of the kind, by its name in the catalogue (it sets the shift rate).</summary>
+    /// <summary>The job type of the kind, by its name in the catalogue (it sets the shift rate). A plan of kind Other names its own job type, so it has no name here.</summary>
     public static string JobNameOf(WorkDayPlanKind kind) => kind switch
     {
         WorkDayPlanKind.Harvest => RecordCrewJobs.Harvest,
@@ -63,10 +63,13 @@ public static class WorkDayPlanRules
         plan.Kind != WorkDayPlanKind.Nursery ? null : plan.NurseryAction ?? (plan.NurseryBatchId is null ? NurseryPlanAction.Start : NurseryPlanAction.Care);
 
     /// <summary>
-    /// A plan is completed by hand only when no record can complete it: the care of a running nursery batch. Seeding, harvest and the Start and Complete actions of the nursery complete when their record is saved; work
-    /// that did not happen is cancelled with a reason.
+    /// A plan is completed by hand only when no record can complete it: the care of a running nursery batch and any other job. Seeding, harvest and the Start and Complete actions of the nursery complete when their
+    /// record is saved; work that did not happen is cancelled with a reason.
     /// </summary>
-    public static bool AllowsManualComplete(WorkDayPlan plan) => ActionOf(plan) == NurseryPlanAction.Care;
+    public static bool AllowsManualComplete(WorkDayPlan plan) => plan.Kind == WorkDayPlanKind.Other || ActionOf(plan) == NurseryPlanAction.Care;
+
+    /// <summary>The job types a plan of kind Other can use: the ones In Use that are not one of the three field jobs.</summary>
+    public static bool UsableForOther(string jobName) => KindOfJob(jobName) is null;
 
     /// <summary>The people on the plan who work: the confirmed members and the people hired outside. The person in charge does not count.</summary>
     public static int Present(WorkDayPlan plan) => plan.Members.Count(m => m.IsConfirmed) + plan.OutsiderHires.Sum(h => h.People);

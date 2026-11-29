@@ -42,7 +42,9 @@ public static class LaborCostCalculator
         hires.Where(h => h.Plan.Status != WorkDayPlanStatus.Cancelled && h.Amount > 0)
             .Select(h => new LaborCostPiece(
                 h.Plan.RaftId, h.Plan.ZoneId, h.Plan.WorkDate, OutsiderEmployeeId,
-                jobTypes.Values.FirstOrDefault(j => string.Equals(j.Name, WorkDayPlanRules.JobNameOf(h.Plan.Kind), StringComparison.OrdinalIgnoreCase))?.Id ?? Guid.Empty,
+                h.Plan.Kind == WorkDayPlanKind.Other
+                    ? h.Plan.JobTypeId ?? Guid.Empty
+                    : jobTypes.Values.FirstOrDefault(j => string.Equals(j.Name, WorkDayPlanRules.JobNameOf(h.Plan.Kind), StringComparison.OrdinalIgnoreCase))?.Id ?? Guid.Empty,
                 0, h.Amount, PayLineKind.Shift, h.People, EmployeeType.SeasonalWorker)).ToList();
 
     public static IReadOnlyList<LaborCostPiece> CalculatePieces(DateOnly from, DateOnly to, PayrollWorkData data)

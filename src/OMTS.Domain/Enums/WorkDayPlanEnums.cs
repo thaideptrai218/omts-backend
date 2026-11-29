@@ -11,6 +11,9 @@ public enum WorkDayPlanKind
 
     /// <summary>Thả giống: one raft.</summary>
     Seeding,
+
+    /// <summary>Việc khác: any other job type of the catalogue (not one of the three field jobs), in one zone and optionally on one raft. It has no record and is completed by hand.</summary>
+    Other,
 }
 
 /// <summary>What a Nursery work-day plan does. It decides what the plan needs and which record completes it.</summary>

@@ -9,7 +9,7 @@ using OMTS.Application.Features.WorkDayPlans;
 namespace OMTS.Api.Controllers.Workforce;
 
 /// <summary>
-/// The work-day plans (Kế hoạch ngày làm, KNL000001): the people who do one kind of field work (Thu hoạch, Ươm giống, Thả giống) in one place on one day. The filters need the right in some zone; the services check the zone of
+/// The work-day plans (Kế hoạch ngày làm, KNL000001): the people who do one kind of work (Thu hoạch, Ươm giống, Thả giống, or another job type as Việc khác) in one place on one day. The filters need the right in some zone; the services check the zone of
 /// each plan. The Owner acts in every zone; a Zone Manager in its own zones. A harvest plan is made with its line of a harvest plan (<c>POST /api/harvest-plans</c>), never here. Every staffing route answers the whole plan
 /// (<c>members</c> and <c>outsiders</c> included) so the screen replaces its copy.
 /// </summary>
@@ -71,6 +71,13 @@ public sealed class WorkDayPlanManagementController(WorkDayPlanCrudService plans
     public async Task<IActionResult> SeedLotOptions([FromQuery] WorkDayPlanSeedLotOptionsQuery query, CancellationToken cancellationToken) =>
         (await plans.SeedLotOptionsAsync(query, cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>The job types a plan of kind Other can use: In Use, by name, without Thu hoạch, Ươm and Treo giống (those have their own kinds).</summary>
+    [HttpGet("other-job-options")]
+    [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
+    [ProducesResponseType<IReadOnlyList<WorkDayPlanJobTypeRef>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> OtherJobOptions(CancellationToken cancellationToken) =>
+        (await plans.OtherJobOptionsAsync(cancellationToken)).ToActionResult(Ok);
+
     /// <summary>Warnings for the picker of employees on a day (approved leave, work elsewhere, already checked in); never a block.</summary>
     [HttpGet("availability")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
@@ -82,7 +89,7 @@ public sealed class WorkDayPlanManagementController(WorkDayPlanCrudService plans
     [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) => (await plans.GetAsync(id, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>A nursery or seeding plan. A harvest plan is refused (409): it comes from a line of a harvest plan.</summary>
+    /// <summary>A nursery, seeding or other-job plan. A harvest plan is refused (409): it comes from a line of a harvest plan.</summary>
     [HttpPost]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
     [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]

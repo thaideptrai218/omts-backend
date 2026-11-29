@@ -203,6 +203,7 @@ public static class WorkDayPlanGateRules
     {
         WorkDayPlanKind.Harvest => "thu hoạch",
         WorkDayPlanKind.Nursery => "ươm giống",
+        WorkDayPlanKind.Other => "việc khác",
         _ => "thả giống",
     };
 
