@@ -52,6 +52,9 @@ public sealed class WorkDayPlanSeedingChecks(
     /// <summary>The expected quantity is not above 0, or is more than the batch has left after the other open Seeding plans.</summary>
     public const string BatchShort = "BATCH_SHORT";
 
+    /// <summary>The raft has an open cycle that draws from another nursery batch than the plan's source batch.</summary>
+    public const string BatchOtherCycle = "BATCH_OTHER_CYCLE";
+
     public const string SourceBatchField = "Source nursery batch";
     public const string ExpectedQuantityField = "Expected quantity";
 
@@ -121,6 +124,38 @@ public sealed class WorkDayPlanSeedingChecks(
     }
 
     /// <summary>
+    /// A raft with an open cycle takes seed only from the batch that cycle draws from; a raft with no open cycle takes any available batch of the zone. Null when the plan's batch fits, else the reason code and the sentence.
+    /// </summary>
+    internal static (string Code, string Text)? CycleBatchVerdict(string raftCode, bool openCycle, Guid? cycleBatchId, string? cycleBatchCode, Guid planBatchId, string planBatchCode)
+    {
+        if (!openCycle || cycleBatchId == planBatchId)
+        {
+            return null;
+        }
+
+        return (BatchOtherCycle, cycleBatchId is null
+            ? $"Bè {raftCode} đang nuôi không từ đợt ươm nào nên không nhận giống từ đợt ươm {planBatchCode}."
+            : $"Bè {raftCode} đang nuôi từ đợt ươm {cycleBatchCode}, không phải {planBatchCode}.");
+    }
+
+    /// <summary>409 BATCH_OTHER_CYCLE when the open cycle of the raft draws from another batch than <paramref name="batch"/>, else null.</summary>
+    public async Task<AppError?> CycleBatchRefusalAsync(Raft raft, NurseryBatch batch, CancellationToken cancellationToken)
+    {
+        var open = await cycleQuery.OpenCycleAsync(raft.Id, cancellationToken);
+        if (open is null)
+        {
+            return null;
+        }
+
+        var cycle = await cycles.GetAsync(open.Id, cancellationToken);
+        var cycleBatchId = cycle?.NurseryBatchId;
+        var cycleBatch = cycleBatchId is { } id && id != batch.Id ? await nurseries.GetAsync(id, cancellationToken) : null;
+        return CycleBatchVerdict(raft.Code, cycle is not null, cycleBatchId, cycleBatch?.Code, batch.Id, batch.Code) is { } refused
+            ? WorkDayPlanStaffingService.Refused(refused.Text, refused.Code)
+            : null;
+    }
+
+    /// <summary>
     /// The source batch of a Seeding plan in the zone, checked with <see cref="BatchVerdict"/>: 400 on <c>Source nursery batch</c> when no such batch exists, else 409 with BATCH_OTHER_ZONE, BATCH_NOT_READY, BATCH_EMPTY or
     /// BATCH_SHORT. <paramref name="exceptPlanId"/> is the plan being changed: what it already reserves is not counted. The batch comes back tracked, for the plan to point at.
     /// </summary>
@@ -152,7 +187,7 @@ public sealed class WorkDayPlanSeedingChecks(
         var seeded = await nurseries.SeededByBatchAsync(ready.Select(b => b.Id).ToList(), null, cancellationToken);
         var nurserySeed = ready.Any(b => NurseryRules.Remaining(b.Survivors ?? 0m, seeded.GetValueOrDefault(b.Id)) > 0);
 
-        var facts = new List<(Raft Raft, SeedingRaftFacts Facts)>();
+        var facts = new List<(Raft Raft, SeedingRaftFacts Facts, Guid? CycleBatchId, string? CycleBatchCode)>();
         bool? stocked = null;
         foreach (var raft in inUse)
         {
@@ -161,9 +196,11 @@ public sealed class WorkDayPlanSeedingChecks(
             var completed = cycle?.SeedingCompletedOn is not null;
             var fromNursery = cycle?.NurseryBatchId is not null;
             var pool = 0m;
+            string? cycleBatchCode = null;
             if (cycle?.NurseryBatchId is { } batchId)
             {
                 var batch = await nurseries.GetForPoolAsync(batchId, cancellationToken);
+                cycleBatchCode = batch?.Code;
                 pool = batch is null ? 0m : NurseryRules.PoolRemaining(batch, (await nurseries.SeededByBatchAsync([batch.Id], null, cancellationToken)).GetValueOrDefault(batch.Id)) ?? 0m;
             }
 
@@ -173,13 +210,13 @@ public sealed class WorkDayPlanSeedingChecks(
             }
 
             var lanes = days.TryGetValue(raft.Id, out var laneDay) ? SeedingLaneRules.SeedableNumbers(raft, laneDay, completed).Count : 0;
-            facts.Add((raft, new SeedingRaftFacts(cycle is not null, fromNursery, completed, pool, nurserySeed, stocked == true, lanes)));
+            facts.Add((raft, new SeedingRaftFacts(cycle is not null, fromNursery, completed, pool, nurserySeed, stocked == true, lanes), cycle?.NurseryBatchId, cycleBatchCode));
         }
 
         var options = facts.Select(f =>
         {
             var verdict = Verdict(f.Raft.Code, f.Facts);
-            return new WorkDayPlanSeedingRaft(f.Raft.Id, f.Raft.Code, verdict is null, verdict?.Code, verdict?.Text);
+            return new WorkDayPlanSeedingRaft(f.Raft.Id, f.Raft.Code, verdict is null, verdict?.Code, verdict?.Text, f.CycleBatchId, f.CycleBatchCode);
         }).ToList();
         var withSeed = ready.Where(b => NurseryRules.Remaining(b.Survivors ?? 0m, seeded.GetValueOrDefault(b.Id)) > 0).ToList();
         var reserved = await plans.ReservedByBatchAsync(withSeed.Select(b => b.Id).ToList(), exceptPlanId, cancellationToken);

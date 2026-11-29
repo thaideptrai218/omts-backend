@@ -1,5 +1,6 @@
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Results;
+using OMTS.Application.Features.Cultivation.Progress;
 using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.UnitTests.Fakes;
 using OMTS.Application.UnitTests.Features.Purchasing;
@@ -158,6 +159,47 @@ public sealed class WorkDayPlanSourceBatchTests
         var row = Assert.Single(options.Batches);
         Assert.Equal((open.Id, "NU000001", new DateOnly(2026, 11, 20), 750m, 900m, 0m), (row.Id, row.Code, row.ReadyOn, row.PiecesLeft, row.ReservedByPlans, row.Available));
         Assert.True(options.HasSeedLots);
+    }
+
+    // ---- The open cycle of the raft ----
+
+    private static WorkDayPlanSeedingChecks CycleChecks(CultivationCycle? cycle, params NurseryBatch[] batches)
+    {
+        var query = StubProxy.Create<ICultivationCycleQuery>(h => h["OpenCycleAsync"] = _ => cycle is null ? null : new CycleSpan(cycle.Id, Guid.NewGuid(), new DateOnly(2026, 11, 1), null));
+        var cycles = StubProxy.Create<ICultivationCycleRepository>(h => h["GetAsync"] = _ => cycle);
+        var nurseries = StubProxy.Create<INurseryBatchRepository>(h => h["GetAsync"] = a => batches.FirstOrDefault(b => b.Id == (Guid)a[0]!));
+        return new WorkDayPlanSeedingChecks(null!, query, cycles, nurseries, null!, null!, null!, new FixedTimeProvider(Now));
+    }
+
+    [Fact]
+    public async Task A_raft_with_no_open_cycle_takes_any_batch_of_the_zone()
+    {
+        Assert.Null(await CycleChecks(null).CycleBatchRefusalAsync(new Raft { Code = "B1-02" }, Batch("NU000004"), default));
+    }
+
+    [Fact]
+    public async Task A_raft_whose_open_cycle_draws_from_the_batch_takes_it_and_refuses_another_naming_the_cycle_batch()
+    {
+        var current = Batch("NU000003");
+        var other = Batch("NU000004");
+        var checks = CycleChecks(new CultivationCycle { NurseryBatchId = current.Id }, current, other);
+        var raft = new Raft { Code = "B1-02" };
+
+        Assert.Null(await checks.CycleBatchRefusalAsync(raft, current, default));
+        var refused = await checks.CycleBatchRefusalAsync(raft, other, default);
+        Assert.Equal(ErrorKind.Conflict, refused!.Kind);
+        Assert.Equal(WorkDayPlanSeedingChecks.BatchOtherCycle, refused.Details!["reasonCode"]);
+        Assert.Contains("B1-02", refused.Message.Text);
+        Assert.Contains("NU000003", refused.Message.Text);
+    }
+
+    [Fact]
+    public void A_cycle_that_draws_from_no_batch_takes_no_batch_plan()
+    {
+        var verdict = WorkDayPlanSeedingChecks.CycleBatchVerdict("B1-02", openCycle: true, cycleBatchId: null, cycleBatchCode: null, Guid.NewGuid(), "NU000004");
+
+        Assert.Equal(WorkDayPlanSeedingChecks.BatchOtherCycle, Code(verdict));
+        Assert.Null(WorkDayPlanSeedingChecks.CycleBatchVerdict("B1-02", openCycle: false, null, null, Guid.NewGuid(), "NU000004"));
     }
 
     // ---- Recording from the plan ----

@@ -205,6 +205,11 @@ public sealed class WorkDayPlanCrudService(
             }
 
             source = batch;
+            if (await seedingChecks.CycleBatchRefusalAsync(place.Raft!, batch!, cancellationToken) is { } otherCycle)
+            {
+                return otherCycle;
+            }
+
             if (await seedingChecks.RefusalAsync(place.Raft!, date, cancellationToken) is { } cannotSeed)
             {
                 return cannotSeed;
@@ -335,21 +340,31 @@ public sealed class WorkDayPlanCrudService(
             return cannotSeed;
         }
 
-        // The batch is checked again only when the batch, the quantity or the zone changes: a plan kept as it is can still change its note or people after the batch was used by others.
+        // The batch is checked again only when the batch, the quantity or the zone changes, and the batch against the open cycle of the raft only when the batch, the raft or the zone changes: a plan kept as it is
+        // can still change its note or people after the batch was used by others.
         Domain.Entities.Cultivation.NurseryBatch? source = null;
         var sourceChanged = false;
         if (plan.Kind == WorkDayPlanKind.Seeding && request.SourceNurseryBatchId is { } sourceId)
         {
-            sourceChanged = sourceId != plan.SourceNurseryBatchId || request.ExpectedQuantity != plan.ExpectedQuantity || place!.ZoneId != plan.ZoneId;
+            var zoneChanged = place!.ZoneId != plan.ZoneId;
+            var batchChanged = sourceId != plan.SourceNurseryBatchId;
+            sourceChanged = batchChanged || request.ExpectedQuantity != plan.ExpectedQuantity || zoneChanged;
+            var cycleCheck = batchChanged || zoneChanged || place.Raft?.Id != plan.RaftId;
             if (sourceChanged)
             {
-                var (batch, batchError) = await seedingChecks.SourceBatchAsync(place!.ZoneId, sourceId, request.ExpectedQuantity!.Value, plan.Id, cancellationToken);
+                var (batch, batchError) = await seedingChecks.SourceBatchAsync(place.ZoneId, sourceId, request.ExpectedQuantity!.Value, plan.Id, cancellationToken);
                 if (batchError is not null)
                 {
                     return batchError;
                 }
 
                 source = batch;
+            }
+
+            // A plan kept on its batch is asked about its cycle again only because its raft or zone moved.
+            if (cycleCheck && (source ?? plan.SourceNurseryBatch) is { } checkedBatch && await seedingChecks.CycleBatchRefusalAsync(place.Raft!, checkedBatch, cancellationToken) is { } otherCycle)
+            {
+                return otherCycle;
             }
         }
 
