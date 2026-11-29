@@ -14,12 +14,14 @@ using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.WorkDayPlans;
 
 /// <summary>
-/// The work-day plans (Kế hoạch ngày làm). The Owner, and a Zone Manager in its own zones, make, change and cancel the nursery (one zone, optionally with the running batch) and seeding (one raft) plans; a harvest plan is made
+/// The work-day plans (Kế hoạch ngày làm). The Owner, and a Zone Manager in its own zones, make, change and cancel the nursery (one zone, optionally with the running batch), seeding (one raft) and other-job (one zone, optionally
+/// one raft, with a job type of the catalogue that is not a field job) plans; a harvest plan is made
 /// with its line of a harvest plan (<see cref="WorkDayPlanHarvestLink"/>) and only the Owner changes its number of people, note and time. A plan has one day and one place; the people on it follow it when its day or place changes and
 /// go when it is cancelled (<see cref="WorkDayPlanStaffingService"/>). Reads follow the zones of the caller and of the header zone filter.
 /// </summary>
@@ -29,6 +31,7 @@ public sealed class WorkDayPlanCrudService(
     IRaftRepository rafts,
     IFarmingZoneRepository zones,
     INurseryBatchRepository batches,
+    IJobTypeRepository jobTypes,
     IAccountRepository accounts,
     WorkDayPlanAccess access,
     WorkDayPlanViews views,
@@ -37,6 +40,7 @@ public sealed class WorkDayPlanCrudService(
     WorkDayPlanSettler settler,
     WorkDayPlanNotifier notifier,
     WorkDayPlanSeedingChecks seedingChecks,
+    WorkDayPlanNurseryChecks nurseryChecks,
     RowVersionGuard rowVersions,
     ICurrentUser user,
     AuditLogService audit,
@@ -123,6 +127,38 @@ public sealed class WorkDayPlanCrudService(
         return zone is null || zone.StatusId != StatusIds.Usage.InUse ? AppError.NotFound : await seedingChecks.OptionsAsync(query.ZoneId, query.Date, query.PlanId, cancellationToken);
     }
 
+    /// <summary>The seed lots in stock a nursery Start plan in the zone can take from, each with what is on hand and what the other open Start plans already expect from it.</summary>
+    public async Task<Result<IReadOnlyList<WorkDayPlanSeedLotOption>>> SeedLotOptionsAsync(WorkDayPlanSeedLotOptionsQuery query, CancellationToken cancellationToken)
+    {
+        var who = await access.CurrentAsync(cancellationToken);
+        if (who is null || !who.Allows(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.ZoneScoped, query.ZoneId))
+        {
+            return AppError.Forbidden;
+        }
+
+        var zone = (await zones.GetByIdsAsync([query.ZoneId], cancellationToken)).FirstOrDefault();
+        return zone is null || zone.StatusId != StatusIds.Usage.InUse
+            ? AppError.NotFound
+            : Result<IReadOnlyList<WorkDayPlanSeedLotOption>>.Success(await nurseryChecks.OptionsAsync(query.PlanId, cancellationToken));
+    }
+
+    /// <summary>The job types a plan of kind Other can use: In Use and not one of the three field jobs, by name.</summary>
+    public async Task<Result<IReadOnlyList<WorkDayPlanJobTypeRef>>> OtherJobOptionsAsync(CancellationToken cancellationToken)
+    {
+        var who = await access.CurrentAsync(cancellationToken);
+        if (who is null || !who.IsCooperativeOwner && who.PermittedZonesFor(PermissionFunctions.WorkAssignments, PermissionAction.Create).IsEmpty)
+        {
+            return AppError.Forbidden;
+        }
+
+        var list = (await jobTypes.ListInUseAsync(cancellationToken))
+            .Where(j => WorkDayPlanRules.UsableForOther(j.Name))
+            .OrderBy(j => j.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(j => new WorkDayPlanJobTypeRef(j.Id, j.Name))
+            .ToList();
+        return Result<IReadOnlyList<WorkDayPlanJobTypeRef>>.Success(list);
+    }
+
     private async Task<Result<IReadOnlyList<WorkDayPlanItem>>> ReadAsync(
         AccountAccess who, DateOnly from, DateOnly to, Guid[]? zoneIds, WorkDayPlanKind? kind, WorkDayPlanStatus? status, CancellationToken cancellationToken)
     {
@@ -165,9 +201,15 @@ public sealed class WorkDayPlanCrudService(
         }
 
         var invalid = new List<string>();
-        if (request.Kind is not (WorkDayPlanKind.Nursery or WorkDayPlanKind.Seeding or WorkDayPlanKind.Harvest))
+        if (request.Kind is not (WorkDayPlanKind.Nursery or WorkDayPlanKind.Seeding or WorkDayPlanKind.Harvest or WorkDayPlanKind.Other))
         {
             invalid.Add("Kind");
+        }
+
+        // A Nursery plan says what it does; the other kinds have no action.
+        if (request.Kind == WorkDayPlanKind.Nursery && request.NurseryAction is null || request.Kind != WorkDayPlanKind.Nursery && request.NurseryAction is not null)
+        {
+            invalid.Add(WorkDayPlanNurseryChecks.NurseryActionField);
         }
 
         var purchase = request.PurchaseRequestId is { } purchaseId ? await purchases.GetAsync(purchaseId, cancellationToken) : null;
@@ -196,7 +238,8 @@ public sealed class WorkDayPlanCrudService(
             }
         }
 
-        var place = request.Kind is null ? null : await PlaceAsync(request.Kind.Value, request.RaftId, request.ZoneId, request.NurseryBatchId, invalid, cancellationToken);
+        var place = request.Kind is null ? null : await PlaceAsync(request.Kind.Value, request.NurseryAction, request.RaftId, request.ZoneId, request.NurseryBatchId, invalid, cancellationToken);
+        var jobType = await OtherJobAsync(request.Kind, request.JobTypeId, invalid, cancellationToken);
         var date = request.WorkDate;
         if (date is null || date.Value < timeProvider.Today())
         {
@@ -206,7 +249,7 @@ public sealed class WorkDayPlanCrudService(
         invalid.AddRange(CommonInvalid(request, date));
         if (request.Kind is { } madeKind)
         {
-            invalid.AddRange(SourceInvalid(madeKind, request, optional: false));
+            invalid.AddRange(SourceInvalid(madeKind, request.NurseryAction, request, optional: false));
         }
 
         if (invalid.Count > 0 || place is null)
@@ -235,15 +278,27 @@ public sealed class WorkDayPlanCrudService(
             }
 
             source = batch;
-            if (await seedingChecks.CycleBatchRefusalAsync(place.Raft!, batch!, cancellationToken) is { } otherCycle)
+            if (await seedingChecks.KindRefusalAsync(place.Raft!, batch!, cancellationToken) is { } otherKind)
             {
-                return otherCycle;
+                return otherKind;
             }
 
             if (await seedingChecks.RefusalAsync(place.Raft!, date, cancellationToken) is { } cannotSeed)
             {
                 return cannotSeed;
             }
+        }
+
+        PurchaseReceiptLine? sourceLot = null;
+        if (request.Kind == WorkDayPlanKind.Nursery && request.NurseryAction == NurseryPlanAction.Start)
+        {
+            var (lot, lotError) = await nurseryChecks.SourceSeedLotAsync(request.SourceSeedLotId!.Value, request.ExpectedQuantity!.Value, null, cancellationToken);
+            if (lotError is not null)
+            {
+                return lotError;
+            }
+
+            sourceLot = lot;
         }
 
         var responsible = await ResponsibleAsync(who, request.ResponsibleAccountId, place.ZoneId, cancellationToken);
@@ -277,9 +332,14 @@ public sealed class WorkDayPlanCrudService(
             Raft = place.Raft,
             NurseryBatchId = place.Batch?.Id,
             NurseryBatch = place.Batch,
+            NurseryAction = request.NurseryAction,
             SourceNurseryBatchId = source?.Id,
             SourceNurseryBatch = source,
-            ExpectedQuantity = source is null ? null : request.ExpectedQuantity,
+            SourceSeedLotLineId = sourceLot?.Id,
+            SourceSeedLotLine = sourceLot,
+            ExpectedQuantity = source is null && sourceLot is null ? null : request.ExpectedQuantity,
+            JobTypeId = jobType?.Id,
+            JobType = jobType,
             PurchaseRequestId = purchase?.Id,
             PurchaseRequest = purchase,
             CreatorAccountId = who.AccountId,
@@ -341,7 +401,16 @@ public sealed class WorkDayPlanCrudService(
         var harvest = plan.HarvestPlanLineId is not null;
         var invalid = new List<string>();
         var date = harvest ? plan.WorkDate : request.WorkDate;
-        var place = harvest ? null : await PlaceAsync(plan.Kind, request.RaftId, request.ZoneId, request.NurseryBatchId, invalid, cancellationToken);
+        var action = WorkDayPlanRules.ActionOf(plan);
+        if (!harvest && request.NurseryAction is { } sentAction && sentAction != action || request.NurseryAction is not null && plan.Kind != WorkDayPlanKind.Nursery)
+        {
+            invalid.Add(WorkDayPlanNurseryChecks.NurseryActionField);
+        }
+
+        var place = harvest ? null : await PlaceAsync(plan.Kind, action, request.RaftId, request.ZoneId, request.NurseryBatchId, invalid, cancellationToken);
+        var jobType = plan.Kind == WorkDayPlanKind.Other
+            ? await OtherJobAsync(plan.Kind, request.JobTypeId ?? plan.JobTypeId, invalid, cancellationToken, plan.JobTypeId)
+            : await OtherJobAsync(plan.Kind, request.JobTypeId, invalid, cancellationToken);
         // A plan that started keeps its day and place: the people on it checked in there.
         var started = plan.Status == WorkDayPlanStatus.InProgress;
         if (!harvest && (date is null || date.Value < timeProvider.Today() && date.Value != plan.WorkDate))
@@ -351,10 +420,10 @@ public sealed class WorkDayPlanCrudService(
 
         invalid.AddRange(CommonInvalid(request, date));
         // A Seeding plan made before the source batch existed may stay without it; once it has one, both stay required.
-        var sourceOptional = plan.Kind == WorkDayPlanKind.Seeding && plan.SourceNurseryBatchId is null;
+        var sourceOptional = plan.Kind == WorkDayPlanKind.Seeding && plan.SourceNurseryBatchId is null || action == NurseryPlanAction.Start && plan.SourceSeedLotLineId is null;
         if (!harvest)
         {
-            invalid.AddRange(SourceInvalid(plan.Kind, request, sourceOptional));
+            invalid.AddRange(SourceInvalid(plan.Kind, action, request, sourceOptional));
         }
 
         if (invalid.Count > 0 || !harvest && place is null)
@@ -395,9 +464,27 @@ public sealed class WorkDayPlanCrudService(
             }
 
             // A plan kept on its batch is asked about its cycle again only because its raft or zone moved.
-            if (cycleCheck && (source ?? plan.SourceNurseryBatch) is { } checkedBatch && await seedingChecks.CycleBatchRefusalAsync(place.Raft!, checkedBatch, cancellationToken) is { } otherCycle)
+            if (cycleCheck && (source ?? plan.SourceNurseryBatch) is { } checkedBatch && await seedingChecks.KindRefusalAsync(place.Raft!, checkedBatch, cancellationToken) is { } otherKind)
             {
-                return otherCycle;
+                return otherKind;
+            }
+        }
+
+        // The seed lot of a Start plan is checked again only when the lot, the quantity or the zone changes.
+        PurchaseReceiptLine? sourceLot = null;
+        var lotChanged = false;
+        if (action == NurseryPlanAction.Start && request.SourceSeedLotId is { } lotId)
+        {
+            lotChanged = lotId != plan.SourceSeedLotLineId || request.ExpectedQuantity != plan.ExpectedQuantity;
+            if (lotChanged)
+            {
+                var (lot, lotError) = await nurseryChecks.SourceSeedLotAsync(lotId, request.ExpectedQuantity!.Value, plan.Id, cancellationToken);
+                if (lotError is not null)
+                {
+                    return lotError;
+                }
+
+                sourceLot = lot;
             }
         }
 
@@ -420,7 +507,18 @@ public sealed class WorkDayPlanCrudService(
             return codeError;
         }
 
+        // The people of a plan are paid at the rate of its job type: once they are on it the job type stays.
+        if (jobType is not null && jobType.Id != plan.JobTypeId && plan.Members.Any(m => m.WorkAssignmentId is not null))
+        {
+            return WorkDayPlanStaffingService.Refused($"Kế hoạch {plan.Code} đã có người làm nên không thể đổi loại công việc.", "PLAN_HAS_CREW");
+        }
+
         var before = Snapshot(plan);
+        if (jobType is not null)
+        {
+            (plan.JobTypeId, plan.JobType) = (jobType.Id, jobType);
+        }
+
         if (!harvest)
         {
             var target = place!;
@@ -446,6 +544,15 @@ public sealed class WorkDayPlanCrudService(
                 (plan.SourceNurseryBatchId, plan.SourceNurseryBatch) = (source!.Id, source);
                 plan.ExpectedQuantity = request.ExpectedQuantity;
             }
+
+            if (action == NurseryPlanAction.Start && lotChanged)
+            {
+                (plan.SourceSeedLotLineId, plan.SourceSeedLotLine) = (sourceLot!.Id, sourceLot);
+                plan.ExpectedQuantity = request.ExpectedQuantity;
+            }
+
+            // A plan made before the action existed takes the action it reads as, so the data and the rule agree.
+            plan.NurseryAction ??= action;
         }
 
         plan.Code = code;
@@ -533,9 +640,10 @@ public sealed class WorkDayPlanCrudService(
             return AppError.Forbidden;
         }
 
-        if (plan.HarvestPlanLineId is not null)
+        // Only the care of a running nursery batch has no record to complete it; every other plan completes when its record is saved, and work that did not happen is cancelled with a reason.
+        if (WorkDayPlanGateRules.ManualCompleteRefusal(plan) is { } recordRequired)
         {
-            return WorkDayPlanStaffingService.Refused($"Kế hoạch {plan.Code} hoàn thành khi dòng kế hoạch thu hoạch của nó xong.", "HARVEST_FROM_PLAN");
+            return recordRequired;
         }
 
         if (plan.Status is not (WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress) || plan.WorkDate > timeProvider.Today())
@@ -588,13 +696,19 @@ public sealed class WorkDayPlanCrudService(
     private sealed record Place(Guid ZoneId, FarmingZone Zone, Raft? Raft, Domain.Entities.Cultivation.NurseryBatch? Batch);
 
     /// <summary>The place of the plan, with what is wrong added to <paramref name="invalid"/>: a raft In Use in a zone In Use for a seeding plan; a zone In Use (and optionally its Nursing batch) for a nursery plan.</summary>
-    private async Task<Place?> PlaceAsync(WorkDayPlanKind kind, Guid? raftId, Guid? zoneId, Guid? batchId, List<string> invalid, CancellationToken cancellationToken)
+    private async Task<Place?> PlaceAsync(WorkDayPlanKind kind, NurseryPlanAction? action, Guid? raftId, Guid? zoneId, Guid? batchId, List<string> invalid, CancellationToken cancellationToken)
     {
         if (kind == WorkDayPlanKind.Nursery)
         {
             if (raftId is not null)
             {
                 invalid.Add("Raft");
+            }
+
+            // Starting a batch names no batch; caring for one or completing it names the running batch.
+            if (action == NurseryPlanAction.Start && batchId is not null || action is NurseryPlanAction.Care or NurseryPlanAction.Complete && batchId is null)
+            {
+                invalid.Add("Nursery batch");
             }
 
             // Tracked, so the plan points at the zone that is there and does not insert it again.
@@ -623,6 +737,28 @@ public sealed class WorkDayPlanCrudService(
             invalid.Add("Nursery batch");
         }
 
+        if (kind == WorkDayPlanKind.Other)
+        {
+            var otherZone = zoneId is { } oz && oz != Guid.Empty ? await zones.GetForEditAsync(oz, cancellationToken) : null;
+            if (otherZone is null || otherZone.StatusId != StatusIds.Usage.InUse)
+            {
+                invalid.Add("Zone");
+                return null;
+            }
+
+            Raft? onRaft = null;
+            if (raftId is { } rid)
+            {
+                onRaft = rid == Guid.Empty ? null : await rafts.GetForEditAsync(rid, cancellationToken);
+                if (onRaft is null || onRaft.StatusId != StatusIds.Usage.InUse || onRaft.ZoneId != otherZone.Id)
+                {
+                    invalid.Add("Raft");
+                }
+            }
+
+            return invalid.Count > 0 ? null : new Place(otherZone.Id, otherZone, onRaft, null);
+        }
+
         var raft = raftId is { } r && r != Guid.Empty ? await rafts.GetForEditAsync(r, cancellationToken) : null;
         if (raft is null || raft.StatusId != StatusIds.Usage.InUse || raft.Zone.StatusId != StatusIds.Usage.InUse)
         {
@@ -634,19 +770,52 @@ public sealed class WorkDayPlanCrudService(
     }
 
     /// <summary>
+    /// The job type of a plan of kind Other: In Use and not one of the three field jobs (400 <c>Job type</c> otherwise), except <paramref name="keep"/>, the one the plan already has. Any other kind has none (400 when one is sent).
+    /// </summary>
+    private async Task<Domain.Entities.Labor.JobType?> OtherJobAsync(WorkDayPlanKind? kind, Guid? jobTypeId, List<string> invalid, CancellationToken cancellationToken, Guid? keep = null)
+    {
+        if (kind != WorkDayPlanKind.Other)
+        {
+            if (jobTypeId is not null)
+            {
+                invalid.Add("Job type");
+            }
+
+            return null;
+        }
+
+        var job = jobTypeId is { } id && id != Guid.Empty ? await jobTypes.GetForEditAsync(id, cancellationToken) : null;
+        if (job is null || !WorkDayPlanRules.UsableForOther(job.Name) || job.StatusId != StatusIds.Usage.InUse && job.Id != keep)
+        {
+            invalid.Add("Job type");
+            return null;
+        }
+
+        return job;
+    }
+
+    /// <summary>
     /// The source batch and the expected quantity of a plan: a Seeding plan needs both (400 naming the one missing or unreadable; <paramref name="optional"/> lets an older plan send neither), any other kind must send neither.
     /// A quantity of 0 or less is not read here: it is 409 BATCH_SHORT, with the other quantity checks.
     /// </summary>
-    private static IEnumerable<string> SourceInvalid(WorkDayPlanKind kind, SaveWorkDayPlanRequest request, bool optional)
+    private static IEnumerable<string> SourceInvalid(WorkDayPlanKind kind, NurseryPlanAction? action, SaveWorkDayPlanRequest request, bool optional)
     {
-        var sent = request.SourceNurseryBatchId is not null || request.ExpectedQuantity is not null;
-        if (kind != WorkDayPlanKind.Seeding)
+        var seeding = kind == WorkDayPlanKind.Seeding;
+        var starting = kind == WorkDayPlanKind.Nursery && action == NurseryPlanAction.Start;
+        var sent = request.SourceNurseryBatchId is not null || request.SourceSeedLotId is not null || request.ExpectedQuantity is not null;
+        // A batch is the source of a Seeding plan only, a seed lot the source of a Start plan only, and the quantity goes with either.
+        if (!seeding && request.SourceNurseryBatchId is not null)
         {
-            if (request.SourceNurseryBatchId is not null)
-            {
-                yield return WorkDayPlanSeedingChecks.SourceBatchField;
-            }
+            yield return WorkDayPlanSeedingChecks.SourceBatchField;
+        }
 
+        if (!starting && request.SourceSeedLotId is not null)
+        {
+            yield return WorkDayPlanNurseryChecks.SourceSeedLotField;
+        }
+
+        if (!seeding && !starting)
+        {
             if (request.ExpectedQuantity is not null)
             {
                 yield return WorkDayPlanSeedingChecks.ExpectedQuantityField;
@@ -660,9 +829,14 @@ public sealed class WorkDayPlanCrudService(
             yield break;
         }
 
-        if (request.SourceNurseryBatchId is null || request.SourceNurseryBatchId == Guid.Empty)
+        if (seeding && (request.SourceNurseryBatchId is null || request.SourceNurseryBatchId == Guid.Empty))
         {
             yield return WorkDayPlanSeedingChecks.SourceBatchField;
+        }
+
+        if (starting && (request.SourceSeedLotId is null || request.SourceSeedLotId == Guid.Empty))
+        {
+            yield return WorkDayPlanNurseryChecks.SourceSeedLotField;
         }
 
         if (request.ExpectedQuantity is not { } quantity || quantity > PurchaseReceiptValidator.MaxQuantity || !PurchaseReceiptValidator.HasAllowedDecimals(quantity))
@@ -709,7 +883,7 @@ public sealed class WorkDayPlanCrudService(
 
     private static object Snapshot(WorkDayPlan plan) => new
     {
-        plan.Code, Kind = plan.Kind.ToString(), plan.WorkDate, plan.StartsAt, plan.ExpectedEndAt, plan.ZoneId, plan.RaftId, plan.NurseryBatchId, plan.SourceNurseryBatchId, plan.ExpectedQuantity, plan.ResponsibleAccountId, plan.RequiredPeople, plan.Note,
+        plan.Code, Kind = plan.Kind.ToString(), plan.WorkDate, plan.StartsAt, plan.ExpectedEndAt, plan.ZoneId, plan.RaftId, plan.NurseryBatchId, plan.SourceNurseryBatchId, plan.SourceSeedLotLineId, NurseryAction = WorkDayPlanRules.ActionOf(plan)?.ToString(), plan.JobTypeId, plan.ExpectedQuantity, plan.ResponsibleAccountId, plan.RequiredPeople, plan.Note,
     };
 
     /// <summary>The loser of two parallel saves with one code answers MSG-GEN-02.</summary>

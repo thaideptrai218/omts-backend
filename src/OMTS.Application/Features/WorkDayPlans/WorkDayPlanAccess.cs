@@ -66,10 +66,10 @@ public sealed class WorkDayPlanAccess(WorkPlanAccessService workPlanAccess, IWor
 
     public static bool MayPayOutsiders(AccountAccess who) => who.Allows(PermissionFunctions.Payroll, PermissionAction.Create, PermissionScope.NoZone, null);
 
-    /// <summary>The plan of a line of a harvest plan the Owner harvests himself, or that was not handed over yet, is not for a Zone Manager.</summary>
+    /// <summary>The plan of a line of a harvest plan that was not confirmed yet is not for a Zone Manager.</summary>
     private static bool HarvestVisible(WorkDayPlan plan) =>
         plan.Kind != WorkDayPlanKind.Harvest || plan.HarvestPlanLine is not { } line
-        || line.Plan.AssignedAt is not null && line.Plan.Executor == HarvestPlanExecutor.ZoneManager;
+        || line.Plan.AssignedAt is not null;
 
     /// <summary>
     /// The people who can be in charge of a plan in the zone: the caller, and for the Owner also the Zone Managers who hold WORK_ASSIGNMENTS Create and View in the zone. A Zone Manager plans for itself only.

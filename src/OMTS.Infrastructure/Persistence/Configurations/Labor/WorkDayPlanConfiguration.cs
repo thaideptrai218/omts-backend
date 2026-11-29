@@ -20,6 +20,7 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
         b.HasOne(x => x.Raft).WithMany().HasForeignKey(x => x.RaftId);
         b.HasOne(x => x.NurseryBatch).WithMany().HasForeignKey(x => x.NurseryBatchId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.SourceNurseryBatch).WithMany().HasForeignKey(x => x.SourceNurseryBatchId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.SourceSeedLotLine).WithMany().HasForeignKey(x => x.SourceSeedLotLineId).OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.ExpectedQuantity).HasPrecision(18, 3);
         b.HasOne(x => x.JobType).WithMany().HasForeignKey(x => x.JobTypeId);
         b.HasOne(x => x.PurchaseRequest).WithOne(x => x.WorkDayPlan).HasForeignKey<WorkDayPlan>(x => x.PurchaseRequestId);
@@ -31,15 +32,23 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
         b.HasIndex(x => new { x.WorkDate, x.Status });
         b.HasIndex(x => x.NurseryBatchId);
         b.HasIndex(x => x.SourceNurseryBatchId);
+        b.HasIndex(x => x.SourceSeedLotLineId);
         b.ToTable("WorkDayPlans", t =>
         {
-            t.HasCheckConstraint("CK_WorkDayPlan_Kind", "[Kind] IN ('Harvest', 'Nursery', 'Seeding')");
+            t.HasCheckConstraint("CK_WorkDayPlan_Kind", "[Kind] IN ('Harvest', 'Nursery', 'Seeding', 'Other')");
             t.HasCheckConstraint("CK_WorkDayPlan_Status", "[Status] IN ('Staffing', 'Ready', 'InProgress', 'Completed', 'Cancelled')");
             t.HasCheckConstraint("CK_WorkDayPlan_RequiredPeople", "[RequiredPeople] BETWEEN 1 AND 500");
-            // One place: a raft for a harvest or a seeding plan, the zone alone for a nursery plan.
-            t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] <> 'Nursery' AND [RaftId] IS NOT NULL)");
-            // The batch and the quantity go together and belong to a Seeding plan only.
-            t.HasCheckConstraint("CK_WorkDayPlan_SourceBatch", "([SourceNurseryBatchId] IS NULL AND [ExpectedQuantity] IS NULL) OR ([Kind] = 'Seeding' AND [SourceNurseryBatchId] IS NOT NULL AND [ExpectedQuantity] > 0)");
+            // One place: a raft for a harvest or a seeding plan, the zone alone for a nursery plan, the zone with an optional raft for another job.
+            t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] IN ('Harvest', 'Seeding') AND [RaftId] IS NOT NULL) OR [Kind] = 'Other'");
+            // A plan for another job names the job type whose shift rate its people are paid.
+            t.HasCheckConstraint("CK_WorkDayPlan_OtherJob", "[Kind] <> 'Other' OR [JobTypeId] IS NOT NULL");
+            // The batch of a Seeding plan and the seed lot of a Nursery Start plan come with a quantity; the quantity never comes alone.
+            t.HasCheckConstraint("CK_WorkDayPlan_SourceBatch", "[SourceNurseryBatchId] IS NULL OR ([Kind] = 'Seeding' AND [ExpectedQuantity] > 0)");
+            t.HasCheckConstraint("CK_WorkDayPlan_SourceSeedLot", "[SourceSeedLotLineId] IS NULL OR ([Kind] = 'Nursery' AND [NurseryAction] = 'Start' AND [ExpectedQuantity] > 0)");
+            t.HasCheckConstraint("CK_WorkDayPlan_ExpectedQuantity", "[ExpectedQuantity] IS NULL OR [SourceNurseryBatchId] IS NOT NULL OR [SourceSeedLotLineId] IS NOT NULL");
+            // Only a Nursery plan has an action; a plan that cares for or completes a batch names it.
+            t.HasCheckConstraint("CK_WorkDayPlan_NurseryAction", "[NurseryAction] IS NULL OR ([Kind] = 'Nursery' AND [NurseryAction] IN ('Start', 'Care', 'Complete'))");
+            t.HasCheckConstraint("CK_WorkDayPlan_NurseryActionBatch", "[NurseryAction] IS NULL OR [NurseryAction] = 'Start' OR [NurseryBatchId] IS NOT NULL");
             t.HasCheckConstraint("CK_WorkDayPlan_HarvestLine", "[HarvestPlanLineId] IS NULL OR [Kind] = 'Harvest'");
         });
     }

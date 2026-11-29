@@ -63,7 +63,7 @@ public sealed class HarvestPlanAccess(ZoneAccessGuard zoneAccess)
         VisibleLines(plan, await ScopeAsync(PermissionAction.View, cancellationToken));
 
     public static IReadOnlyList<HarvestPlanLine> VisibleLines(HarvestPlan plan, Scope scope) =>
-        scope.IsEmpty || (scope.AssignedOnly && (plan.AssignedAt is null || plan.Executor == HarvestPlanExecutor.Owner))
+        scope.IsEmpty || (scope.AssignedOnly && plan.AssignedAt is null)
             ? []
             : plan.Lines.Where(l => scope.ZoneIds is null || scope.ZoneIds.Contains(l.Raft.ZoneId)).ToList();
 

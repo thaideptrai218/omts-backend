@@ -13,16 +13,18 @@ namespace OMTS.Application.Features.Cultivation.Cycles;
 public sealed record StartCycleRequest(DateOnly? StartDate, decimal? ExpectedSeedQuantity, decimal? TargetYieldKg, bool OtherFilePart = false);
 
 /// <summary>
-/// CYCLE-01.0 (v2, 13/11/2026): a cycle is started by hand from a nursery batch that is ready. Without <see cref="StartDate"/> the cycle starts today; <see cref="NurseryBatchId"/> and a <see cref="TargetYieldKg"/> above
-/// 0 are required. The plan carries 1 to 3 photos beside it. <see cref="RaftId"/> is read from the form, or from the route of the raft. There is no product to send (13/11/2026): the cycle farms the product of the seed item of the batch.
+/// CYCLE-01.0: a cycle is "raft X farms kind Y from day Z", started by hand with the kind of oyster (<see cref="ProductId"/>, a product In Use). Without <see cref="StartDate"/> the cycle starts today; <see cref="TargetYieldKg"/> above 0 is
+/// required, <see cref="ExpectedSeedQuantity"/> (pieces) is optional. The plan carries 0 to 3 photos beside it. <see cref="RaftId"/> is read from the form, or from the route of the raft. The cycle is bound to no nursery batch: any ready
+/// batch of the same kind may seed it. A request that names no kind but a <see cref="NurseryBatchId"/> (older clients) takes the kind of that batch and stays bound to it.
 /// </summary>
-public sealed record CreateCycleRequest(Guid? RaftId, Guid? NurseryBatchId, DateOnly? StartDate, decimal? TargetYieldKg, string? Note, bool OtherFilePart = false);
+public sealed record CreateCycleRequest(
+    Guid? RaftId, Guid? ProductId, DateOnly? StartDate, decimal? ExpectedSeedQuantity, decimal? TargetYieldKg, string? Note, bool OtherFilePart = false, Guid? NurseryBatchId = null);
 
 /// <summary>
 /// CYCLE-01.1: the start date and the plan estimates as they should be; a plan estimate sent empty is cleared. A cycle that draws from a nursery batch (v2) keeps what is left out (null) and takes only the target yield,
-/// the start date, the <paramref name="Note"/> (sent empty to clear) and the <paramref name="NurseryBatchId"/> (only before the first seeding record, 409 CYCLE_SEED_LOCKED).
+/// the start date, the <paramref name="Note"/> (sent empty to clear) and the <paramref name="ProductId"/>, the kind of oyster (only before the first seeding record, 409 CYCLE_SEED_LOCKED).
 /// </summary>
-public sealed record EditCycleRequest(DateOnly? StartDate, decimal? ExpectedSeedQuantity, decimal? TargetYieldKg, string? RowVersion, string? Note = null, Guid? NurseryBatchId = null);
+public sealed record EditCycleRequest(DateOnly? StartDate, decimal? ExpectedSeedQuantity, decimal? TargetYieldKg, string? RowVersion, string? Note = null, Guid? ProductId = null);
 
 /// <summary>CYCLE-01.2.</summary>
 public sealed record CancelCycleRequest(string? RowVersion);

@@ -6,6 +6,7 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Authorization;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Workforce;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Farming;
@@ -27,6 +28,7 @@ public sealed class NurseryCompletionService(
     UploadedFileSaver fileSaver,
     NurseryBatchViews views,
     RecordCrewAttendance crewAttendance,
+    WorkDayPlanGates planGates,
     NurseryNotifier notifier,
     ZoneAccessGuard zoneAccess,
     RowVersionGuard rowVersions,
@@ -45,7 +47,27 @@ public sealed class NurseryCompletionService(
 
         var batch = opened.Value!;
         var today = timeProvider.Today();
-        var completedOn = request.CompletedOn ?? today;
+
+        // Survivors recorded from a plan of the action Complete for this batch: the day is the work date of the plan, and the plan completes with the batch.
+        var (plan, planError) = await planGates.ForNurseryCompletionAsync(request.WorkDayPlanId, batch, cancellationToken);
+        if (planError is not null)
+        {
+            return planError;
+        }
+
+        var completedAsked = request.CompletedOn;
+        if (plan is not null)
+        {
+            var (planDate, dateError) = WorkDayPlanGateRules.LockedDate(plan, request.CompletedOn, today);
+            if (dateError is not null)
+            {
+                return dateError;
+            }
+
+            completedAsked = planDate;
+        }
+
+        var completedOn = completedAsked ?? today;
         var check = new FieldCheck();
         check.Check(NurseryRules.IsSurvivors(request.Survivors, batch.QuantityIn), NurseryValues.SurvivorsField);
         check.Check(completedOn >= batch.StartDate && completedOn <= today, NurseryValues.CompletedOnField);
@@ -81,6 +103,11 @@ public sealed class NurseryCompletionService(
             (batch.StatusId, batch.CompletedOn, batch.Survivors, batch.CompletedByAccountId) = (StatusIds.NurseryBatch.Completed, completedOn, request.Survivors!.Value, actor);
             NurseryPhotoRows.Add(nurseries, batch, NurseryPhotoPhase.Completion, uploaded.Value!);
             unitOfWork.MarkChanged(batch);
+            if (plan is not null)
+            {
+                planGates.Complete(plan, "Đợt ươm đã được hoàn tất từ kế hoạch.");
+            }
+
             audit.Record(NurseryValues.Entry(NurseryValues.Completed, batch) with { Before = before, After = NurseryValues.Snapshot(batch) });
             await notifier.CompletedAsync(batch, actor, cancellationToken);
             return batch;

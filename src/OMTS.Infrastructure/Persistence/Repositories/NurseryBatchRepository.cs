@@ -172,6 +172,14 @@ internal sealed class NurseryBatchRepository(OmtsDbContext db) : INurseryBatchRe
             .ToList();
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> CodesAsync(IReadOnlyCollection<Guid> batchIds, CancellationToken cancellationToken)
+    {
+        var ids = batchIds.Distinct().ToList();
+        return ids.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.NurseryBatches.AsNoTracking().Where(b => ids.Contains(b.Id)).ToDictionaryAsync(b => b.Id, b => b.Code, cancellationToken);
+    }
+
     public void Add(NurseryBatch batch) => db.NurseryBatches.Add(batch);
 
     public void AddPhoto(NurseryBatchPhoto photo) => db.NurseryBatchPhotos.Add(photo);

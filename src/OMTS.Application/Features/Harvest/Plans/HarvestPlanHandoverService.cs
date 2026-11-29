@@ -1,104 +1,28 @@
-using OMTS.Application.Common.Concurrency;
-using OMTS.Application.Common.Interfaces;
-using OMTS.Application.Common.Interfaces.Persistence;
-using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
-using OMTS.Domain.Constants;
-using OMTS.Domain.Entities.Harvest;
+using OMTS.Application.Features.WorkDayPlans;
 
 namespace OMTS.Application.Features.Harvest.Plans;
 
 /// <summary>
-/// The two buttons of a Zone Manager on a plan the Owner assigned: "Nhận" (Assigned to Received, no refusal) and "Bàn giao" (Harvesting to HandedOver, once every line of the plan has its lot or has every lane left out).
-/// The Owner completes a handed over plan with <see cref="HarvestPlanService.FinishAsync"/>; the system never completes one. The caller needs HARVESTS Create in a zone of a line it sees (the Owner everywhere);
-/// the status is the plan's, so one Zone Manager of any zone of the plan moves it for all.
+/// The old buttons "Nhận" (receive), "Bàn giao" (hand over) and the Owner's manual "Hoàn thành" are gone: a confirmed plan (Đã chốt) records its lots from the lines, moves to Đang thu with the first lot or lane left out and
+/// completes by itself when every line is done. The routes still answer, so a screen that has not dropped them learns why: 409 MSG-GEN-09 with the reason code <c>HARVEST_PLAN_AUTOMATIC</c> and nothing changed.
 /// </summary>
-public sealed class HarvestPlanHandoverService(
-    IHarvestPlanRepository plans,
-    HarvestPlanAccess access,
-    HarvestPlanViews views,
-    HarvestPlanProgress progress,
-    HarvestPlanNotifier notifier,
-    IStatusCatalog statusCatalog,
-    RowVersionGuard rowVersions,
-    IUnitOfWork unitOfWork,
-    ICurrentUser currentUser)
+public sealed class HarvestPlanHandoverService
 {
-    /// <summary>"Nhận": the plan was assigned (Assigned); it becomes Received and lots can be recorded from it.</summary>
-    public async Task<Result<HarvestPlanSaved>> ReceiveAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken)
-    {
-        var opened = await OpenAsync(planId, request, p => HarvestPlanRules.AllowsReceive(p.StatusId, p.Executor), cancellationToken);
-        if (!opened.IsSuccess)
-        {
-            return opened.Error!;
-        }
+    /// <summary>The reason code of a step that no longer exists.</summary>
+    public const string AutomaticReason = "HARVEST_PLAN_AUTOMATIC";
 
-        progress.Move(opened.Value!, StatusIds.HarvestPlan.Received);
-        return await SaveAsync(opened.Value!, cancellationToken);
-    }
+    /// <summary>"Nhận" no longer exists.</summary>
+    public Task<Result<HarvestPlanSaved>> ReceiveAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<Result<HarvestPlanSaved>>(Gone("Nhận"));
 
-    /// <summary>"Bàn giao": every line of the plan has its lot or all its lanes left out; the plan becomes HandedOver and the Owners are told.</summary>
-    public async Task<Result<HarvestPlanSaved>> HandOverAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken)
-    {
-        var opened = await OpenAsync(planId, request, p => HarvestPlanRules.AllowsHandOver(p.StatusId, p.Executor), cancellationToken);
-        if (!opened.IsSuccess)
-        {
-            return opened.Error!;
-        }
+    /// <summary>"Bàn giao" no longer exists.</summary>
+    public Task<Result<HarvestPlanSaved>> HandOverAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult<Result<HarvestPlanSaved>>(Gone("Bàn giao"));
 
-        var plan = opened.Value!;
-        if (!HarvestPlanProgress.AllDone(plan))
-        {
-            return AppError.Conflict(UserMessages.WrongStatus($"{HarvestPlanCodeService.ObjectName} {plan.Code}", "with lines still to harvest"));
-        }
+    /// <summary>The manual "Hoàn thành" no longer exists.</summary>
+    public static AppError Finish() => Gone("Hoàn thành");
 
-        progress.Move(plan, StatusIds.HarvestPlan.HandedOver);
-        await notifier.HandedOverAsync(plan, currentUser.AccountId!.Value, cancellationToken);
-        return await SaveAsync(plan, cancellationToken);
-    }
-
-    /// <summary>The plan, after the checks both buttons share: the caller sees it and may harvest in a zone of a line it sees, the status allows the button, and the row version is current.</summary>
-    private async Task<Result<HarvestPlan>> OpenAsync(Guid planId, HarvestPlanActionRequest request, Func<HarvestPlan, bool> allowsStatus, CancellationToken cancellationToken)
-    {
-        var plan = await plans.GetForEditAsync(planId, cancellationToken);
-        if (plan is null || !await access.MayReadAsync(plan, cancellationToken))
-        {
-            return AppError.NotFound;
-        }
-
-        var mayHarvest = false;
-        foreach (var zoneId in (await access.VisibleLinesAsync(plan, cancellationToken)).Select(l => l.Raft.ZoneId).Distinct())
-        {
-            mayHarvest |= await access.MayHarvestAsync(zoneId, cancellationToken);
-        }
-
-        if (!mayHarvest)
-        {
-            return AppError.Forbidden;
-        }
-
-        if (!allowsStatus(plan))
-        {
-            return AppError.Conflict(UserMessages.WrongStatus($"{HarvestPlanCodeService.ObjectName} {plan.Code}", statusCatalog.DisplayNameOf(plan.StatusId)));
-        }
-
-        if (request.RowVersion is not null && await rowVersions.CheckAsync(plan, request.RowVersion, cancellationToken) is { } conflict)
-        {
-            return conflict;
-        }
-
-        return plan;
-    }
-
-    private async Task<Result<HarvestPlanSaved>> SaveAsync(HarvestPlan plan, CancellationToken cancellationToken)
-    {
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        if (await plans.GetForEditAsync(plan.Id, cancellationToken) is not { } saved)
-        {
-            return AppError.NotFound;
-        }
-
-        var message = UserMessages.Saved($"{HarvestPlanCodeService.ObjectName} {saved.Code}");
-        return new HarvestPlanSaved(await views.ViewAsync(saved, cancellationToken), message.Text, message.Code);
-    }
+    private static AppError Gone(string step) => WorkDayPlanStaffingService.Refused(
+        $"Kế hoạch thu hoạch không còn bước \"{step}\". Sau khi chốt kế hoạch, hãy ghi nhận lô thu hoạch từ từng dòng: kế hoạch tự chuyển sang Đang thu và tự hoàn thành khi mọi dòng đã có lô hoặc đã không thu.", AutomaticReason);
 }

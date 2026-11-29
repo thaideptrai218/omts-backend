@@ -102,6 +102,11 @@ public sealed class HarvestLotRecordingService(
             }
 
             plan = recording;
+            if (WorkDayPlanGateRules.LockedDate(plan!.Plan, null, timeProvider.Today()).Error is { } notYet)
+            {
+                return notYet;
+            }
+
             if (PlannedLanesRefusal(planned.Value, request.LaneNumbers, raft) is { } outsidePlan)
             {
                 return outsidePlan;
@@ -233,6 +238,9 @@ public sealed class HarvestLotRecordingService(
             }
         }
 
+        // The day of a lot recorded from a plan is the work date of the plan.
+        var lotDate = plan is null ? harvestDate : plan.Plan.WorkDate;
+
         var (resolved, split, lineError) = await WithProductLinesAsync(request, open!.KgPerCage, open.Cycle.ProductId, cancellationToken);
         if (lineError is not null)
         {
@@ -250,6 +258,10 @@ public sealed class HarvestLotRecordingService(
             return shares.Error!;
         }
 
+        // A lane that reaches 100 harvested with this lot is finished, whether or not the form sent the mark.
+        var reached = percents.LanesReachingWhole(await percents.ReadAsync(open.Cycle.Id, cancellationToken), fields!.Lanes, shares.Value!, null);
+        fields = fields with { FinishedLaneIds = fields.FinishedLaneIds.Union(reached).ToHashSet() };
+
         if (HarvestProductMatch.Refusal(open.Cycle, resolved) is { } wrongProduct)
         {
             return wrongProduct;
@@ -265,7 +277,7 @@ public sealed class HarvestLotRecordingService(
         }
 
         var cycle = open.Cycle;
-        var baseCode = HarvestLotCodes.Base(raft.Zone.Code, raft.Code, harvestDate);
+        var baseCode = HarvestLotCodes.Base(raft.Zone.Code, raft.Code, lotDate);
         var lot = new HarvestLot
         {
             LotCode = HarvestLotCodes.Next(baseCode, await lots.CodesFromAsync(baseCode, cancellationToken)),
@@ -274,7 +286,7 @@ public sealed class HarvestLotRecordingService(
             CycleId = cycle.Id,
             Cycle = cycle,
             HarvestedAt = now,
-            HarvestDate = harvestDate,
+            HarvestDate = lotDate,
             CageCount = fields!.CageCount,
             KgPerCage = open.KgPerCage,
             EstimatedKg = fields.EstimatedKg,

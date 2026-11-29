@@ -43,7 +43,7 @@ public sealed class NurseryBatchForm
     /// <summary>"Người phụ trách": an account id from `responsible-people`. Left out: unchanged when editing, nobody on a new record.</summary>
     public Guid? ResponsibleAccountId { get; set; }
 
-    /// <summary>When starting: the nursery work-day plan (Kế hoạch ngày làm, kind Ươm giống) of the zone. Required while the plan requirement is on; the crew is then the people of the plan and <c>crew</c> is ignored. Not used when editing or completing.</summary>
+    /// <summary>When starting: the nursery work-day plan (Kế hoạch ngày làm, kind Ươm giống) of the zone. Required while the plan requirement is on; the crew is then the people of the plan and <c>crew</c> is ignored. Not used when editing. When completing, the plan of the action Complete for the batch: the day is then its work date and it completes with the batch.</summary>
     public Guid? WorkDayPlanId { get; set; }
 
     /// <summary>One part per photo, 1 to 3 when starting or completing: JPEG or PNG, at most 10 MB each.</summary>
@@ -67,7 +67,7 @@ public sealed class NurseryBatchForm
     public CompleteNurseryRequest ToComplete(bool otherFilePart)
     {
         FormNumbers.TryDecimal(Survivors, out var survivors);
-        return new CompleteNurseryRequest(survivors, Date(CompletedOn), RowVersion, otherFilePart, OwnerApproved, ApprovalReason);
+        return new CompleteNurseryRequest(survivors, Date(CompletedOn), RowVersion, otherFilePart, OwnerApproved, ApprovalReason, WorkDayPlanId);
     }
 
     /// <summary>A blank date is none (the service takes today); one that cannot be read is the smallest date, which no check accepts.</summary>

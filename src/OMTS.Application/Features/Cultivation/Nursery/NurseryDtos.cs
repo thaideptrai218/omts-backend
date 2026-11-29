@@ -29,9 +29,10 @@ public sealed record CancelNurseryRequest(string? Reason, string? RowVersion);
 /// <summary>NURSERY-03 (v2, 13/11/2026). The photos (1 to 3) travel as multipart parts apart from these fields. No shares and no cycles: the batch becomes a pool.</summary>
 /// <param name="Survivors">Pieces that survived, counted by eye (an estimate), from 0 to the pieces put in.</param>
 /// <param name="CompletedOn">Not before the start date and not later than today; today when left out.</param>
+/// <param name="WorkDayPlanId">The nursery work-day plan of the action Complete for this batch: the day is then the plan's work date (another day is 409 PLAN_MISMATCH) and the plan completes with the batch. Optional.</param>
 /// <param name="OwnerApproved">Only the Cooperative Owner: complete although an employee of the batch with work that day is not checked out (MSG-LABOR-37); needs <paramref name="ApprovalReason"/> (1 to 1000 characters).</param>
 public sealed record CompleteNurseryRequest(
-    decimal? Survivors, DateOnly? CompletedOn, string? RowVersion, bool OtherFilePart = false, bool OwnerApproved = false, string? ApprovalReason = null);
+    decimal? Survivors, DateOnly? CompletedOn, string? RowVersion, bool OtherFilePart = false, bool OwnerApproved = false, string? ApprovalReason = null, Guid? WorkDayPlanId = null);
 
 /// <summary>NURSERY-04 (v2): the survivors as they should be, old to new in the history, with a reason. Not below what was seeded.</summary>
 public sealed record CorrectSurvivorsRequest(decimal? Survivors, string? Reason, string? RowVersion);
@@ -56,7 +57,7 @@ public sealed record NurseryBatchListItem(
     Guid Id, string Code, Guid ZoneId, string ZoneCode, string ZoneName, string SeedLotCode, string? ItemName, string Unit, string SupplierName, decimal QuantityIn, DateOnly StartDate,
     int DaysNursing, int StatusId, string Status, string StatusLabel, DateOnly? CompletedOn, decimal? Survivors, decimal? LossPieces, decimal? LossPercent, bool Estimated,
     string RowVersion, decimal? Seeded = null, decimal? Remaining = null, DateOnly? ClosedOn = null, decimal? CloseLossPieces = null,
-    Guid? ProductId = null, string? ProductName = null, string? SeedItemName = null);
+    Guid? ProductId = null, string? ProductName = null, string? SeedItemName = null, Guid? WorkDayPlanId = null, string? WorkDayPlanCode = null);
 
 /// <summary>A batch in full (NURSERY-02).</summary>
 /// <param name="SeedLotOnHand">What the lot has on hand now (received, less returns and everything consumed), in <c>unit</c>.</param>
@@ -65,6 +66,8 @@ public sealed record NurseryBatchListItem(
 /// <param name="CanCorrectSurvivors">Completed, and the caller may correct the survivors.</param>
 /// <param name="CanClose">Completed with pieces left in the pool, and the caller may close it.</param>
 /// <param name="Usage">The cycles that seeded from the batch, the one with the most first.</param>
+/// <param name="WorkDayPlanId">The nursery work-day plan (KNL) the batch was started from; null for a batch started without one.</param>
+/// <param name="WorkDayPlanCode">The code of that plan.</param>
 public sealed record NurseryBatchView(
     Guid Id, string Code, Guid ZoneId, string ZoneCode, string ZoneName, SeedLotRef SeedLot, decimal SeedLotOnHand, decimal QuantityIn, string Unit, DateOnly StartDate, string? Note,
     int DaysNursing, int StatusId, string Status, string StatusLabel, DateOnly? CompletedOn, decimal? Survivors, decimal? LossPieces, decimal? LossPercent, bool Estimated,
@@ -74,7 +77,7 @@ public sealed record NurseryBatchView(
     decimal? Seeded = null, decimal? Remaining = null, DateOnly? ClosedOn = null, decimal? CloseLossPieces = null, string? CloseReason = null, bool CanClose = false,
     IReadOnlyList<NurseryUsageView>? Usage = null,
     Guid? ProductId = null, string? ProductName = null, string? SeedItemName = null,
-    IReadOnlyList<CrewMemberView>? Crew = null, Guid? ResponsibleAccountId = null, string? ResponsibleName = null);
+    IReadOnlyList<CrewMemberView>? Crew = null, Guid? ResponsibleAccountId = null, string? ResponsibleName = null, Guid? WorkDayPlanId = null, string? WorkDayPlanCode = null);
 
 /// <param name="Message">MSG-GEN-05 "Nursery batch saved.".</param>
 /// <param name="CrewAssignment">The automatic work assignment of the employees newly named by this save (decision of 17/11/2026); null when none was added.</param>

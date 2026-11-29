@@ -8,6 +8,8 @@ using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Entities.Purchasing;
+using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.UnitTests.Features.WorkDayPlans;
@@ -81,9 +83,13 @@ public sealed class WorkDayPlanSourceBatchTests
 
     // ---- The checks against the data ----
 
-    private static NurseryBatch Batch(string code, int status = StatusIds.NurseryBatch.Completed, decimal survivors = 1000m, Guid? zone = null) => new()
+    private static readonly Product Oyster = new() { Name = "Hàu Thái Bình Dương" };
+    private static readonly Product Rock = new() { Name = "Hàu đá" };
+
+    private static NurseryBatch Batch(string code, int status = StatusIds.NurseryBatch.Completed, decimal survivors = 1000m, Guid? zone = null, Product? kind = null) => new()
     {
         Code = code, StatusId = status, Survivors = survivors, ZoneId = zone ?? ZoneId, QuantityIn = survivors, CompletedOn = new DateOnly(2026, 11, 20),
+        SeedLotLine = new PurchaseReceiptLine { Item = new FarmingInputItem { ProductId = (kind ?? Oyster).Id, Product = kind ?? Oyster } },
     };
 
     private static WorkDayPlanSeedingChecks Checks(IReadOnlyList<NurseryBatch> batches, IReadOnlyDictionary<Guid, decimal> seeded, IReadOnlyDictionary<Guid, decimal> reserved, Action<Guid?>? onReserved = null)
@@ -100,7 +106,7 @@ public sealed class WorkDayPlanSourceBatchTests
             return reserved;
         });
         var rafts = StubProxy.Create<IRaftRepository>(h => h["ListByZoneAsync"] = _ => (IReadOnlyList<Raft>)new List<Raft>());
-        return new WorkDayPlanSeedingChecks(rafts, null!, null!, nurseries, null!, plans, null!, new FixedTimeProvider(Now));
+        return new WorkDayPlanSeedingChecks(rafts, null!, null!, nurseries, plans, null!, new FixedTimeProvider(Now));
     }
 
     [Fact]
@@ -161,52 +167,63 @@ public sealed class WorkDayPlanSourceBatchTests
         Assert.True(options.HasSeedLots);
     }
 
-    // ---- The open cycle of the raft ----
+    // ---- The open cycle of the raft: one kind of oyster ----
 
-    private static WorkDayPlanSeedingChecks CycleChecks(CultivationCycle? cycle, params NurseryBatch[] batches)
+    private static WorkDayPlanSeedingChecks CycleChecks(CultivationCycle? cycle)
     {
         var query = StubProxy.Create<ICultivationCycleQuery>(h => h["OpenCycleAsync"] = _ => cycle is null ? null : new CycleSpan(cycle.Id, Guid.NewGuid(), new DateOnly(2026, 11, 1), null));
         var cycles = StubProxy.Create<ICultivationCycleRepository>(h => h["GetAsync"] = _ => cycle);
-        var nurseries = StubProxy.Create<INurseryBatchRepository>(h => h["GetAsync"] = a => batches.FirstOrDefault(b => b.Id == (Guid)a[0]!));
-        return new WorkDayPlanSeedingChecks(null!, query, cycles, nurseries, null!, null!, null!, new FixedTimeProvider(Now));
+        return new WorkDayPlanSeedingChecks(null!, query, cycles, null!, null!, null!, new FixedTimeProvider(Now));
     }
 
     [Fact]
-    public async Task A_raft_with_no_open_cycle_takes_any_batch_of_the_zone()
+    public async Task A_raft_with_no_open_cycle_takes_a_batch_of_any_kind()
     {
-        Assert.Null(await CycleChecks(null).CycleBatchRefusalAsync(new Raft { Code = "B1-02" }, Batch("NU000004"), default));
+        Assert.Null(await CycleChecks(null).KindRefusalAsync(new Raft { Code = "B1-02" }, Batch("NU000004", kind: Rock), default));
     }
 
     [Fact]
-    public async Task A_raft_whose_open_cycle_draws_from_the_batch_takes_it_and_refuses_another_naming_the_cycle_batch()
+    public async Task A_raft_whose_open_cycle_farms_the_kind_takes_any_batch_of_it_and_refuses_another_kind_naming_both()
     {
-        var current = Batch("NU000003");
-        var other = Batch("NU000004");
-        var checks = CycleChecks(new CultivationCycle { NurseryBatchId = current.Id }, current, other);
+        var checks = CycleChecks(new CultivationCycle { ProductId = Oyster.Id, Product = Oyster });
         var raft = new Raft { Code = "B1-02" };
 
-        Assert.Null(await checks.CycleBatchRefusalAsync(raft, current, default));
-        var refused = await checks.CycleBatchRefusalAsync(raft, other, default);
+        Assert.Null(await checks.KindRefusalAsync(raft, Batch("NU000003"), default));
+        Assert.Null(await checks.KindRefusalAsync(raft, Batch("NU000005"), default));
+        var refused = await checks.KindRefusalAsync(raft, Batch("NU000004", kind: Rock), default);
         Assert.Equal(ErrorKind.Conflict, refused!.Kind);
-        Assert.Equal(WorkDayPlanSeedingChecks.BatchOtherCycle, refused.Details!["reasonCode"]);
+        Assert.Equal(WorkDayPlanSeedingChecks.BatchOtherKind, refused.Details!["reasonCode"]);
         Assert.Contains("B1-02", refused.Message.Text);
-        Assert.Contains("NU000003", refused.Message.Text);
+        Assert.Contains("Hàu Thái Bình Dương", refused.Message.Text);
+        Assert.Contains("Hàu đá", refused.Message.Text);
     }
 
     [Fact]
-    public void A_cycle_that_draws_from_no_batch_takes_no_batch_plan()
+    public void A_cycle_with_no_kind_yet_takes_any_batch_and_a_batch_with_no_kind_fits_no_cycle_with_one()
     {
-        var verdict = WorkDayPlanSeedingChecks.CycleBatchVerdict("B1-02", openCycle: true, cycleBatchId: null, cycleBatchCode: null, Guid.NewGuid(), "NU000004");
+        Assert.Null(WorkDayPlanSeedingChecks.KindVerdict("B1-02", openCycle: true, null, null, "NU000004", Rock.Id, Rock.Name));
+        var verdict = WorkDayPlanSeedingChecks.KindVerdict("B1-02", openCycle: true, Oyster.Id, Oyster.Name, "NU000004", null, null);
+        Assert.Equal(WorkDayPlanSeedingChecks.BatchOtherKind, Code(verdict));
+    }
 
-        Assert.Equal(WorkDayPlanSeedingChecks.BatchOtherCycle, Code(verdict));
-        Assert.Null(WorkDayPlanSeedingChecks.CycleBatchVerdict("B1-02", openCycle: false, null, null, Guid.NewGuid(), "NU000004"));
+    [Fact]
+    public async Task The_options_name_the_kind_of_each_batch()
+    {
+        var open = Batch("NU000001");
+        var other = Batch("NU000002", kind: Rock);
+        var checks = Checks([open, other], new Dictionary<Guid, decimal>(), new Dictionary<Guid, decimal>());
+        var options = await checks.OptionsAsync(ZoneId, null, null, default);
+
+        Assert.Equal(
+            new[] { (open.Id, Oyster.Id, Oyster.Name), (other.Id, Rock.Id, Rock.Name) }.OrderBy(x => x.Item1),
+            options.Batches.Select(b => (b.Id, b.KindProductId!.Value, b.KindName!)).OrderBy(x => x.Item1));
     }
 
     // ---- Recording from the plan ----
 
     private static WorkDayPlan Plan(Guid? sourceBatch, decimal? expected) => new()
     {
-        Code = "KNL000007", Kind = WorkDayPlanKind.Seeding, SourceNurseryBatchId = sourceBatch, ExpectedQuantity = expected,
+        Code = "KNL000007", Kind = WorkDayPlanKind.Seeding, SourceNurseryBatchId = sourceBatch, ExpectedQuantity = expected, WorkDate = new DateOnly(2026, 11, 29),
         SourceNurseryBatch = sourceBatch is null ? null : new NurseryBatch { Code = "NU000001" },
     };
 
@@ -222,22 +239,50 @@ public sealed class WorkDayPlanSourceBatchTests
     }
 
     [Fact]
-    public void A_cycle_of_another_batch_is_refused_with_a_plan_mismatch()
+    public void A_seed_lot_other_than_the_one_of_the_plan_is_refused_in_vietnamese_with_a_plan_mismatch()
     {
-        var batch = Guid.NewGuid();
-        var plan = Plan(batch, 100m);
+        var plan = Plan(Guid.NewGuid(), 100m);
+        var lot = Guid.NewGuid();
 
-        Assert.Null(WorkDayPlanGateRules.SourceBatchMismatch(plan, batch));
-        var refused = WorkDayPlanGateRules.SourceBatchMismatch(plan, Guid.NewGuid());
+        Assert.Null(WorkDayPlanGateRules.LockedSeedLot(plan, lot, null));
+        Assert.Null(WorkDayPlanGateRules.LockedSeedLot(plan, lot, lot));
+        Assert.Null(WorkDayPlanGateRules.LockedSeedLot(plan, null, Guid.NewGuid()));
+        var refused = WorkDayPlanGateRules.LockedSeedLot(plan, lot, Guid.NewGuid());
         Assert.Equal(ErrorKind.Conflict, refused!.Kind);
         Assert.Equal(WorkDayPlanGateRules.PlanMismatch, refused.Details!["reasonCode"]);
-        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, WorkDayPlanGateRules.SourceBatchMismatch(plan, null)!.Details!["reasonCode"]);
+        Assert.Contains("KNL000007", refused.Message.Text);
     }
 
     [Fact]
-    public void An_older_plan_without_a_source_batch_takes_any_cycle()
+    public void The_day_of_a_record_is_the_work_date_of_the_plan()
     {
-        Assert.Null(WorkDayPlanGateRules.SourceBatchMismatch(Plan(null, null), Guid.NewGuid()));
-        Assert.Null(WorkDayPlanGateRules.SourceBatchMismatch(Plan(null, null), null));
+        var plan = Plan(Guid.NewGuid(), 100m);
+        var today = new DateOnly(2026, 11, 29);
+
+        Assert.Equal((plan.WorkDate, (AppError?)null), WorkDayPlanGateRules.LockedDate(plan, null, today));
+        Assert.Null(WorkDayPlanGateRules.LockedDate(plan, plan.WorkDate, today).Error);
+        var other = WorkDayPlanGateRules.LockedDate(plan, plan.WorkDate.AddDays(-1), today).Error;
+        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, other!.Details!["reasonCode"]);
+        Assert.Contains("29/11/2026", other.Message.Text);
+    }
+
+    [Fact]
+    public void A_plan_of_a_day_that_has_not_come_cannot_be_recorded_yet()
+    {
+        var plan = Plan(Guid.NewGuid(), 100m);
+        var refused = WorkDayPlanGateRules.LockedDate(plan, null, plan.WorkDate.AddDays(-1)).Error;
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotRunning, refused!.Details!["reasonCode"]);
+    }
+
+    [Fact]
+    public void The_person_in_charge_of_a_record_is_the_one_of_the_plan()
+    {
+        var plan = Plan(Guid.NewGuid(), 100m);
+        plan.ResponsibleAccountId = Guid.NewGuid();
+
+        Assert.Equal((plan.ResponsibleAccountId, (AppError?)null), WorkDayPlanGateRules.LockedResponsible(plan, null));
+        Assert.Null(WorkDayPlanGateRules.LockedResponsible(plan, plan.ResponsibleAccountId).Error);
+        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, WorkDayPlanGateRules.LockedResponsible(plan, Guid.NewGuid()).Error!.Details!["reasonCode"]);
     }
 }

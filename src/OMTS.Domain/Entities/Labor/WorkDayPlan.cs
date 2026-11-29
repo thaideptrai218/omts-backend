@@ -3,6 +3,7 @@ using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Harvest;
 using OMTS.Domain.Entities.Identity;
+using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
@@ -29,7 +30,7 @@ public class WorkDayPlan : AuditableEntity
     public Guid ZoneId { get; set; }
     public FarmingZone Zone { get; set; } = null!;
 
-    /// <summary>The raft of a harvest or seeding plan; empty for a nursery plan.</summary>
+    /// <summary>The raft of a harvest or seeding plan; empty for a nursery plan; optional for a plan of another job.</summary>
     public Guid? RaftId { get; set; }
     public Raft? Raft { get; set; }
 
@@ -41,7 +42,14 @@ public class WorkDayPlan : AuditableEntity
     public Guid? SourceNurseryBatchId { get; set; }
     public NurseryBatch? SourceNurseryBatch { get; set; }
 
-    /// <summary>The pieces a Seeding plan expects to hang from <see cref="SourceNurseryBatch"/>; they count as reserved from the batch while the plan is open. Null exactly when <see cref="SourceNurseryBatchId"/> is.</summary>
+    /// <summary>What a Nursery plan does (start a batch, care for one, complete one); null on other kinds. A Nursery plan made before the action existed is read as Start when it has no batch, else Care.</summary>
+    public NurseryPlanAction? NurseryAction { get; set; }
+
+    /// <summary>The seed lot (receipt line) a Nursery Start plan takes its seed from; the pieces count as reserved from the lot while the plan is open. Null on older Start plans and on other kinds.</summary>
+    public Guid? SourceSeedLotLineId { get; set; }
+    public PurchaseReceiptLine? SourceSeedLotLine { get; set; }
+
+    /// <summary>The pieces a Seeding plan (from a batch) or a Nursery Start plan (from a seed lot) expects to hang from <see cref="SourceNurseryBatch"/>; they count as reserved from the batch while the plan is open. Null exactly when it has neither source.</summary>
     public decimal? ExpectedQuantity { get; set; }
 
     /// <summary>The line of the harvest plan this plan was made with (a harvest plan only); it follows the line and the plan is cancelled when the line goes.</summary>
@@ -72,7 +80,7 @@ public class WorkDayPlan : AuditableEntity
 
     // The two fields below belong to the older plan made for a purchase request (the staffing of a request for cages); they stay while that staffing is still in use.
 
-    /// <summary>The job type chosen on the old form; a plan of the new kind takes its job type from <see cref="Kind"/>.</summary>
+    /// <summary>The job type of a plan of kind Other (required there, and never one of the three field jobs); the plan of an older purchase request keeps the one chosen on its form. The other kinds take their job type from <see cref="Kind"/>.</summary>
     public Guid? JobTypeId { get; set; }
     public JobType? JobType { get; set; }
     public Guid? PurchaseRequestId { get; set; }

@@ -20,7 +20,7 @@ public sealed partial class CultivationCycleService
     /// The product of the batch: that of its seed item. A seed item without one: 400 on <c>NurseryBatchId</c> with SEED_ITEM_WITHOUT_PRODUCT, naming the item so the user knows which to open in Vật tư và Giống.
     /// The batch comes from <see cref="CheckBatchAsync"/>, with its seed lot, the item and the item's product loaded.
     /// </summary>
-    private static (Product? Product, AppError? Error) ProductOfBatch(NurseryBatch batch)
+    internal static (Product? Product, AppError? Error) ProductOfBatch(NurseryBatch batch)
     {
         var item = batch.SeedLotLine.Item;
         if (item?.Product is { } product)

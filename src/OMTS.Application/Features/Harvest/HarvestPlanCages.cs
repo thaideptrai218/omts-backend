@@ -27,7 +27,7 @@ internal static class HarvestPlanCages
         [
             new Farming.FarmingWarning(
                 ExceededCode,
-                $"The lot holds {Format(lotCages)} cages but the harvest plan line expects {Format(expected)}.",
+                $"Lô thu hoạch có {Format(lotCages)} lồng, nhiều hơn {Format(expected)} lồng kế hoạch dự kiến cho dòng này. Vẫn lưu được, hãy kiểm tra lại số lồng.",
                 new Dictionary<string, object?> { ["expectedCages"] = expected, ["lotCages"] = lotCages }),
         ];
     }

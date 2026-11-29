@@ -91,6 +91,16 @@ public sealed class LanePercentGuard(ISeedingRecordRepository seedings, IHarvest
         return shares;
     }
 
+    /// <summary>
+    /// The lanes whose harvest reaches 100 with the shares of this lot (what the other lots and manual changes hold, plus the share): they are finished, as if the lot had marked them, so the finish mark never depends
+    /// on the form sending it.
+    /// </summary>
+    /// <param name="shares">The shares <see cref="ForHarvest"/> answered.</param>
+    public IReadOnlySet<Guid> LanesReachingWhole(LanePercentContext context, IReadOnlyList<Lane> lanes, IReadOnlyDictionary<Guid, decimal?> shares, Guid? exceptLot) =>
+        lanes.Where(l => shares.GetValueOrDefault(l.Id) is { } share
+                && (LanePercentRules.Of(l.Id, DateOnly.MaxValue, context.Seedings, context.Harvests, context.Steps, exceptLot).Harvested ?? 0m) + share >= LanePercentRules.Whole)
+            .Select(l => l.Id).ToHashSet();
+
     private static AppError? ReadEntries(IReadOnlyList<Lane> lanes, IReadOnlyDictionary<int, decimal>? entered, bool unreadable)
     {
         if (unreadable)

@@ -9,12 +9,11 @@ namespace OMTS.Application.UnitTests.Features.WorkDayPlans;
 /// <summary>Whether a Seeding plan can be made for a raft: the verdict follows the rules of the seeding session, and the lanes offered are the ones the session offers.</summary>
 public sealed class WorkDayPlanSeedingChecksTests
 {
-    private static SeedingRaftFacts Facts(
-        bool openCycle = true, bool fromNursery = true, bool completed = false, decimal pool = 100m, bool zoneSeed = true, bool stocked = false, int lanes = 3) =>
-        new(openCycle, fromNursery, completed, pool, zoneSeed, stocked, lanes);
+    private static SeedingRaftFacts Facts(bool openCycle = true, bool completed = false, bool zoneSeed = true, string? kind = null, int lanes = 3) =>
+        new(openCycle, completed, zoneSeed, kind, lanes);
 
     [Fact]
-    public void A_raft_with_a_nursery_pool_and_free_lanes_can_be_seeded()
+    public void A_raft_with_seed_in_the_zone_and_free_lanes_can_be_seeded()
     {
         Assert.Null(WorkDayPlanSeedingChecks.Verdict("B01", Facts()));
     }
@@ -22,27 +21,22 @@ public sealed class WorkDayPlanSeedingChecksTests
     [Fact]
     public void A_raft_without_a_cycle_can_be_seeded_when_the_zone_has_a_ready_nursery_batch()
     {
-        Assert.Null(WorkDayPlanSeedingChecks.Verdict("B01", Facts(openCycle: false, fromNursery: false, pool: 0m, zoneSeed: true, lanes: 4)));
+        Assert.Null(WorkDayPlanSeedingChecks.Verdict("B01", Facts(openCycle: false, zoneSeed: true, lanes: 4)));
     }
 
     [Fact]
     public void A_raft_without_a_cycle_in_a_zone_without_seed_has_no_seed_lot()
     {
-        var verdict = WorkDayPlanSeedingChecks.Verdict("B01", Facts(openCycle: false, fromNursery: false, zoneSeed: false));
+        var verdict = WorkDayPlanSeedingChecks.Verdict("B01", Facts(openCycle: false, zoneSeed: false));
         Assert.Equal(WorkDayPlanSeedingChecks.NoSeedLot, verdict!.Value.Code);
     }
 
     [Fact]
-    public void A_used_up_nursery_pool_has_no_seed_lot()
+    public void A_raft_whose_kind_has_no_seed_left_in_the_zone_has_no_seed_lot_and_the_sentence_names_the_kind()
     {
-        Assert.Equal(WorkDayPlanSeedingChecks.NoSeedLot, WorkDayPlanSeedingChecks.Verdict("B01", Facts(pool: 0m))!.Value.Code);
-    }
-
-    [Fact]
-    public void An_old_way_cycle_needs_a_lot_with_stock()
-    {
-        Assert.Equal(WorkDayPlanSeedingChecks.NoSeedLot, WorkDayPlanSeedingChecks.Verdict("B01", Facts(fromNursery: false, stocked: false))!.Value.Code);
-        Assert.Null(WorkDayPlanSeedingChecks.Verdict("B01", Facts(fromNursery: false, stocked: true)));
+        var verdict = WorkDayPlanSeedingChecks.Verdict("B01", Facts(zoneSeed: false, kind: "Hàu Thái Bình Dương"));
+        Assert.Equal(WorkDayPlanSeedingChecks.NoSeedLot, verdict!.Value.Code);
+        Assert.Contains("Hàu Thái Bình Dương", verdict.Value.Text);
     }
 
     [Fact]
@@ -52,7 +46,7 @@ public sealed class WorkDayPlanSeedingChecksTests
     }
 
     [Fact]
-    public void A_nursery_cycle_whose_seeding_is_complete_takes_no_new_session()
+    public void A_cycle_whose_seeding_is_complete_takes_no_new_session()
     {
         Assert.Equal(WorkDayPlanSeedingChecks.NoFreeLane, WorkDayPlanSeedingChecks.Verdict("B01", Facts(completed: true))!.Value.Code);
     }

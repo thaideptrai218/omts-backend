@@ -18,7 +18,11 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
 
     // The work-day plan with everything the rules and the views read.
     private IQueryable<WorkDayPlan> Full => db.Set<WorkDayPlan>()
-        .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.NurseryBatch).Include(p => p.SourceNurseryBatch)
+        .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.JobType)
+        .Include(p => p.NurseryBatch!).ThenInclude(b => b.SeedLotLine).ThenInclude(l => l.Item!).ThenInclude(i => i.Product)
+        .Include(p => p.SourceNurseryBatch!).ThenInclude(b => b.SeedLotLine).ThenInclude(l => l.Item!).ThenInclude(i => i.Product)
+        .Include(p => p.SourceSeedLotLine!).ThenInclude(l => l.Receipt)
+        .Include(p => p.SourceSeedLotLine!).ThenInclude(l => l.Item!).ThenInclude(i => i.Product)
         .Include(p => p.CreatorAccount).Include(p => p.ResponsibleAccount)
         .Include(p => p.HarvestPlanLine!).ThenInclude(l => l.Plan)
         .Include(p => p.PurchaseRequest!).ThenInclude(r => r.Customer)
@@ -187,6 +191,22 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
             .GroupBy(p => p.SourceNurseryBatchId!.Value)
             .Select(g => new { BatchId = g.Key, Reserved = g.Sum(p => p.ExpectedQuantity ?? 0m) })
             .ToDictionaryAsync(x => x.BatchId, x => x.Reserved, ct);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> ReservedBySeedLotAsync(IReadOnlyCollection<Guid> lotLineIds, Guid? exceptPlanId, CancellationToken ct)
+    {
+        var ids = lotLineIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, decimal>();
+        }
+
+        var open = new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready, WorkDayPlanStatus.InProgress };
+        return await db.Set<WorkDayPlan>().AsNoTracking()
+            .Where(p => p.Kind == WorkDayPlanKind.Nursery && p.SourceSeedLotLineId != null && ids.Contains(p.SourceSeedLotLineId.Value) && open.Contains(p.Status) && p.Id != exceptPlanId)
+            .GroupBy(p => p.SourceSeedLotLineId!.Value)
+            .Select(g => new { LotId = g.Key, Reserved = g.Sum(p => p.ExpectedQuantity ?? 0m) })
+            .ToDictionaryAsync(x => x.LotId, x => x.Reserved, ct);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> CodesAsync(IReadOnlyCollection<Guid> planIds, CancellationToken ct)

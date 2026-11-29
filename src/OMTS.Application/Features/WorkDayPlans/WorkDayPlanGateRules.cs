@@ -25,6 +25,12 @@ public static class WorkDayPlanGateRules
     /// <summary>The plan is Completed or Cancelled.</summary>
     public const string PlanClosed = "PLAN_CLOSED";
 
+    /// <summary>A manual "complete" of a plan that completes by its record (everything except the care of a nursery batch).</summary>
+    public const string PlanRecordRequired = "PLAN_RECORD_REQUIRED";
+
+    /// <summary>The record is made before the work date of its plan.</summary>
+    public const string PlanNotRunning = "PLAN_NOT_RUNNING";
+
     /// <summary>A job type that is field work: the three jobs a work-day plan is made for.</summary>
     public static bool IsFieldJob(string? jobName) => WorkDayPlanRules.KindOfJob(jobName) is not null;
 
@@ -65,7 +71,7 @@ public static class WorkDayPlanGateRules
     /// The plan a record is saved from: of the kind of the record, at its place (the raft; the zone alone for a nursery batch) and with its people. A plan that is Staffing is refused unless <paramref name="required"/> is
     /// false (the setting that turns the gates off); a plan that is over is always refused. A nursery plan for a care day of a running batch makes no batch.
     /// </summary>
-    public static AppError? ForRecord(WorkDayPlan plan, WorkDayPlanKind kind, Guid zoneId, Guid? raftId, bool required)
+    public static AppError? ForRecord(WorkDayPlan plan, WorkDayPlanKind kind, Guid zoneId, Guid? raftId, bool required, NurseryPlanAction? nurseryAction = null)
     {
         var details = new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id };
         if (plan.Kind != kind)
@@ -78,9 +84,9 @@ public static class WorkDayPlanGateRules
             return Refused($"Kế hoạch {plan.Code} không phải của nơi làm việc này (bè hoặc khu vực khác).", PlanMismatch, details);
         }
 
-        if (kind == WorkDayPlanKind.Nursery && plan.NurseryBatchId is not null)
+        if (kind == WorkDayPlanKind.Nursery && WorkDayPlanRules.ActionOf(plan) is { } actual && actual != (nurseryAction ?? NurseryPlanAction.Start))
         {
-            return Refused($"Kế hoạch {plan.Code} là ngày chăm sóc một lô ươm đang chạy nên không tạo lô ươm mới. Hãy chọn kế hoạch ươm giống không gắn lô.", PlanMismatch, details);
+            return Refused(WrongNurseryAction(plan, actual, nurseryAction ?? NurseryPlanAction.Start), PlanMismatch, details);
         }
 
         return plan.Status switch
@@ -93,20 +99,79 @@ public static class WorkDayPlanGateRules
         };
     }
 
-    /// <summary>
-    /// A seeding session takes its seed from the nursery batch of its cycle. When the plan names a source batch, a cycle that draws from another batch (or from none) is refused (409 PLAN_MISMATCH): the session would
-    /// use seed the plan did not reserve. A plan with no source batch (made before it existed) accepts any cycle.
-    /// </summary>
-    public static AppError? SourceBatchMismatch(WorkDayPlan plan, Guid? cycleBatchId)
+    private static string WrongNurseryAction(WorkDayPlan plan, NurseryPlanAction actual, NurseryPlanAction wanted)
     {
-        if (plan.SourceNurseryBatchId is not { } source || source == cycleBatchId)
+        var done = actual switch
+        {
+            NurseryPlanAction.Start => "bắt đầu mẻ ươm mới",
+            NurseryPlanAction.Care => "chăm sóc một đợt ươm đang chạy",
+            _ => "hoàn tất một đợt ươm",
+        };
+        var needed = wanted switch
+        {
+            NurseryPlanAction.Start => "bắt đầu mẻ ươm mới",
+            NurseryPlanAction.Care => "chăm sóc đợt ươm",
+            _ => "hoàn tất ươm",
+        };
+        return $"Kế hoạch {plan.Code} là kế hoạch {done}, không dùng để {needed}. Hãy chọn kế hoạch {needed}.";
+    }
+
+    /// <summary>The batch a nursery completion is recorded on must be the batch the plan completes (409 PLAN_MISMATCH).</summary>
+    public static AppError? NurseryCompletionBatch(WorkDayPlan plan, Guid batchId, string batchCode)
+    {
+        if (plan.NurseryBatchId == batchId)
         {
             return null;
         }
 
         return Refused(
-            $"Kế hoạch {plan.Code} lấy giống từ đợt ươm {plan.SourceNurseryBatch?.Code ?? "đã chọn"} nhưng vụ nuôi của bè này lấy giống từ đợt ươm khác. Hãy ghi nhận ở vụ nuôi bắt đầu từ đợt ươm của kế hoạch.", PlanMismatch,
-            new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id, ["sourceNurseryBatchId"] = source });
+            $"Kế hoạch {plan.Code} hoàn tất đợt ươm {plan.NurseryBatch?.Code ?? "đã chọn"}, không phải đợt ươm {batchCode}.", PlanMismatch,
+            new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id, ["nurseryBatchId"] = plan.NurseryBatchId });
+    }
+
+    /// <summary>
+    /// The day of a record made from a plan is the work date of the plan: a day left out becomes it, another day is refused (409 PLAN_MISMATCH), and a plan whose day has not come cannot be recorded yet (409 PLAN_NOT_RUNNING).
+    /// </summary>
+    public static (DateOnly Date, AppError? Error) LockedDate(WorkDayPlan plan, DateOnly? sent, DateOnly today)
+    {
+        var details = new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id };
+        if (sent is { } day && day != plan.WorkDate)
+        {
+            return (plan.WorkDate, Refused($"Ngày ghi nhận phải là ngày làm của kế hoạch {plan.Code} ({plan.WorkDate:dd/MM/yyyy}), không phải {day:dd/MM/yyyy}.", PlanMismatch, details));
+        }
+
+        return plan.WorkDate > today
+            ? (plan.WorkDate, Refused($"Kế hoạch {plan.Code} làm vào ngày {plan.WorkDate:dd/MM/yyyy}, chưa đến ngày nên chưa thể ghi nhận.", PlanNotRunning, details))
+            : (plan.WorkDate, null);
+    }
+
+    /// <summary>The person in charge of a record made from a plan is the one of the plan: one left out becomes it, another is refused (409 PLAN_MISMATCH).</summary>
+    public static (Guid ResponsibleId, AppError? Error) LockedResponsible(WorkDayPlan plan, Guid? sent) =>
+        sent is { } id && id != plan.ResponsibleAccountId
+            ? (plan.ResponsibleAccountId, Refused($"Người phụ trách của bản ghi phải là người phụ trách kế hoạch {plan.Code}.", PlanMismatch, new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id }))
+            : (plan.ResponsibleAccountId, null);
+
+    /// <summary>The seed lot of a record made from a plan is the one of the plan (the lot of its source batch, or its source seed lot): a lot sent that is another is refused (409 PLAN_MISMATCH).</summary>
+    public static AppError? LockedSeedLot(WorkDayPlan plan, Guid? planLotId, Guid? sentLotId) =>
+        sentLotId is { } sent && planLotId is { } wanted && sent != wanted
+            ? Refused($"Giống của bản ghi phải là giống của kế hoạch {plan.Code}, không chọn giống khác.", PlanMismatch, new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id })
+            : null;
+
+    /// <summary>The refusal of a manual "complete": 409 PLAN_RECORD_REQUIRED for every plan but the care of a nursery batch; null when the plan may be completed by hand.</summary>
+    public static AppError? ManualCompleteRefusal(WorkDayPlan plan) => WorkDayPlanRules.AllowsManualComplete(plan) ? null : RecordRequired(plan);
+
+    /// <summary>409 PLAN_RECORD_REQUIRED: the plan completes when its record is saved, so there is no manual "complete".</summary>
+    public static AppError RecordRequired(WorkDayPlan plan)
+    {
+        var what = plan.Kind switch
+        {
+            WorkDayPlanKind.Harvest => "khi ghi nhận lô thu hoạch của dòng kế hoạch thu hoạch",
+            WorkDayPlanKind.Seeding => "khi ghi nhận phiên thả giống",
+            _ => WorkDayPlanRules.ActionOf(plan) == NurseryPlanAction.Complete ? "khi ghi số sống sót để hoàn tất đợt ươm" : "khi bắt đầu mẻ ươm từ kế hoạch",
+        };
+        return Refused(
+            $"Kế hoạch {plan.Code} hoàn thành {what}, không hoàn thành thủ công. Nếu việc không diễn ra, hãy hủy kế hoạch và ghi lý do.", PlanRecordRequired,
+            new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id });
     }
 
     /// <summary>The quantity of a session recorded from a plan: the one the client sent, else the quantity the plan expects.</summary>
@@ -138,6 +203,7 @@ public static class WorkDayPlanGateRules
     {
         WorkDayPlanKind.Harvest => "thu hoạch",
         WorkDayPlanKind.Nursery => "ươm giống",
+        WorkDayPlanKind.Other => "việc khác",
         _ => "thả giống",
     };
 

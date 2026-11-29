@@ -244,6 +244,7 @@ internal static class RecordHistoryLabels
         ["SalesReturnBackForSale"] = "Hàng trả về được bán lại",
         ["SalesInvoiceCancelled"] = "Hóa đơn chốt lô đã bị hủy",
         ["SoldWholeTickRemoved"] = "Bỏ đánh dấu bán hết lô",
+        ["SalesInvoiceEdited"] = "Hóa đơn bán hết lô đã được sửa, lô còn hàng",
         ["ReopenedByHand"] = "Mở lại thủ công",
     };
 

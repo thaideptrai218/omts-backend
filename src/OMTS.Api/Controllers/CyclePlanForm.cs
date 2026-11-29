@@ -13,7 +13,10 @@ public sealed class CyclePlanForm
     /// <summary>The raft, when not in the route (<c>POST /api/cultivation-cycles</c>).</summary>
     public string? RaftId { get; set; }
 
-    /// <summary>The nursery batch the cycle draws its seed from (v2, 13/11/2026): required to start a cycle.</summary>
+    /// <summary>The kind of oyster (a product In Use) the cycle farms: required to start a cycle.</summary>
+    public string? ProductId { get; set; }
+
+    /// <summary>Older clients: a ready nursery batch whose kind the cycle takes when <see cref="ProductId"/> is not sent.</summary>
     public string? NurseryBatchId { get; set; }
 
     public string? Note { get; set; }
@@ -36,8 +39,8 @@ public sealed class CyclePlanForm
 
     /// <summary>The start of a cycle (v2): a blank raft in the form takes <paramref name="routeRaftId"/>; ids that cannot be read become none, which the service refuses by name.</summary>
     public CreateCycleRequest ToCreate(bool otherFilePart, Guid? routeRaftId = null) => new(
-        routeRaftId ?? (Guid.TryParse(RaftId, out var raft) ? raft : null), Guid.TryParse(NurseryBatchId, out var batch) ? batch : null, Date(StartDate),
-        Number(TargetYieldKg), Note, otherFilePart);
+        routeRaftId ?? (Guid.TryParse(RaftId, out var raft) ? raft : null), Guid.TryParse(ProductId, out var product) ? product : null, Date(StartDate),
+        Number(ExpectedSeedQuantity), Number(TargetYieldKg), Note, otherFilePart, Guid.TryParse(NurseryBatchId, out var batch) ? batch : null);
 
     /// <summary>The OLD start without a nursery batch: used only by the test seam; no public route reads it since v2.</summary>
     public StartCycleRequest ToStart(bool otherFilePart)

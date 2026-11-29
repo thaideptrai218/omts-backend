@@ -4,6 +4,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Harvest;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
@@ -71,7 +72,7 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
     /// <param name="zoneId">The zone of the record.</param>
     /// <param name="raftId">The raft of the seeding session; null for a nursery batch, which is in a zone.</param>
     public async Task<(PlanRecording? Recording, AppError? Error)> ForRecordAsync(
-        Guid? planId, WorkDayPlanKind kind, Guid zoneId, Guid? raftId, CancellationToken cancellationToken)
+        Guid? planId, WorkDayPlanKind kind, Guid zoneId, Guid? raftId, CancellationToken cancellationToken, NurseryPlanAction? nurseryAction = null)
     {
         if (planId is null)
         {
@@ -84,9 +85,31 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             return (null, AppError.Invalid(PlanField));
         }
 
-        return WorkDayPlanGateRules.ForRecord(plan, kind, zoneId, raftId, Required) is { } refused
+        return WorkDayPlanGateRules.ForRecord(plan, kind, zoneId, raftId, Required, nurseryAction) is { } refused
             ? (null, refused)
             : (new PlanRecording(plan, WorkDayPlanGateRules.CrewOf(plan)), null);
+    }
+
+    /// <summary>
+    /// The plan a nursery batch is completed from (the survivors are recorded from a plan of action Complete for that batch). No plan is fine: a batch completed without one leaves no plan to complete. 400 when the plan does not
+    /// exist; 409 PLAN_MISMATCH for a plan of another action, zone or batch.
+    /// </summary>
+    public async Task<(WorkDayPlan? Plan, AppError? Error)> ForNurseryCompletionAsync(Guid? planId, NurseryBatch batch, CancellationToken cancellationToken)
+    {
+        if (planId is null)
+        {
+            return (null, null);
+        }
+
+        var plan = await plans.GetForEditAsync(planId.Value, cancellationToken);
+        if (plan is null)
+        {
+            return (null, AppError.Invalid(PlanField));
+        }
+
+        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Nursery, batch.ZoneId, null, Required, NurseryPlanAction.Complete)
+            ?? WorkDayPlanGateRules.NurseryCompletionBatch(plan, batch.Id, batch.Code);
+        return refused is not null ? (null, refused) : (plan, null);
     }
 
     /// <summary>

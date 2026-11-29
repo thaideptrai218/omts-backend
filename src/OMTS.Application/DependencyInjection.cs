@@ -103,6 +103,7 @@ public static class DependencyInjection
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanSettler>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanGates>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanSeedingChecks>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanNurseryChecks>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanViews>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanCrudService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanAttendanceService>();
@@ -446,6 +447,7 @@ public static class DependencyInjection
         services.AddScoped<TraderCheckoutService>();
         services.AddScoped<PayOsNoticeService>();
         services.AddScoped<SalesInvoiceFactsReader>();
+        services.AddScoped<SalesInvoiceLotSettler>();
         services.AddScoped<SalesInvoiceWriter>();
         services.AddScoped<SalesInvoiceNotifications>();
         services.AddScoped<SalesInvoiceViews>();

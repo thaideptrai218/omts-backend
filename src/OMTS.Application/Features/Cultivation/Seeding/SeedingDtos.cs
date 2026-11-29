@@ -89,7 +89,9 @@ public sealed record SeedingRecordView(
     Guid? ResponsibleAccountId = null,
     string? ResponsibleName = null,
     Guid? WorkDayPlanId = null,
-    string? WorkDayPlanCode = null);
+    string? WorkDayPlanCode = null,
+    Guid? NurseryBatchId = null,
+    string? NurseryCode = null);
 
 /// <summary>Answer of a saved session.</summary>
 /// <param name="OfferMarkComplete">No lane In Use is left Not seeded and the seeding is not yet marked complete (CYCLE-02.0 step 7).</param>
@@ -97,8 +99,10 @@ public sealed record SeedingRecordView(
 /// <param name="Message">MSG-GEN-05 "Seeding session saved.".</param>
 /// <param name="MessageCode">The code of <paramref name="Message"/>.</param>
 /// <param name="CrewAssignment">The automatic work assignment of the employees newly named by this save (decision of 17/11/2026); null when none was added.</param>
+/// <param name="CycleStarted">The session was recorded on a raft with no open cycle: the save opened one, of the kind of oyster of the plan's source batch.</param>
 public sealed record SeedingRecordSaved(
-    SeedingRecordView Record, bool OfferMarkComplete, string CycleRowVersion, string Message, string MessageCode, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Workforce.CrewAssignmentResult? CrewAssignment = null);
+    SeedingRecordView Record, bool OfferMarkComplete, string CycleRowVersion, string Message, string MessageCode, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Workforce.CrewAssignmentResult? CrewAssignment = null,
+    bool CycleStarted = false);
 
 /// <summary>A lane on the Seeding screen.</summary>
 /// <param name="CanSeed">The lane can be chosen for a new session now (BR-CYCLE-02): not damaged and not out of service (decision of 12/11/2026).</param>
@@ -151,7 +155,9 @@ public sealed record SeedingList(
     SeedLotRef? SeedLot = null,
     IReadOnlyList<int>? SeedableLaneNumbers = null,
     string? SeedItemName = null,
-    IReadOnlyList<string>? SeedItemNames = null);
+    IReadOnlyList<string>? SeedItemNames = null,
+    Guid? ProductId = null,
+    string? ProductName = null);
 
 /// <summary>What to ask before marking the seeding complete (CYCLE-02.1 step 2).</summary>
 /// <param name="Message">MSG-CYCLE-01, listing the lanes that are still Not seeded.</param>

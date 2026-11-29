@@ -6,17 +6,16 @@ using OMTS.Domain.Entities.Harvest;
 namespace OMTS.Application.Features.Harvest.Plans;
 
 /// <summary>
-/// The notifications of a harvest plan, saved with the change and pushed after it commits. The Owner is not told of their own action (operational notice, PM decision OMTS-216), so an Owner who hands a plan
-/// over in a zone with no Zone Manager, or who leaves lanes out, tells nobody but the other Owners.
+/// The notifications of a harvest plan, saved with the change and pushed after it commits. The Owner is not told of their own action (operational notice, PM decision OMTS-216), so an Owner who confirms a plan
+/// in a zone with no Zone Manager, or who leaves lanes out, tells nobody but the other Owners.
 /// </summary>
 public sealed class HarvestPlanNotifier(IZoneRecipientQuery recipients, OwnerActorRecipientFilter ownerActorFilter, INotificationDispatcher notifications)
 {
-    private const string AssignedTitle = "Harvest plan assigned";
+    private const string AssignedTitle = "Kế hoạch thu hoạch đã chốt";
     private const string LanesSkippedTitle = "Harvest plan lanes left out";
-    private const string HandedOverTitle = "Kế hoạch thu hoạch đã bàn giao";
 
     /// <summary>
-    /// MSG-PLAN-05 to the Zone Managers of every one of <paramref name="zoneIds"/> (the zones of the plan, or the zones a change newly brought in), or to the Owners for a zone with none. Someone in several of the zones gets
+    /// MSG-PLAN-05 ("đã chốt") to the Zone Managers of every one of <paramref name="zoneIds"/> (the zones of the plan, or the zones a change newly brought in), or to the Owners for a zone with none. Someone in several of the zones gets
     /// one notice naming them all, with the number of lines of those zones.
     /// </summary>
     public async Task AssignedAsync(HarvestPlan plan, IReadOnlyCollection<Guid> zoneIds, Guid actor, CancellationToken cancellationToken)
@@ -50,22 +49,6 @@ public sealed class HarvestPlanNotifier(IZoneRecipientQuery recipients, OwnerAct
                     new RelatedRecord(RelatedRecordTypes.HarvestPlan, plan.Id, plan.Code)),
                 cancellationToken);
         }
-    }
-
-    /// <summary>A Zone Manager handed the plan over ("Bàn giao"): every line has its lot or all its lanes left out, and the Owners can complete it. Not told to an Owner who did it.</summary>
-    public async Task HandedOverAsync(HarvestPlan plan, Guid actor, CancellationToken cancellationToken)
-    {
-        var told = await ownerActorFilter.WithoutOwnerActorAsync(await recipients.GetCooperativeOwnersAsync(cancellationToken), actor, cancellationToken);
-        await notifications.NotifyAsync(
-            told,
-            NotificationTypes.HarvestPlanHandedOver,
-            HandedOverTitle,
-            $"Kế hoạch thu hoạch {plan.Code} đã được quản lý vùng bàn giao ({plan.Lines.Count} bè). Chủ HTX kiểm tra và hoàn thành kế hoạch.",
-            RelatedRecordTypes.HarvestPlan,
-            plan.Code,
-            false,
-            cancellationToken,
-            plan.Id);
     }
 
     /// <summary>MSG-PLAN-06 to the Owners: lanes of a raft will not be harvested, with the reason.</summary>

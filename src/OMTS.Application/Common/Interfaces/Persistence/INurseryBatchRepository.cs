@@ -70,6 +70,9 @@ public interface INurseryBatchRepository
     /// <summary>The completion photos of the batch in slot order, read only: shown as the plan photos of an old cycle that has none of its own.</summary>
     Task<IReadOnlyList<NurseryBatchPhoto>> CompletionPhotosAsync(Guid batchId, CancellationToken cancellationToken);
 
+    /// <summary>The code of each of these batches, in one query; an unknown id is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> CodesAsync(IReadOnlyCollection<Guid> batchIds, CancellationToken cancellationToken);
+
     void Add(NurseryBatch batch);
 
     void AddPhoto(NurseryBatchPhoto photo);

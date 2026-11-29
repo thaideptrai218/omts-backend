@@ -20,12 +20,12 @@ public sealed record PlannedHarvest(HarvestPlan Plan, HarvestPlanLine Line, IRea
 /// <see cref="HarvestPlanRules.Settle"/>; each one is audited, stamps the plan and gives it a new version, so two Zone Managers recording at once do not both settle the plan from stale lines.
 /// </summary>
 public sealed class HarvestPlanProgress(
-    IHarvestPlanRepository plans, IStatusCatalog statusCatalog, AuditLogService audit, IUnitOfWork unitOfWork, ICurrentUser currentUser, TimeProvider timeProvider, HarvestPlanAccess access)
+    IHarvestPlanRepository plans, IStatusCatalog statusCatalog, AuditLogService audit, IUnitOfWork unitOfWork, ICurrentUser currentUser, TimeProvider timeProvider)
 {
     public const string FieldName = "Harvest plan line";
 
     /// <summary>
-    /// The line a lot is recorded from, for the recording of a harvest on <paramref name="raftId"/>: the line must be of that raft, without a lot (MSG-PLAN-03), and its plan Assigned or Harvesting (MSG-GEN-09). The lanes
+    /// The line a lot is recorded from, for the recording of a harvest on <paramref name="raftId"/>: the line must be of that raft, without a lot (MSG-PLAN-03), and its plan confirmed (Assigned) or Harvesting (MSG-GEN-09). The lanes
     /// are the lanes of the plan not left out; a line with every lane left out records nothing (MSG-GEN-09).
     /// </summary>
     public async Task<Result<PlannedHarvest>> ResolveLineAsync(Guid lineId, Guid raftId, CancellationToken cancellationToken)
@@ -37,13 +37,7 @@ public sealed class HarvestPlanProgress(
             return AppError.Invalid(FieldName);
         }
 
-        // A plan the Owner harvests himself is not there for anyone else: a Zone Manager cannot record a lot from it.
-        if (plan.Executor == HarvestPlanExecutor.Owner && !await access.IsOwnerAsync(cancellationToken))
-        {
-            return AppError.Invalid(FieldName);
-        }
-
-        if (!HarvestPlanRules.AllowsHarvest(plan.StatusId, plan.Executor))
+        if (!HarvestPlanRules.AllowsHarvest(plan.StatusId))
         {
             return AppError.Conflict(UserMessages.WrongStatus($"{HarvestPlanCodeService.ObjectName} {plan.Code}", statusCatalog.DisplayNameOf(plan.StatusId)));
         }
@@ -63,7 +57,7 @@ public sealed class HarvestPlanProgress(
         return new PlannedHarvest(plan, line, lanes);
     }
 
-    /// <summary>The lot is recorded from the line: it carries the link, and the plan moves on (Harvesting, then Completed when every line is done).</summary>
+    /// <summary>The lot is recorded from the line: it carries the link, and the plan moves on (Harvesting with the first lot, then Completed by itself when every line is done).</summary>
     public void OnLotRecorded(PlannedHarvest planned, HarvestLot lot)
     {
         lot.HarvestPlanLineId = planned.Line.Id;
@@ -96,7 +90,7 @@ public sealed class HarvestPlanProgress(
     public bool Settle(HarvestPlan plan, bool allDoneBefore)
     {
         unitOfWork.MarkChanged(plan);
-        var moves = HarvestPlanRules.Settle(plan.StatusId, plan.Lines.Select(HarvestPlanRules.FactsOf).ToList(), allDoneBefore, plan.Executor);
+        var moves = HarvestPlanRules.Settle(plan.StatusId, plan.Lines.Select(HarvestPlanRules.FactsOf).ToList(), allDoneBefore);
         foreach (var target in moves)
         {
             Move(plan, target);
