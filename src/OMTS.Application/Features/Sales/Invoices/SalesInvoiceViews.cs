@@ -50,7 +50,7 @@ public sealed class SalesInvoiceViews(
         return new SalesInvoiceSaved(await ViewAsync(invoice, cancellationToken), change, subtracted, message.Text, message.Code, await OrderStateAsync(invoice, cancellationToken));
     }
 
-    /// <summary>The order of the invoice as the save left it: its status, and whether it is open with lines not fully delivered (the web then asks to finish it).</summary>
+    /// <summary>The order of the invoice as the save left it: its status. <c>CanFinish</c> is always false: making the invoice completes the order.</summary>
     private async Task<SalesInvoiceOrderState?> OrderStateAsync(SalesInvoice invoice, CancellationToken cancellationToken)
     {
         if (invoice.SalesOrderId is not { } orderId || await orders.GetForEditAsync(orderId, cancellationToken) is not { } order)
@@ -58,9 +58,7 @@ public sealed class SalesInvoiceViews(
             return null;
         }
 
-        var delivered = await orders.DeliveredByLineAsync([order.Id], null, cancellationToken);
-        var canFinish = SalesOrderRules.IsOpen(order.StatusId) && !SalesInvoiceOrderShare.AllDelivered(order.Lines.Select(l => (l.Id, l.Quantity)), delivered);
-        return new SalesInvoiceOrderState(order.Id, order.Code, order.StatusId, statusCatalog.DisplayNameOf(order.StatusId), canFinish);
+        return new SalesInvoiceOrderState(order.Id, order.Code, order.StatusId, statusCatalog.DisplayNameOf(order.StatusId), CanFinish: false);
     }
 
     public async Task<SalesInvoiceView> ViewAsync(SalesInvoice invoice, CancellationToken cancellationToken)

@@ -1459,7 +1459,7 @@ public static class UserMessages
         },
     };
 
-    /// <summary>MSG-ORDER-05: an invoice can be made only from an order that is Draft or Delivering.</summary>
+    /// <summary>MSG-ORDER-05: an invoice can be made only from an order that is Draft (or a legacy Delivering one).</summary>
     public static UserMessage OrderNotOpenForInvoice(string orderCode, string status) => new(
         Order05, $"Đơn đặt hàng {orderCode} đang ở trạng thái {status} nên không lập thêm hóa đơn được.")
     {
@@ -1471,6 +1471,13 @@ public static class UserMessages
         Order06, $"Khách hàng của hóa đơn phải là của đơn đặt hàng {orderCode}; không đổi {field} trên hóa đơn.")
     {
         Parameters = new Dictionary<string, object?> { ["order_code"] = orderCode, ["field"] = field },
+    };
+
+    /// <summary>MSG-ORDER-07: an order has one invoice at a time; a second is made only after the first is cancelled.</summary>
+    public static UserMessage OrderAlreadyInvoiced(string orderCode, string invoiceCode) => new(
+        Order07, $"Đơn đặt hàng {orderCode} đã có hóa đơn {invoiceCode}. Mỗi đơn chỉ có một hóa đơn: hãy sửa hóa đơn đó, hoặc hủy nó rồi lập hóa đơn khác.")
+    {
+        Parameters = new Dictionary<string, object?> { ["order_code"] = orderCode, ["invoice_code"] = invoiceCode },
     };
 
     // ---- MSG-PLAN ----

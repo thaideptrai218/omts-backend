@@ -9,7 +9,7 @@ namespace OMTS.Application.Features.Sales.Orders;
 /// <summary>
 /// How the invoices made from an order move it along: the seam the invoices call, in their own unit of work. The delivered quantities are read through <see cref="DeliveredByLineAsync"/>.
 /// <list type="bullet">
-/// <item>An invoice saved: <see cref="OnInvoiceSaved"/> moves a Draft order to Delivering, or, when the invoice delivers everything (or the seller ends the order), to Completed.</item>
+/// <item>The invoice saved: <see cref="OnInvoiceSaved"/> completes the order (it has one invoice; there is no Delivering step any more).</item>
 /// <item>An invoice cancelled: <see cref="OnInvoiceCancelled"/> sends the order back to Draft when no other invoice of it stands, and opens a Completed order again (Delivering) when one does.</item>
 /// <item>The advance of the order: its payments carry <c>SalesOrderId</c>; saving an invoice of the order writes parts of those payments against it (<c>CustomerPaymentAllocation</c>), which the debt allocator honours
 /// for invoices of that order only (<see cref="Debts.CustomerDebtAllocator"/>). What is left once the order is Completed or Cancelled is general credit.</item>
@@ -24,24 +24,15 @@ public sealed class SalesOrderProgress(ISalesOrderRepository orders, AuditLogSer
     public Task<IReadOnlyDictionary<Guid, decimal>> DeliveredByLineAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken) =>
         orders.DeliveredByLineAsync(orderIds, null, cancellationToken);
 
-    /// <summary>
-    /// An invoice of the order was saved. Draft → Delivering; with <paramref name="completes"/> the order is Completed instead (<paramref name="byUser"/>: the seller agreed to end it, so it counts as finished by hand).
-    /// A Delivering order is completed only by <paramref name="completes"/>. Returns whether the status changed. The order is saved by the caller.
-    /// </summary>
-    public bool OnInvoiceSaved(SalesOrder order, bool completes, bool byUser)
+    /// <summary>The invoice of the order was saved: an order has one invoice, so the order is Completed. Returns whether the status changed. The order is saved by the caller.</summary>
+    public bool OnInvoiceSaved(SalesOrder order)
     {
         if (!SalesOrderRules.IsOpen(order.StatusId))
         {
             return false;
         }
 
-        var target = completes ? StatusIds.SalesOrder.Completed : StatusIds.SalesOrder.Delivering;
-        if (target == order.StatusId)
-        {
-            return false;
-        }
-
-        Move(order, target, completedManually: completes && byUser);
+        Move(order, StatusIds.SalesOrder.Completed, completedManually: false);
         return true;
     }
 

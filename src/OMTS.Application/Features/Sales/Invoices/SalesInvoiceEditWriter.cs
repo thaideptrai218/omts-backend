@@ -111,7 +111,7 @@ public sealed class SalesInvoiceEditWriter(
         var delivered = SalesInvoiceOrderShare.DeliveredWith(others, invoice.Lines.Where(l => l.SalesOrderLineId is not null).Select(l => (l.SalesOrderLineId!.Value, l.Quantity)));
         if (SalesInvoiceOrderShare.AllDelivered(order.Lines.Select(l => (l.Id, l.Quantity)), delivered))
         {
-            orderProgress.OnInvoiceSaved(order, completes: true, byUser: false);
+            orderProgress.OnInvoiceSaved(order);
         }
     }
 
