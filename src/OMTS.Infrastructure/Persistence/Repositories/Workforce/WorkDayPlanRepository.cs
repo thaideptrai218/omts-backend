@@ -21,11 +21,25 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
         .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.NurseryBatch)
         .Include(p => p.CreatorAccount).Include(p => p.ResponsibleAccount)
         .Include(p => p.HarvestPlanLine!).ThenInclude(l => l.Plan)
+        .Include(p => p.PurchaseRequest!).ThenInclude(r => r.Customer)
         .Include(p => p.Members).ThenInclude(m => m.Employee).ThenInclude(e => e.Account)
         .Include(p => p.OutsiderHires)
         .AsSplitQuery();
 
-    public Task<WorkDayPlan?> ForPurchaseAsync(Guid purchaseRequestId, CancellationToken ct) => Plans.FirstOrDefaultAsync(p => p.PurchaseRequestId == purchaseRequestId, ct);
+    // The plan of the older staffing of a request has a job type; the harvest plan made for a request since 29/11/2026 has none (HarvestForPurchaseAsync).
+    public Task<WorkDayPlan?> ForPurchaseAsync(Guid purchaseRequestId, CancellationToken ct) =>
+        Plans.FirstOrDefaultAsync(p => p.PurchaseRequestId == purchaseRequestId && p.JobTypeId != null, ct);
+
+    public Task<WorkDayPlan?> HarvestForPurchaseAsync(Guid purchaseRequestId, CancellationToken ct) => Full.FirstOrDefaultAsync(p =>
+        p.PurchaseRequestId == purchaseRequestId && p.JobTypeId == null && p.HarvestPlanLineId == null && p.Kind == WorkDayPlanKind.Harvest
+        && p.Status != WorkDayPlanStatus.Cancelled, ct);
+
+    public async Task<IReadOnlyList<WorkDayPlan>> HarvestForPurchasesAsync(IReadOnlyCollection<Guid> purchaseRequestIds, CancellationToken ct) =>
+        purchaseRequestIds.Count == 0
+            ? []
+            : await db.Set<WorkDayPlan>().AsNoTracking().Where(p =>
+                p.PurchaseRequestId != null && purchaseRequestIds.Contains(p.PurchaseRequestId.Value) && p.JobTypeId == null && p.HarvestPlanLineId == null
+                && p.Kind == WorkDayPlanKind.Harvest && p.Status != WorkDayPlanStatus.Cancelled).ToListAsync(ct);
     public async Task<IReadOnlyList<Account>> ResponsibleCandidatesAsync(CancellationToken ct) =>
         await db.Accounts.Where(a => a.SubjectType == SubjectType.Staff && a.StatusId == StatusIds.Account.Active)
             .OrderBy(a => a.DisplayName).ToListAsync(ct);

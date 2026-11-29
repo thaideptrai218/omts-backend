@@ -324,7 +324,12 @@ public sealed class PurchaseStaffingTests(AuthApiFactory factory) : IClassFixtur
         return response.StatusCode;
     }
     private static async Task<PurchaseRequestView> GetAsync(HttpClient owner, Guid id) => (await owner.GetFromJsonAsync<PurchaseRequestView>($"/api/purchase-requests/{id}"))!;
-    private static Task<HttpResponseMessage> AcceptAsync(HttpClient owner, PurchaseRequestView row) => owner.PostAsJsonAsync($"/api/purchase-requests/{row.Id}/accept", new AcceptPurchaseRequest(row.Staffing?.Cages ?? row.RequestedCages, Day, false, null, row.RowVersion));
+    // Owner decision of 29/11/2026: the harvest of the request is planned with enough people first; these tests check the older staffing on top of it.
+    private static async Task<HttpResponseMessage> AcceptAsync(HttpClient owner, PurchaseRequestView row)
+    {
+        await PurchaseRequestTestKit.PlanHarvestAsync(owner, row.Id);
+        return await owner.PostAsJsonAsync($"/api/purchase-requests/{row.Id}/accept", new AcceptPurchaseRequest(row.Staffing?.Cages ?? row.RequestedCages, Day, false, null, row.RowVersion));
+    }
     private static async Task<MyPurchaseShiftView> InvitationAsync(HttpClient client) => Assert.Single((await client.GetFromJsonAsync<List<MyPurchaseShiftView>>(Range))!);
     private static async Task ReplyAsync(HttpClient client, bool approve, string? reason = null)
     {

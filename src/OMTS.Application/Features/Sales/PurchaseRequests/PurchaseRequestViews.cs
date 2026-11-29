@@ -3,6 +3,7 @@ using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Sales.Debts;
 using OMTS.Application.Features.Sales.Requests;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Sales;
 
@@ -14,6 +15,7 @@ namespace OMTS.Application.Features.Sales.PurchaseRequests;
 /// </summary>
 public sealed class PurchaseRequestViews(
     IPurchaseRequestRepository requests,
+    IWorkDayPlanRepository workDayPlans,
     IPurchaseRequestFulfilment fulfilment,
     ISalesOrderRepository orders,
     CustomerDebtReader debts,
@@ -26,9 +28,11 @@ public sealed class PurchaseRequestViews(
         var sendings = (await requests.ListSendingsAsync(ids, cancellationToken)).ToLookup(s => s.RequestId);
         var owed = await debts.DebtsAsync(rows.Select(r => r.CustomerId).ToList(), cancellationToken);
         var ordersOf = await OrdersOfAsync(rows, cancellationToken);
+        var plansOf = (await workDayPlans.HarvestForPurchasesAsync(ids, cancellationToken)).ToDictionary(p => p.PurchaseRequestId!.Value);
         return rows.Select(r =>
         {
             var isFulfilled = fulfilled.Contains(r.Id);
+            var plan = plansOf.GetValueOrDefault(r.Id);
             return new PurchaseRequestView(
                 r.Id,
                 new PurchaseRequestCustomerView(r.CustomerId, r.Customer.Name, r.Customer.PhoneNumber, owed[r.CustomerId], r.Customer.Code),
@@ -38,7 +42,8 @@ public sealed class PurchaseRequestViews(
                 RowVersionGuard.Encode(r.RowVersion), ordersOf.GetValueOrDefault(r.Id)?.Id, ordersOf.GetValueOrDefault(r.Id)?.Code,
                 r.Code, PurchaseStaffingService.Summary(r), r.HarvestCompletedAt,
                 r.PricePerCage, Proposal(r), PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerCage(r),
-                r.PlacedByAccountId is not null, r.PlacedByAccountId is not null && PurchaseRequestRules.AllowsCancel(r.StatusId) && !isFulfilled);
+                r.PlacedByAccountId is not null, r.PlacedByAccountId is not null && PurchaseRequestRules.AllowsCancel(r.StatusId) && !isFulfilled,
+                plan is null ? null : new PurchaseRequestWorkPlanView(plan.Id, plan.Code, plan.Status, plan.WorkDate, plan.RequiredPeople, WorkDayPlanRules.IsStaffed(plan.Status)));
         }).ToList();
     }
 

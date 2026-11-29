@@ -27,6 +27,7 @@ public sealed class TraderPurchaseRequestService(
     PurchaseRequestViews views,
     IPurchaseRequestFulfilment fulfilment,
     PurchaseStaffingService staffing,
+    PurchaseRequestHarvestPlans harvestPlans,
     SalesOrderFromRequestService orderFromRequest,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
@@ -218,6 +219,7 @@ public sealed class TraderPurchaseRequestService(
         request.CancelReason = reason;
         request.CancelledAt = timeProvider.GetUtcNow();
         await staffing.ReleaseAsync(request, cancellationToken);
+        await harvestPlans.CancelPlanAsync(request, reason, cancellationToken);
         await orderFromRequest.CancelDraftAsync(request, actorAccountId, reason, cancellationToken);
         audit.Record(new AuditEntry("PurchaseRequest.Cancelled", PurchaseRequestRules.RecordType)
         {
@@ -281,6 +283,7 @@ public sealed class TraderPurchaseRequestService(
         request.CancelReason = reason ?? ProposalRefusedReason;
         request.CancelledAt = timeProvider.GetUtcNow();
         await staffing.ReleaseAsync(request, cancellationToken);
+        await harvestPlans.CancelPlanAsync(request, request.CancelReason, cancellationToken);
         await orderFromRequest.CancelDraftAsync(request, accountId, request.CancelReason, cancellationToken);
         audit.Record(new AuditEntry("PurchaseRequest.ProposalRefused", PurchaseRequestRules.RecordType)
         {

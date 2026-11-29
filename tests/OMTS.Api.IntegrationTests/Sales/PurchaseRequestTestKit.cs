@@ -120,6 +120,7 @@ public static class PurchaseRequestTestKit
             ClientOperationId = Guid.NewGuid(),
         });
         db.Add(new PurchaseShiftInvitation { PurchaseRequestId = requestId, Employee = employee, Approved = true, RespondedAt = DateTimeOffset.UtcNow, ReservedWorkDate = day });
+        await AddStaffedHarvestAsync(db, ownerId, requestId, zone, raft, cages, day);
         row.PlannedCages = cages;
         row.WorkDate = day;
         row.PlannedPickupDate = pickup;
@@ -135,6 +136,37 @@ public static class PurchaseRequestTestKit
         }
 
         return Convert.ToBase64String(row.RowVersion);
+    }
+
+    /// <summary>
+    /// Owner decision of 29/11/2026: accepting needs the harvest work day plan of the request with enough people. Puts one in place the short way, on a new raft, for a test
+    /// that staffs and accepts the request itself; the rules of that plan have their own tests.
+    /// </summary>
+    public static async Task PlanHarvestAsync(HttpClient owner, Guid requestId)
+    {
+        var ownerId = (await (await owner.GetAsync("/api/me")).ReadAsync(HttpStatusCode.OK)).GetProperty("accountId").GetGuid();
+        using var scope = TestHosts.ServicesOf(owner).CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OmtsDbContext>();
+        var cooperative = await db.Cooperatives.FirstAsync();
+        var zone = new FarmingZone { CooperativeId = cooperative.Id, Code = NewCode(), Name = "Zone of the harvest" };
+        var raft = new Raft { Zone = zone, Code = NewCode() };
+        db.AddRange(zone, raft);
+        await AddStaffedHarvestAsync(db, ownerId, requestId, zone, raft, 1, scope.ServiceProvider.GetRequiredService<TimeProvider>().Today());
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task AddStaffedHarvestAsync(OmtsDbContext db, Guid ownerId, Guid requestId, FarmingZone zone, Raft raft, int cages, DateOnly day)
+    {
+        if (await db.Set<WorkDayPlan>().AnyAsync(p => p.PurchaseRequestId == requestId && p.JobTypeId == null && p.Status != WorkDayPlanStatus.Cancelled))
+        {
+            return;
+        }
+
+        db.Add(new WorkDayPlan
+        {
+            Code = "KNL" + NewCode()[..8], Kind = WorkDayPlanKind.Harvest, Status = WorkDayPlanStatus.Ready, WorkDate = day, Zone = zone, Raft = raft,
+            PurchaseRequestId = requestId, CreatorAccountId = ownerId, ResponsibleAccountId = ownerId, RequiredPeople = 1, ExpectedEndAt = null, Note = $"{cages} cages", ClientOperationId = Guid.NewGuid(),
+        });
     }
 
     private static string NewCode() => Guid.NewGuid().ToString("N")[..12];
