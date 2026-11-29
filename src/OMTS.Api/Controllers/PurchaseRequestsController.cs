@@ -49,6 +49,16 @@ public sealed class PurchaseRequestsController(
     public async Task<IActionResult> Decline(Guid id, DeclinePurchaseRequest request, CancellationToken cancellationToken) =>
         (await responses.DeclineAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>
+    /// The Owner proposes other terms before planning the harvest (owner decision of 29/11/2026): <c>cages</c> (at most those asked),
+    /// <c>pricePerCage</c> (whole VND), optional <c>note</c>, <c>rowVersion</c>. The request then waits for the trader's agreement.
+    /// </summary>
+    [HttpPost("{id:guid}/propose")]
+    [RequireCooperativeOwner]
+    [ProducesResponseType<PurchaseRequestView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Propose(Guid id, ProposePurchaseRequest request, CancellationToken cancellationToken) =>
+        (await responses.ProposeAsync(id, request, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>The staff that can be asked for a shift on <c>day</c>, each with the reason it cannot when it cannot.</summary>
     [HttpGet("staffing-employees")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]

@@ -156,6 +156,15 @@ public static class MessageCodes
     /// <summary>Not in the SRS list of 27/10: a walk-in sale paid by transfer is saved only once the money arrived with its invoice code (PM decision of 29/11/2026); to be added to the SRS.</summary>
     public const string Sale26 = "MSG-SALE-26";
 
+    /// <summary>Not in the SRS list of 27/10: the Owner proposed other cages or another price per cage for a purchase request, to the trader (owner decision of 29/11/2026); to be added to the SRS.</summary>
+    public const string Sale27 = "MSG-SALE-27";
+
+    /// <summary>Not in the SRS list of 27/10: the trader agreed to the proposed terms, to the Owner (owner decision of 29/11/2026); to be added to the SRS.</summary>
+    public const string Sale28 = "MSG-SALE-28";
+
+    /// <summary>Not in the SRS list of 27/10: the trader refused the proposed terms and the request is cancelled, to the Owner (owner decision of 29/11/2026); to be added to the SRS.</summary>
+    public const string Sale29 = "MSG-SALE-29";
+
     public const string Claim01 = "MSG-CLAIM-01";
     public const string Claim02 = "MSG-CLAIM-02";
     public const string Claim03 = "MSG-CLAIM-03";

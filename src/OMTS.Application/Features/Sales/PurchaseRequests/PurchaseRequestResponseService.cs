@@ -42,7 +42,7 @@ public sealed class PurchaseRequestResponseService(
     /// </summary>
     public async Task<Result<PurchaseRequestView>> AcceptAsync(Guid requestId, AcceptPurchaseRequest entry, CancellationToken cancellationToken)
     {
-        var (request, refused) = await LoadAwaitingAsync(requestId, entry.RowVersion, cancellationToken);
+        var (request, refused) = await LoadAwaitingAsync(requestId, entry.RowVersion, PurchaseRequestRules.AllowsResponse, cancellationToken);
         if (refused is not null)
         {
             return refused;
@@ -50,7 +50,7 @@ public sealed class PurchaseRequestResponseService(
 
         var note = PurchaseRequestRules.CleanText(entry.Note);
         var invalid = new List<string>();
-        if (!PurchaseRequestRules.IsCages(entry.AcceptedCages) || entry.AcceptedCages > request!.RequestedCages)
+        if (!PurchaseRequestRules.IsCages(entry.AcceptedCages) || entry.AcceptedCages > PurchaseRequestRules.AgreedCages(request!))
         {
             invalid.Add("Accepted cages");
         }
@@ -91,13 +91,91 @@ public sealed class PurchaseRequestResponseService(
                 $"{request.Code}: đơn đã đủ người, không cần trả lời lời mời ca ngày {request.WorkDate:dd/MM/yyyy} nữa.",
                 nameof(PurchaseRequest), request.Code, false, cancellationToken, request.Id);
         }
-        return await SaveResponseAsync(request, StatusIds.PurchaseRequest.Accepted, note, "PurchaseRequest.Accepted", cancellationToken);
+        return await SaveResponseAsync(request, StatusIds.PurchaseRequest.Accepted, note, "PurchaseRequest.Accepted", PurchaseRequestRules.AllowsResponse, cancellationToken);
     }
 
-    /// <summary>SALE-03.1: only the note is checked. The shifts the staff agreed to are let go, and the Draft order the request made is cancelled with the same reason in the same save.</summary>
+    /// <summary>
+    /// Owner decision of 29/11/2026: before the harvest is planned, the Owner proposes as many or fewer cages than asked and a price per cage
+    /// in whole VND, at least one of them other than the terms now. The request waits for the trader (MSG-SALE-27), who agrees and the
+    /// terms change, or refuses and the request is cancelled. A request with a work day plan or shifts asked is planned on its terms and
+    /// keeps them (MSG-GEN-01 on Work plan).
+    /// </summary>
+    public async Task<Result<PurchaseRequestView>> ProposeAsync(Guid requestId, ProposePurchaseRequest entry, CancellationToken cancellationToken)
+    {
+        var (request, refused) = await LoadAwaitingAsync(requestId, entry.RowVersion, PurchaseRequestRules.AllowsProposal, cancellationToken);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        var note = PurchaseRequestRules.CleanText(entry.Note);
+        var invalid = new List<string>();
+        if (!PurchaseRequestRules.IsCages(entry.Cages) || entry.Cages > request!.RequestedCages)
+        {
+            invalid.Add("Proposed cages");
+        }
+
+        if (!PurchaseRequestRules.IsPricePerCage(entry.PricePerCage))
+        {
+            invalid.Add("Proposed price per cage");
+        }
+
+        if (note?.Length > PurchaseRequestRules.MaxTextLength)
+        {
+            invalid.Add("Note");
+        }
+
+        if (invalid.Count > 0)
+        {
+            return AppError.InvalidFields(invalid);
+        }
+
+        if (entry.Cages == PurchaseRequestRules.AgreedCages(request!) && entry.PricePerCage == PurchaseRequestRules.AgreedPricePerCage(request!))
+        {
+            return AppError.Invalid("Proposal", "The proposal changes neither the cages nor the price per cage.");
+        }
+
+        if (request!.ShiftInvitations.Count > 0 || await staffing.IsPlannedAsync(request, cancellationToken))
+        {
+            return AppError.Invalid("Work plan", "The harvest of the request is planned on its terms.");
+        }
+
+        var before = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = PurchaseRequestRules.AgreedCages(request), PricePerCage = PurchaseRequestRules.AgreedPricePerCage(request) };
+        request.ProposedCages = entry.Cages;
+        request.ProposedPricePerCage = entry.PricePerCage;
+        request.ProposalNote = note;
+        request.ProposedAt = timeProvider.GetUtcNow();
+        request.ProposedByAccountId = currentUser.AccountId;
+        request.ProposalAgreedAt = null;
+        request.StatusId = StatusIds.PurchaseRequest.AwaitingTraderAgreement;
+        audit.Record(new AuditEntry("PurchaseRequest.Proposed", PurchaseRequestRules.RecordType)
+        {
+            RecordId = request.Id,
+            RecordCode = request.Code,
+            Before = before,
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.ProposedCages, PricePerCage = request.ProposedPricePerCage, Note = note },
+        });
+        var sending = await notifications.ProposalAsync(request, cancellationToken);
+        if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, PurchaseRequestRules.AllowsProposal, r => StatusNameAsync(r, cancellationToken), cancellationToken) is { } lost)
+        {
+            return lost;
+        }
+
+        if (sending is not null)
+        {
+            await traderMessages.DeliverAsync(sending);
+        }
+
+        return (await views.ForStaffAsync([request], cancellationToken))[0];
+    }
+
+    /// <summary>
+    /// SALE-03.1: only the note is checked, also while the trader has not answered a proposal yet. The shifts the staff agreed to are let go,
+    /// and the Draft order the request made is cancelled with the same reason in the same save.
+    /// </summary>
     public async Task<Result<PurchaseRequestView>> DeclineAsync(Guid requestId, DeclinePurchaseRequest entry, CancellationToken cancellationToken)
     {
-        var (request, refused) = await LoadAwaitingAsync(requestId, entry.RowVersion, cancellationToken);
+        var (request, refused) = await LoadAwaitingAsync(requestId, entry.RowVersion, PurchaseRequestRules.AllowsDecline, cancellationToken);
         if (refused is not null)
         {
             return refused;
@@ -111,11 +189,11 @@ public sealed class PurchaseRequestResponseService(
 
         await staffing.ReleaseAsync(request!, cancellationToken);
         await orderFromRequest.CancelDraftAsync(request!, currentUser.AccountId!.Value, note, cancellationToken);
-        return await SaveResponseAsync(request!, StatusIds.PurchaseRequest.Declined, note, "PurchaseRequest.Declined", cancellationToken);
+        return await SaveResponseAsync(request!, StatusIds.PurchaseRequest.Declined, note, "PurchaseRequest.Declined", PurchaseRequestRules.AllowsDecline, cancellationToken);
     }
 
     // SALE-03.0.E1 comes first: a request the trader cancelled answers its status, not a stale form.
-    private async Task<(PurchaseRequest? Request, AppError? Refused)> LoadAwaitingAsync(Guid requestId, string? rowVersion, CancellationToken cancellationToken)
+    private async Task<(PurchaseRequest? Request, AppError? Refused)> LoadAwaitingAsync(Guid requestId, string? rowVersion, Func<int, bool> allows, CancellationToken cancellationToken)
     {
         var request = await requests.GetAsync(requestId, cancellationToken);
         if (request is null)
@@ -123,7 +201,7 @@ public sealed class PurchaseRequestResponseService(
             return (null, AppError.NotFound);
         }
 
-        if (!PurchaseRequestRules.AllowsResponse(request.StatusId))
+        if (!allows(request.StatusId))
         {
             return (null, PurchaseRequestRules.WrongStatus(await StatusNameAsync(request, cancellationToken)));
         }
@@ -137,7 +215,8 @@ public sealed class PurchaseRequestResponseService(
             ? PurchaseRequestRules.FulfilledStatus
             : statusCatalog.DisplayNameOf(request.StatusId);
 
-    private async Task<Result<PurchaseRequestView>> SaveResponseAsync(PurchaseRequest request, int newStatusId, string? note, string auditAction, CancellationToken cancellationToken)
+    private async Task<Result<PurchaseRequestView>> SaveResponseAsync(
+        PurchaseRequest request, int newStatusId, string? note, string auditAction, Func<int, bool> allows, CancellationToken cancellationToken)
     {
         var before = request.StatusId;
         request.StatusId = newStatusId;
@@ -152,7 +231,7 @@ public sealed class PurchaseRequestResponseService(
             After = new { Status = statusCatalog.CodeOf(newStatusId), request.AcceptedCages, request.AgreedPickupDate, request.PayLaterAgreed, Note = note },
         });
         var sending = await notifications.ResponseAsync(request, cancellationToken);
-        if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, PurchaseRequestRules.AllowsResponse, r => StatusNameAsync(r, cancellationToken), cancellationToken) is { } lost)
+        if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, allows, r => StatusNameAsync(r, cancellationToken), cancellationToken) is { } lost)
         {
             return lost;
         }

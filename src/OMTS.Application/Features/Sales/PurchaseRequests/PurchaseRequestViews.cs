@@ -36,7 +36,8 @@ public sealed class PurchaseRequestViews(
                 r.StatusId, StatusName(r, isFulfilled), isFulfilled, Response(r), r.CancelReason, r.CancelledAt,
                 sendings[r.Id].Select(Sending).ToList(),
                 RowVersionGuard.Encode(r.RowVersion), ordersOf.GetValueOrDefault(r.Id)?.Id, ordersOf.GetValueOrDefault(r.Id)?.Code,
-                r.Code, PurchaseStaffingService.Summary(r), r.HarvestCompletedAt);
+                r.Code, PurchaseStaffingService.Summary(r), r.HarvestCompletedAt,
+                r.PricePerCage, Proposal(r), PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerCage(r));
         }).ToList();
     }
 
@@ -52,14 +53,17 @@ public sealed class PurchaseRequestViews(
                 r.StatusId, StatusName(r, isFulfilled), isFulfilled, PurchaseRequestRules.AllowsCancel(r.StatusId) && !isFulfilled,
                 Response(r), r.CancelReason, r.CancelledAt,
                 RowVersionGuard.Encode(r.RowVersion),
-                r.Code, r.HarvestCompletedAt, ordersOf.GetValueOrDefault(r.Id)?.Code);
+                r.Code, r.HarvestCompletedAt, ordersOf.GetValueOrDefault(r.Id)?.Code,
+                r.PricePerCage, Proposal(r), PurchaseRequestRules.AllowsProposalAnswer(r.StatusId),
+                PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerCage(r));
         }).ToList();
     }
 
     /// <summary>The order of each request that has one (a request has at most one): the Draft order a Mini App request made, or the order the Owner made from it; one query for the whole list.</summary>
     private async Task<IReadOnlyDictionary<Guid, SalesOrder>> OrdersOfAsync(IReadOnlyList<PurchaseRequest> rows, CancellationToken cancellationToken)
     {
-        var ordered = rows.Where(r => r.StatusId is StatusIds.PurchaseRequest.Ordered or StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff or StatusIds.PurchaseRequest.Accepted).Select(r => r.Id).ToList();
+        var ordered = rows.Where(r => r.StatusId is StatusIds.PurchaseRequest.Ordered or StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff
+            or StatusIds.PurchaseRequest.Accepted or StatusIds.PurchaseRequest.AwaitingTraderAgreement).Select(r => r.Id).ToList();
         return ordered.Count == 0
             ? new Dictionary<Guid, SalesOrder>()
             : (await orders.FindByPurchaseRequestsAsync(ordered, cancellationToken)).ToDictionary(o => o.PurchaseRequestId!.Value);
@@ -69,6 +73,10 @@ public sealed class PurchaseRequestViews(
         await fulfilment.FulfilledAmongAsync(rows.Where(r => r.StatusId == StatusIds.PurchaseRequest.Accepted).Select(r => r.Id).ToList(), cancellationToken);
 
     private string StatusName(PurchaseRequest r, bool fulfilled) => fulfilled ? PurchaseRequestRules.FulfilledStatus : statusCatalog.DisplayNameOf(r.StatusId);
+
+    private static PurchaseRequestProposalView? Proposal(PurchaseRequest r) => r.ProposedAt is { } at
+        ? new PurchaseRequestProposalView(r.ProposedCages!.Value, r.ProposedPricePerCage!.Value, r.ProposalNote, at, r.ProposalAgreedAt)
+        : null;
 
     private static PurchaseRequestResponseView? Response(PurchaseRequest r) =>
         r.RespondedAt is { } at ? new PurchaseRequestResponseView(r.AcceptedCages, r.AgreedPickupDate, r.PayLaterAgreed, r.ResponseNote, at) : null;

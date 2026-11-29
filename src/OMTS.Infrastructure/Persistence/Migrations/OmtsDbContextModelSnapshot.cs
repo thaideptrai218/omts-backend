@@ -5328,6 +5328,15 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = 3207,
+                            Code = "AWAITING_TRADER_AGREEMENT",
+                            DisplayName = "Awaiting trader agreement",
+                            Group = "PURCHASE_REQUEST",
+                            IsFinal = false,
+                            SortOrder = 7
+                        },
+                        new
+                        {
                             Id = 3604,
                             Code = "PENDING_TRANSFER",
                             DisplayName = "Pending transfer",
@@ -7946,6 +7955,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("PlannedPickupDate")
                         .HasColumnType("date");
 
+                    b.Property<decimal?>("PricePerCage")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
@@ -7953,6 +7966,26 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("ProposalAgreedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ProposalNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("ProposedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ProposedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ProposedCages")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("ProposedPricePerCage")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
 
                     b.Property<int>("RequestedCages")
                         .HasColumnType("int");
@@ -8002,6 +8035,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProductId");
 
+                    b.HasIndex("ProposedByAccountId");
+
                     b.HasIndex("RespondedByAccountId");
 
                     b.HasIndex("CustomerId", "ClientOperationId")
@@ -8025,6 +8060,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_PurchaseRequest_Declined_Has_Note", "[StatusId] <> 3203 OR [ResponseNote] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_PurchaseRequest_HarvestCompleted", "([HarvestCompletedAt] IS NULL AND [HarvestCompletedByAccountId] IS NULL) OR ([HarvestCompletedAt] IS NOT NULL AND [HarvestCompletedByAccountId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_PurchaseRequest_Prices", "([PricePerCage] IS NULL OR [PricePerCage] > 0) AND ([ProposedPricePerCage] IS NULL OR [ProposedPricePerCage] > 0)");
+
+                            t.HasCheckConstraint("CK_PurchaseRequest_Proposal", "([ProposedAt] IS NULL AND [ProposedCages] IS NULL AND [ProposedPricePerCage] IS NULL AND [ProposedByAccountId] IS NULL AND [ProposalAgreedAt] IS NULL) OR ([ProposedAt] IS NOT NULL AND [ProposedCages] IS NOT NULL AND [ProposedCages] > 0 AND [ProposedCages] <= [RequestedCages] AND [ProposedPricePerCage] IS NOT NULL AND [ProposedByAccountId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_PurchaseRequest_Staffing", "([PlannedCages] IS NULL AND [WorkDate] IS NULL AND [PlannedPickupDate] IS NULL AND [CagesPerEmployeePerDay] IS NULL) OR ([PlannedCages] IS NOT NULL AND [PlannedCages] > 0 AND [PlannedCages] <= [RequestedCages] AND [WorkDate] IS NOT NULL AND [PlannedPickupDate] IS NOT NULL AND [WorkDate] <= [PlannedPickupDate] AND [CagesPerEmployeePerDay] IS NOT NULL AND [CagesPerEmployeePerDay] > 0)");
                         });
@@ -11234,6 +11273,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ProposedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
                         .WithMany()

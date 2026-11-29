@@ -53,7 +53,8 @@ public sealed class TraderPurchaseRequestService(
         var operation = entry.ClientOperationId is { } given && given != Guid.Empty ? given : (Guid?)null;
         if (operation is { } operationId && await requests.FindOperationAsync(customer.Id, operationId, cancellationToken) is { } replay)
         {
-            if (replay.ProductId != entry.ProductId || replay.RequestedCages != entry.RequestedCages || replay.PickupDate != entry.PickupDate || replay.Note != note)
+            if (replay.ProductId != entry.ProductId || replay.RequestedCages != entry.RequestedCages || replay.PickupDate != entry.PickupDate || replay.Note != note
+                || (entry.PricePerCage is { } offered && replay.PricePerCage != offered))
             {
                 return AppError.Invalid("Client operation");
             }
@@ -84,6 +85,11 @@ public sealed class TraderPurchaseRequestService(
             invalid.Add("Note");
         }
 
+        if (entry.PricePerCage is not null && !PurchaseRequestRules.IsPricePerCage(entry.PricePerCage))
+        {
+            invalid.Add(PriceField);
+        }
+
         if (invalid.Count > 0)
         {
             return AppError.InvalidFields(invalid);
@@ -99,8 +105,10 @@ public sealed class TraderPurchaseRequestService(
             return AppError.NotUsableChoice($"Product {product.Name}", NotOnSaleStatus, "Product");
         }
 
-        // A product with no price cannot make the order the request makes: refused with the field, not left without an order.
-        if (await orderFromRequest.PriceRefusalAsync(product.Id, entry.RequestedCages!.Value, cancellationToken) is { } unpriced)
+        // The trader's price per cage, else the sale price of a cage (owner decision of 29/11/2026). A product with no price cannot make the
+        // order the request makes: refused with the field, not left without an order.
+        var pricePerCage = entry.PricePerCage ?? await orderFromRequest.ListPricePerCageAsync(product.Id, cancellationToken);
+        if (await orderFromRequest.PriceRefusalAsync(product.Id, entry.RequestedCages!.Value, pricePerCage, cancellationToken) is { } unpriced)
         {
             return unpriced;
         }
@@ -113,6 +121,7 @@ public sealed class TraderPurchaseRequestService(
             Product = product,
             ProductName = product.Name,
             RequestedCages = entry.RequestedCages!.Value,
+            PricePerCage = pricePerCage,
             PickupDate = entry.PickupDate!.Value,
             Note = note,
             ClientOperationId = operation ?? Guid.NewGuid(),
@@ -126,7 +135,7 @@ public sealed class TraderPurchaseRequestService(
             RecordId = request.Id,
             RecordCode = request.Code,
             ActorAccountId = accountId,
-            After = new { Status = statusCatalog.CodeOf(request.StatusId), request.CustomerId, request.ProductId, ProductName = product.Name, request.RequestedCages, request.PickupDate, request.Note },
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), request.CustomerId, request.ProductId, ProductName = product.Name, request.RequestedCages, request.PricePerCage, request.PickupDate, request.Note },
         });
         // The Owner does not enter the order again: the request becomes a Draft order of the customer (source App) in the same save.
         await orderFromRequest.CreateDraftAsync(request, accountId, cancellationToken);
@@ -191,6 +200,102 @@ public sealed class TraderPurchaseRequestService(
         });
         await notifications.CancelledAsync(request, cancellationToken);
         if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, PurchaseRequestRules.AllowsCancel, r => Task.FromResult(statusCatalog.DisplayNameOf(r.StatusId)), cancellationToken) is { } lost)
+        {
+            return lost;
+        }
+
+        return (await views.ForTraderAsync([request], cancellationToken))[0];
+    }
+
+    /// <summary>
+    /// The trader agrees to the Owner's proposal (owner decision of 29/11/2026): the proposed cages and price per cage become the terms of
+    /// the request, which waits for the Owner's answer again, and the Draft order it made takes them. The Owners are told.
+    /// </summary>
+    public async Task<Result<TraderPurchaseRequestView>> AgreeAsync(Guid accountId, Guid requestId, AnswerPurchaseRequestProposal entry, CancellationToken cancellationToken)
+    {
+        var (request, refused) = await LoadProposalAsync(accountId, requestId, entry.RowVersion, cancellationToken);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        request!.StatusId = StatusIds.PurchaseRequest.AwaitingResponse;
+        request.ProposalAgreedAt = timeProvider.GetUtcNow();
+        await orderFromRequest.UpdateDraftTermsAsync(request, accountId, cancellationToken);
+        audit.Record(new AuditEntry("PurchaseRequest.ProposalAgreed", PurchaseRequestRules.RecordType)
+        {
+            RecordId = request.Id,
+            RecordCode = request.Code,
+            ActorAccountId = accountId,
+            Before = new { Status = statusCatalog.CodeOf(StatusIds.PurchaseRequest.AwaitingTraderAgreement), request.RequestedCages, request.PricePerCage },
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.ProposedCages, PricePerCage = request.ProposedPricePerCage },
+        });
+        await notifications.ProposalAnsweredAsync(request, agreed: true, cancellationToken);
+        return await SaveAnswerAsync(request, cancellationToken);
+    }
+
+    /// <summary>
+    /// The trader refuses the Owner's proposal (owner decision of 29/11/2026): the request is cancelled with the reason, or a default one, and
+    /// the Draft order it made with it. The Owners are told; the trader sends a new request to buy on other terms.
+    /// </summary>
+    public async Task<Result<TraderPurchaseRequestView>> RefuseAsync(Guid accountId, Guid requestId, AnswerPurchaseRequestProposal entry, CancellationToken cancellationToken)
+    {
+        var (request, refused) = await LoadProposalAsync(accountId, requestId, entry.RowVersion, cancellationToken);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
+        var reason = PurchaseRequestRules.CleanText(entry.Reason);
+        if (reason?.Length > PurchaseRequestRules.MaxTextLength)
+        {
+            return AppError.Invalid("Reason");
+        }
+
+        request!.StatusId = StatusIds.PurchaseRequest.Cancelled;
+        request.CancelReason = reason ?? ProposalRefusedReason;
+        request.CancelledAt = timeProvider.GetUtcNow();
+        await staffing.ReleaseAsync(request, cancellationToken);
+        await orderFromRequest.CancelDraftAsync(request, accountId, request.CancelReason, cancellationToken);
+        audit.Record(new AuditEntry("PurchaseRequest.ProposalRefused", PurchaseRequestRules.RecordType)
+        {
+            RecordId = request.Id,
+            RecordCode = request.Code,
+            ActorAccountId = accountId,
+            Before = new { Status = statusCatalog.CodeOf(StatusIds.PurchaseRequest.AwaitingTraderAgreement) },
+            After = new { Status = statusCatalog.CodeOf(request.StatusId) },
+            Reason = request.CancelReason,
+        });
+        await notifications.ProposalAnsweredAsync(request, agreed: false, cancellationToken);
+        return await SaveAnswerAsync(request, cancellationToken);
+    }
+
+    /// <summary>The reason kept on a request cancelled because its trader refused the proposal without giving one.</summary>
+    public const string ProposalRefusedReason = "The trader did not agree to the proposed terms.";
+
+    /// <summary>The field the trader's price per cage is named by.</summary>
+    public const string PriceField = "Price per cage";
+
+    // The status comes first, as in SALE-02: a proposal already answered or a request declined answers its status, not a stale form.
+    private async Task<(PurchaseRequest? Request, AppError? Refused)> LoadProposalAsync(Guid accountId, Guid requestId, string? rowVersion, CancellationToken cancellationToken)
+    {
+        var request = await requests.GetAsync(requestId, cancellationToken);
+        if (request is null || request.Customer.AccountId != accountId)
+        {
+            return (null, AppError.NotFound);
+        }
+
+        if (!PurchaseRequestRules.AllowsProposalAnswer(request.StatusId))
+        {
+            return (null, PurchaseRequestRules.WrongStatus(statusCatalog.DisplayNameOf(request.StatusId)));
+        }
+
+        return await rowVersions.CheckAsync(request, rowVersion, cancellationToken) is { } conflict ? (null, conflict) : (request, null);
+    }
+
+    private async Task<Result<TraderPurchaseRequestView>> SaveAnswerAsync(PurchaseRequest request, CancellationToken cancellationToken)
+    {
+        if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, PurchaseRequestRules.AllowsProposalAnswer, r => Task.FromResult(statusCatalog.DisplayNameOf(r.StatusId)), cancellationToken) is { } lost)
         {
             return lost;
         }

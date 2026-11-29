@@ -985,6 +985,42 @@ public static class UserMessages
         },
     };
 
+    /// <summary>MSG-SALE-27 (owner decision of 29/11/2026): the Owner proposes other terms for the request; the trader agrees or refuses.</summary>
+    public static UserMessage PurchaseRequestProposed(
+        string cooperativeShortName, int requestedCages, string productName, int proposedCages, decimal proposedPricePerCage, string? note) => new(
+        Sale27,
+        $"{cooperativeShortName} proposes {proposedCages} cages of {productName} at {Vnd(proposedPricePerCage)} VND per cage instead of your request for {requestedCages} cages. Please agree or refuse in the app.{(note is null ? "" : " " + note)}")
+    {
+        Parameters = new Dictionary<string, object?>
+        {
+            ["cooperative_short_name"] = cooperativeShortName,
+            ["requested_cages"] = requestedCages,
+            ["product_name"] = productName,
+            ["proposed_cages"] = proposedCages,
+            ["proposed_price_per_cage"] = proposedPricePerCage,
+            ["note"] = note,
+        },
+    };
+
+    /// <summary>MSG-SALE-28 or MSG-SALE-29 (owner decision of 29/11/2026): the trader agreed to the proposed terms, or refused them and the request is cancelled.</summary>
+    public static UserMessage PurchaseRequestProposalAnswered(
+        string customerName, string requestCode, int proposedCages, decimal proposedPricePerCage, bool agreed, string? reason) => new(
+        agreed ? Sale28 : Sale29,
+        agreed
+            ? $"{customerName} agreed to {proposedCages} cages at {Vnd(proposedPricePerCage)} VND per cage for request {requestCode}. Plan the harvest of the request."
+            : $"{customerName} refused the proposed terms of request {requestCode}; the request is cancelled.{(reason is null ? "" : " " + reason)}")
+    {
+        Parameters = new Dictionary<string, object?>
+        {
+            ["customer_name"] = customerName,
+            ["request_code"] = requestCode,
+            ["proposed_cages"] = proposedCages,
+            ["proposed_price_per_cage"] = proposedPricePerCage,
+            ["agreed"] = agreed,
+            ["reason"] = reason,
+        },
+    };
+
     /// <summary>MSG-SALE-04 (SALE-04.3): a Zone Manager merges two profiles after confirming that the Owner agreed.</summary>
     /// <param name="mergedDebt">The amount as shown, e.g. "1,000,000".</param>
     public static UserMessage CustomerMergeNeedsOwnerAgreement(

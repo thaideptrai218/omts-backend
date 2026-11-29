@@ -136,6 +136,9 @@ public static class StatusIds
 
         /// <summary>The Owner turned the request into an order (Đặt hàng): the request is finished and the order carries on.</summary>
         public const int Ordered = 3206;
+
+        /// <summary>The Owner proposed other cages or another price (owner decision of 29/11/2026): the trader agrees, or refuses and the request is cancelled.</summary>
+        public const int AwaitingTraderAgreement = 3207;
     }
 
     /// <summary>STD-QUALITY-CLAIM (BR-CLAIM-02): a response cannot be changed.</summary>
