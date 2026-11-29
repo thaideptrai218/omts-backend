@@ -17,6 +17,11 @@ internal sealed class PurchaseRequestConfiguration : IEntityTypeConfiguration<Pu
         b.Property(x => x.Note).HasMaxLength(Lengths.Reason);
         b.Property(x => x.ResponseNote).HasMaxLength(Lengths.Reason);
         b.Property(x => x.StaffingNote).HasMaxLength(500);
+        b.Property(x => x.PricePerCage).HasPrecision(18, 0);
+        b.Property(x => x.ProposedPricePerCage).HasPrecision(18, 0);
+        b.Property(x => x.ProposalNote).HasMaxLength(Lengths.Reason);
+        b.ReferencesAccount(nameof(PurchaseRequest.ProposedByAccountId));
+        b.ReferencesAccount(nameof(PurchaseRequest.PlacedByAccountId));
         b.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
         b.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
         b.HasOne(x => x.Status).WithMany().HasForeignKey(x => x.StatusId);
@@ -37,6 +42,13 @@ internal sealed class PurchaseRequestConfiguration : IEntityTypeConfiguration<Pu
             "([HarvestCompletedAt] IS NULL AND [HarvestCompletedByAccountId] IS NULL) OR ([HarvestCompletedAt] IS NOT NULL AND [HarvestCompletedByAccountId] IS NOT NULL)"));
         b.ToTable(t => t.HasCheckConstraint("CK_PurchaseRequest_Cages",
             "[RequestedCages] > 0 AND ([AcceptedCages] IS NULL OR ([AcceptedCages] > 0 AND [AcceptedCages] <= [RequestedCages]))"));
+        // Owner decision of 29/11/2026: whole VND above 0; a proposal has fewer or as many cages as asked and is answered at most once.
+        b.ToTable(t => t.HasCheckConstraint("CK_PurchaseRequest_Prices",
+            "([PricePerCage] IS NULL OR [PricePerCage] > 0) AND ([ProposedPricePerCage] IS NULL OR [ProposedPricePerCage] > 0)"));
+        b.ToTable(t => t.HasCheckConstraint("CK_PurchaseRequest_Proposal",
+            "([ProposedAt] IS NULL AND [ProposedCages] IS NULL AND [ProposedPricePerCage] IS NULL AND [ProposedByAccountId] IS NULL AND [ProposalAgreedAt] IS NULL) OR " +
+            "([ProposedAt] IS NOT NULL AND [ProposedCages] IS NOT NULL AND [ProposedCages] > 0 AND [ProposedCages] <= [RequestedCages] AND " +
+            "[ProposedPricePerCage] IS NOT NULL AND [ProposedByAccountId] IS NOT NULL)"));
         b.ToTable(t => t.HasCheckConstraint("CK_PurchaseRequest_Staffing",
             "([PlannedCages] IS NULL AND [WorkDate] IS NULL AND [PlannedPickupDate] IS NULL AND [CagesPerEmployeePerDay] IS NULL) OR " +
             "([PlannedCages] IS NOT NULL AND [PlannedCages] > 0 AND [PlannedCages] <= [RequestedCages] AND " +

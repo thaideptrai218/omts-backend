@@ -60,6 +60,12 @@ public static class NotificationTypes
     /// <summary>MSG-SALE-03, the response to a purchase request, to the trader account (BR-SALE-03).</summary>
     public const string PurchaseRequestResponse = "PURCHASE_REQUEST_RESPONSE";
 
+    /// <summary>MSG-SALE-27, the Owner proposed other terms for a purchase request, to the trader account (owner decision of 29/11/2026).</summary>
+    public const string PurchaseRequestProposal = "PURCHASE_REQUEST_PROPOSAL";
+
+    /// <summary>MSG-SALE-28 or MSG-SALE-29, the trader agreed to or refused the proposed terms, to the Owner (owner decision of 29/11/2026).</summary>
+    public const string PurchaseRequestProposalAnswered = "PURCHASE_REQUEST_PROPOSAL_ANSWERED";
+
     /// <summary>MSG-CYCLE-02, the seeding of a raft is finished, to the Cooperative Owner to review it (CYCLE-02.1); once per cycle.</summary>
     public const string CycleSeedingCompleted = "CYCLE_SEEDING_COMPLETED";
 
@@ -183,6 +189,10 @@ public static class NotificationTypes
         new(PurchaseRequestCancelled, "Purchase request cancelled", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
         // Opens Track purchases (SALE-10.2), for the trader the request belongs to now.
         new(PurchaseRequestResponse, "Response to a purchase request", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
+        // Opens the request in Track purchases, where the trader agrees or refuses.
+        new(PurchaseRequestProposal, "Proposed terms for a purchase request", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
+        // Opens Respond to purchase request: after an agreement the Owner plans the harvest.
+        new(PurchaseRequestProposalAnswered, "Answer to proposed terms", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
         new(CycleSeedingCompleted, "Seeding finished", Default, [CooperativeOwner],
             NotificationOpenAccess.InZone(PermissionFunctions.CultivationCycles, PermissionAction.View)),
         new(HarvestLotRecorded, "New harvest lot", Default, [CooperativeOwner],

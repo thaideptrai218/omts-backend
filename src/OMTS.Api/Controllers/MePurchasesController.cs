@@ -44,4 +44,16 @@ public sealed class MePurchasesController(
     [ProducesResponseType<TraderPurchaseRequestView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Cancel(Guid id, CancelPurchaseRequest request, CancellationToken cancellationToken) =>
         (await requests.CancelAsync(AccountId, id, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>The trader agrees to the terms the Owner proposed (owner decision of 29/11/2026). Body: <c>rowVersion</c>.</summary>
+    [HttpPost("purchase-requests/{id:guid}/agree")]
+    [ProducesResponseType<TraderPurchaseRequestView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Agree(Guid id, AnswerPurchaseRequestProposal request, CancellationToken cancellationToken) =>
+        (await requests.AgreeAsync(AccountId, id, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>The trader refuses the proposed terms and the request is cancelled (owner decision of 29/11/2026). Body: optional <c>reason</c>, <c>rowVersion</c>.</summary>
+    [HttpPost("purchase-requests/{id:guid}/refuse")]
+    [ProducesResponseType<TraderPurchaseRequestView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Refuse(Guid id, AnswerPurchaseRequestProposal request, CancellationToken cancellationToken) =>
+        (await requests.RefuseAsync(AccountId, id, request, cancellationToken)).ToActionResult(Ok);
 }

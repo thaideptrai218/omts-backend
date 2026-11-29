@@ -22,8 +22,9 @@ public sealed class PurchaseRequestNotifications(
     private const int MaxNoteInSms = 80;
 
     /// <summary>MSG-SALE-01, a mandatory type: always pushed (BR-ACCOUNT-11).</summary>
-    public async Task NewRequestAsync(PurchaseRequest request, CancellationToken cancellationToken) => await notifications.NotifyAsync(
-        await owners.GetActiveOwnerIdsAsync(cancellationToken),
+    /// <param name="exceptAccountId">The Owner who recorded the request for a customer outside the app (OMTS-223), who is not told of it.</param>
+    public async Task NewRequestAsync(PurchaseRequest request, CancellationToken cancellationToken, Guid? exceptAccountId = null) => await notifications.NotifyAsync(
+        (await owners.GetActiveOwnerIdsAsync(cancellationToken)).Where(id => id != exceptAccountId).ToList(),
         new NotificationContent(
             NotificationTypes.PurchaseRequestNew,
             "New purchase request",
@@ -86,6 +87,40 @@ public sealed class PurchaseRequestNotifications(
         await notifications.NotifyAsync([accountId], content, cancellationToken);
         return request.Customer.PhoneNumber is { } phone ? traderMessages.Queue(accountId, phone, content) : null;
     }
+
+    /// <summary>
+    /// MSG-SALE-27 to the trader account and, when the profile has a phone number, the sending row (owner decision of 29/11/2026): the Owner
+    /// proposes other terms. The caller delivers the row after its save, as for a response.
+    /// </summary>
+    public async Task<Notification?> ProposalAsync(PurchaseRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Customer.AccountId is not { } accountId)
+        {
+            return null;
+        }
+
+        var cooperative = await cooperatives.GetCurrentAsync(cancellationToken)
+            ?? throw new InvalidOperationException("The cooperative has not been created yet (run the bootstrap command).");
+        NotificationContent Proposal(string? note) => new(
+            NotificationTypes.PurchaseRequestProposal,
+            "Proposed terms for your purchase request",
+            UserMessages.PurchaseRequestProposed(
+                cooperative.ShortName ?? cooperative.FullName, request.RequestedCages, request.Product.Name, request.ProposedCages!.Value, request.ProposedPricePerCage!.Value, note),
+            Record(request));
+        await notifications.NotifyAsync([accountId], Proposal(request.ProposalNote), cancellationToken);
+        return request.Customer.PhoneNumber is { } phone ? traderMessages.Queue(accountId, phone, Proposal(ForSms(request.ProposalNote))) : null;
+    }
+
+    /// <summary>MSG-SALE-28 or MSG-SALE-29 to the Owners (owner decision of 29/11/2026): the trader agreed to the proposed terms, or refused them.</summary>
+    public async Task ProposalAnsweredAsync(PurchaseRequest request, bool agreed, CancellationToken cancellationToken) => await notifications.NotifyAsync(
+        await owners.GetActiveOwnerIdsAsync(cancellationToken),
+        new NotificationContent(
+            NotificationTypes.PurchaseRequestProposalAnswered,
+            agreed ? "Proposed terms agreed" : "Proposed terms refused",
+            UserMessages.PurchaseRequestProposalAnswered(
+                request.Customer.Name, request.Code, request.ProposedCages!.Value, request.ProposedPricePerCage!.Value, agreed, agreed ? null : request.CancelReason),
+            Record(request)),
+        cancellationToken);
 
     private static NotificationContent Content(PurchaseRequest request, string cooperativeName, string? note) => new(
         NotificationTypes.PurchaseRequestResponse,

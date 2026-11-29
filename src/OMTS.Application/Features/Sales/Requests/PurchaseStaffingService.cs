@@ -37,6 +37,9 @@ public sealed class PurchaseStaffingService(
     private async Task<bool> IsOwnerAsync(CancellationToken ct) => user.AccountId is { } id &&
         (await permissions.GetAccessAsync(id, ct))?.IsCooperativeOwner == true;
 
+    /// <summary>The request has a work day plan: its harvest is planned on its terms, which a proposal then no longer changes.</summary>
+    public async Task<bool> IsPlannedAsync(PurchaseRequest row, CancellationToken ct) => await plans.ForPurchaseAsync(row.Id, ct) is not null;
+
     public async Task<Result<IReadOnlyList<StaffingEmployeeOption>>> EmployeesAsync(DateOnly day, CancellationToken ct, Guid? purchaseRequestId = null)
     {
         if (purchaseRequestId is { } orderId)
