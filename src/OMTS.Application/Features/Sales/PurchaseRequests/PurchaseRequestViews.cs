@@ -37,7 +37,8 @@ public sealed class PurchaseRequestViews(
                 sendings[r.Id].Select(Sending).ToList(),
                 RowVersionGuard.Encode(r.RowVersion), ordersOf.GetValueOrDefault(r.Id)?.Id, ordersOf.GetValueOrDefault(r.Id)?.Code,
                 r.Code, PurchaseStaffingService.Summary(r), r.HarvestCompletedAt,
-                r.PricePerCage, Proposal(r), PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerCage(r));
+                r.PricePerCage, Proposal(r), PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerCage(r),
+                r.PlacedByAccountId is not null, r.PlacedByAccountId is not null && PurchaseRequestRules.AllowsCancel(r.StatusId) && !isFulfilled);
         }).ToList();
     }
 
@@ -55,7 +56,7 @@ public sealed class PurchaseRequestViews(
                 RowVersionGuard.Encode(r.RowVersion),
                 r.Code, r.HarvestCompletedAt, ordersOf.GetValueOrDefault(r.Id)?.Code,
                 r.PricePerCage, Proposal(r), PurchaseRequestRules.AllowsProposalAnswer(r.StatusId),
-                PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerCage(r));
+                PurchaseRequestRules.AgreedCages(r), PurchaseRequestRules.AgreedPricePerCage(r), r.PlacedByAccountId is not null);
         }).ToList();
     }
 

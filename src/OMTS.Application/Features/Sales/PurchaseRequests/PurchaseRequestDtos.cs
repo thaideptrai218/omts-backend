@@ -21,7 +21,17 @@ public sealed record AnswerPurchaseRequestProposal(string? Reason, string? RowVe
 /// <summary>The terms the Owner proposed (owner decision of 29/11/2026); <paramref name="AgreedAt"/> once the trader agreed.</summary>
 public sealed record PurchaseRequestProposalView(int Cages, decimal PricePerCage, string? Note, DateTimeOffset ProposedAt, DateTimeOffset? AgreedAt);
 
-/// <summary>SALE-02 step 3: an optional reason.</summary>
+/// <summary>
+/// The entries of SALE-01 that the Cooperative Owner records for a customer who orders by phone or in person (OMTS-223), with the profile
+/// chosen and the price per cage agreed on the phone. A retry carries the same <paramref name="ClientOperationId"/>, as a trader's send does.
+/// </summary>
+public sealed record PlaceCustomerPurchaseRequest(
+    Guid? CustomerId, Guid? ProductId, int? RequestedCages, DateOnly? PickupDate, string? Note, Guid? ClientOperationId = null, decimal? PricePerCage = null);
+
+/// <summary>A request the Owner recorded for a customer, with MSG-GEN-05. <paramref name="Replayed"/> when a retry answered the request already saved.</summary>
+public sealed record PurchaseRequestRecorded(PurchaseRequestView Request, string Message, string MessageCode, bool Replayed = false);
+
+/// <summary>SALE-02 step 3: a reason, optional for the trader and required of the Owner cancelling a request the Owner recorded.</summary>
 public sealed record CancelPurchaseRequest(string? Reason, string? RowVersion);
 
 /// <summary>
@@ -52,21 +62,26 @@ public sealed record PurchaseRequestSendingView(string Channel, string? PhoneNum
 /// <param name="PricePerCage">The trader's price per cage; null on a request sent before 29/11/2026.</param>
 /// <param name="AgreedCages">The cages the request is for now: those of an agreed proposal, else those asked.</param>
 /// <param name="AgreedPricePerCage">The price per cage the request is for now: that of an agreed proposal, else the trader's.</param>
+/// <param name="PlacedByCooperative">The Cooperative Owner recorded it for a customer outside the app (OMTS-223).</param>
+/// <param name="CanCancel">The Owner may cancel it for the customer: recorded by the Owner, still cancellable and not Fulfilled.</param>
 public sealed record PurchaseRequestView(
     Guid Id, PurchaseRequestCustomerView Customer, Guid ProductId, string ProductName, int RequestedCages, DateOnly PickupDate, string? Note, DateTimeOffset SentAt,
     int StatusId, string Status, bool Fulfilled, PurchaseRequestResponseView? Response, string? CancelReason, DateTimeOffset? CancelledAt,
     IReadOnlyList<PurchaseRequestSendingView> Sendings, string RowVersion, Guid? SalesOrderId = null, string? SalesOrderCode = null,
     string Code = "", PurchaseStaffingView? Staffing = null, DateTimeOffset? HarvestCompletedAt = null,
-    decimal? PricePerCage = null, PurchaseRequestProposalView? Proposal = null, int AgreedCages = 0, decimal? AgreedPricePerCage = null);
+    decimal? PricePerCage = null, PurchaseRequestProposalView? Proposal = null, int AgreedCages = 0, decimal? AgreedPricePerCage = null,
+    bool PlacedByCooperative = false, bool CanCancel = false);
 
 /// <summary>A request as its trader sees it (SCR-SALE-01): no other customer's data, no internal field; its own price and the Owner's proposal.</summary>
 /// <param name="HarvestCompletedAt">When the Cooperative Owner marked the harvest done (decision of 11/11/2026).</param>
 /// <param name="CanAnswerProposal">The Owner proposed other terms that the trader has not answered yet.</param>
+/// <param name="PlacedByCooperative">The Cooperative Owner recorded it for the trader, who ordered by phone or in person (OMTS-223).</param>
 public sealed record TraderPurchaseRequestView(
     Guid Id, Guid ProductId, string ProductName, int RequestedCages, DateOnly PickupDate, string? Note, DateTimeOffset SentAt,
     int StatusId, string Status, bool Fulfilled, bool CanCancel, PurchaseRequestResponseView? Response, string? CancelReason, DateTimeOffset? CancelledAt, string RowVersion,
     string Code = "", DateTimeOffset? HarvestCompletedAt = null, string? SalesOrderCode = null,
-    decimal? PricePerCage = null, PurchaseRequestProposalView? Proposal = null, bool CanAnswerProposal = false, int AgreedCages = 0, decimal? AgreedPricePerCage = null);
+    decimal? PricePerCage = null, PurchaseRequestProposalView? Proposal = null, bool CanAnswerProposal = false, int AgreedCages = 0, decimal? AgreedPricePerCage = null,
+    bool PlacedByCooperative = false);
 
 /// <summary>A sent request with MSG-GEN-05 (SALE-01 step 5). <paramref name="Replayed"/> when a retry answered the request already saved.</summary>
 public sealed record PurchaseRequestSaved(TraderPurchaseRequestView Request, string Message, string MessageCode, bool Replayed = false);

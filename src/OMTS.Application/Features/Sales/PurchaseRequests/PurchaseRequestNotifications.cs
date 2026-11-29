@@ -22,8 +22,9 @@ public sealed class PurchaseRequestNotifications(
     private const int MaxNoteInSms = 80;
 
     /// <summary>MSG-SALE-01, a mandatory type: always pushed (BR-ACCOUNT-11).</summary>
-    public async Task NewRequestAsync(PurchaseRequest request, CancellationToken cancellationToken) => await notifications.NotifyAsync(
-        await owners.GetActiveOwnerIdsAsync(cancellationToken),
+    /// <param name="exceptAccountId">The Owner who recorded the request for a customer outside the app (OMTS-223), who is not told of it.</param>
+    public async Task NewRequestAsync(PurchaseRequest request, CancellationToken cancellationToken, Guid? exceptAccountId = null) => await notifications.NotifyAsync(
+        (await owners.GetActiveOwnerIdsAsync(cancellationToken)).Where(id => id != exceptAccountId).ToList(),
         new NotificationContent(
             NotificationTypes.PurchaseRequestNew,
             "New purchase request",

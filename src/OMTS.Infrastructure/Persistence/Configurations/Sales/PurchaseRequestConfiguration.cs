@@ -21,6 +21,7 @@ internal sealed class PurchaseRequestConfiguration : IEntityTypeConfiguration<Pu
         b.Property(x => x.ProposedPricePerCage).HasPrecision(18, 0);
         b.Property(x => x.ProposalNote).HasMaxLength(Lengths.Reason);
         b.ReferencesAccount(nameof(PurchaseRequest.ProposedByAccountId));
+        b.ReferencesAccount(nameof(PurchaseRequest.PlacedByAccountId));
         b.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
         b.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
         b.HasOne(x => x.Status).WithMany().HasForeignKey(x => x.StatusId);

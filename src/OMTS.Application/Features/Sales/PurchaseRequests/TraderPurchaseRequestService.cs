@@ -10,6 +10,7 @@ using OMTS.Application.Features.Sales.Orders;
 using OMTS.Application.Features.Sales.Requests;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Sales;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Sales.PurchaseRequests;
 
@@ -49,6 +50,18 @@ public sealed class TraderPurchaseRequestService(
             return AppError.Forbidden;
         }
 
+        var placed = await PlaceForAsync(customer, entry, accountId, recordedByOwner: false, cancellationToken);
+        return placed.IsSuccess ? await SavedAsync(placed.Value.Request, placed.Value.Replayed, cancellationToken) : placed.Error!;
+    }
+
+    /// <summary>
+    /// SALE-01 on a profile the caller found and checked: the trader's own, or one the Owner chose to record a request for a customer who
+    /// orders by phone or in person (OMTS-223, <paramref name="recordedByOwner"/>). Such a request names the Owner who recorded it, makes a Draft
+    /// order from the phone, and tells the other Owners. Answers the request saved, or the one a retry with the same operation saved.
+    /// </summary>
+    internal async Task<Result<(PurchaseRequest Request, bool Replayed)>> PlaceForAsync(
+        Customer customer, PlacePurchaseRequest entry, Guid actorAccountId, bool recordedByOwner, CancellationToken cancellationToken)
+    {
         var note = PurchaseRequestRules.CleanText(entry.Note);
         var operation = entry.ClientOperationId is { } given && given != Guid.Empty ? given : (Guid?)null;
         if (operation is { } operationId && await requests.FindOperationAsync(customer.Id, operationId, cancellationToken) is { } replay)
@@ -59,7 +72,7 @@ public sealed class TraderPurchaseRequestService(
                 return AppError.Invalid("Client operation");
             }
 
-            return await SavedAsync(replay, replayed: true, cancellationToken);
+            return (replay, true);
         }
 
         var product = entry.ProductId is { } productId ? await products.GetForEditAsync(productId, cancellationToken) : null;
@@ -126,6 +139,7 @@ public sealed class TraderPurchaseRequestService(
             Note = note,
             ClientOperationId = operation ?? Guid.NewGuid(),
             SentAt = timeProvider.GetUtcNow(),
+            PlacedByAccountId = recordedByOwner ? actorAccountId : null,
         };
         request.Code = PurchaseRequestRules.CodeOf(request, today);
         requests.Add(request);
@@ -134,14 +148,19 @@ public sealed class TraderPurchaseRequestService(
         {
             RecordId = request.Id,
             RecordCode = request.Code,
-            ActorAccountId = accountId,
-            After = new { Status = statusCatalog.CodeOf(request.StatusId), request.CustomerId, request.ProductId, ProductName = product.Name, request.RequestedCages, request.PricePerCage, request.PickupDate, request.Note },
+            ActorAccountId = actorAccountId,
+            After = new
+            {
+                Status = statusCatalog.CodeOf(request.StatusId), request.CustomerId, request.ProductId, ProductName = product.Name, request.RequestedCages, request.PricePerCage,
+                request.PickupDate, request.Note, request.PlacedByAccountId,
+            },
         });
-        // The Owner does not enter the order again: the request becomes a Draft order of the customer (source App) in the same save.
-        await orderFromRequest.CreateDraftAsync(request, accountId, cancellationToken);
-        await notifications.NewRequestAsync(request, cancellationToken);
+        // The Owner does not enter the order again: the request becomes a Draft order of the customer in the same save, from the app or,
+        // recorded by the Owner, from the phone.
+        await orderFromRequest.CreateDraftAsync(request, actorAccountId, recordedByOwner ? SalesOrderSource.Phone : SalesOrderSource.App, cancellationToken);
+        await notifications.NewRequestAsync(request, cancellationToken, recordedByOwner ? actorAccountId : null);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await SavedAsync(request, replayed: false, cancellationToken);
+        return (request, false);
     }
 
     /// <summary>
@@ -157,6 +176,17 @@ public sealed class TraderPurchaseRequestService(
             return AppError.NotFound;
         }
 
+        return await CancelForAsync(request, entry, accountId, reasonRequired: false, cancellationToken) is { } refused
+            ? refused
+            : (await views.ForTraderAsync([request], cancellationToken))[0];
+    }
+
+    /// <summary>
+    /// SALE-02 on a request the caller found and may cancel: the trader's own, or one the Owner recorded (OMTS-223), whose cancel needs a
+    /// reason (<paramref name="reasonRequired"/>). Null once saved.
+    /// </summary>
+    internal async Task<AppError?> CancelForAsync(PurchaseRequest request, CancelPurchaseRequest entry, Guid actorAccountId, bool reasonRequired, CancellationToken cancellationToken)
+    {
         if (!PurchaseRequestRules.AllowsCancel(request.StatusId))
         {
             return PurchaseRequestRules.WrongStatus(statusCatalog.DisplayNameOf(request.StatusId));
@@ -173,7 +203,7 @@ public sealed class TraderPurchaseRequestService(
         }
 
         var reason = PurchaseRequestRules.CleanText(entry.Reason);
-        if (reason?.Length > PurchaseRequestRules.MaxTextLength)
+        if ((reasonRequired && reason is null) || reason?.Length > PurchaseRequestRules.MaxTextLength)
         {
             return AppError.Invalid("Reason");
         }
@@ -188,23 +218,18 @@ public sealed class TraderPurchaseRequestService(
         request.CancelReason = reason;
         request.CancelledAt = timeProvider.GetUtcNow();
         await staffing.ReleaseAsync(request, cancellationToken);
-        await orderFromRequest.CancelDraftAsync(request, accountId, reason, cancellationToken);
+        await orderFromRequest.CancelDraftAsync(request, actorAccountId, reason, cancellationToken);
         audit.Record(new AuditEntry("PurchaseRequest.Cancelled", PurchaseRequestRules.RecordType)
         {
             RecordId = request.Id,
             RecordCode = request.Code,
-            ActorAccountId = accountId,
+            ActorAccountId = actorAccountId,
             Before = new { Status = statusCatalog.CodeOf(before) },
             After = new { Status = statusCatalog.CodeOf(request.StatusId) },
             Reason = reason,
         });
         await notifications.CancelledAsync(request, cancellationToken);
-        if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, PurchaseRequestRules.AllowsCancel, r => Task.FromResult(statusCatalog.DisplayNameOf(r.StatusId)), cancellationToken) is { } lost)
-        {
-            return lost;
-        }
-
-        return (await views.ForTraderAsync([request], cancellationToken))[0];
+        return await PurchaseRequestRules.SaveAsync(unitOfWork, request, PurchaseRequestRules.AllowsCancel, r => Task.FromResult(statusCatalog.DisplayNameOf(r.StatusId)), cancellationToken);
     }
 
     /// <summary>

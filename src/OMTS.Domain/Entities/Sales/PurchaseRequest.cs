@@ -27,6 +27,12 @@ public class PurchaseRequest : AuditableEntity, IHasStatus
     public DateOnly PickupDate { get; set; }
     public string? Note { get; set; }
     public Guid ClientOperationId { get; set; }
+
+    /// <summary>
+    /// The Cooperative Owner who recorded the request for a customer who orders by phone or in person rather than in the app (OMTS-223);
+    /// null when the trader sent it. Such a request goes on as one sent in the app, and the Owner may cancel it.
+    /// </summary>
+    public Guid? PlacedByAccountId { get; set; }
     public int StatusId { get; set; } = StatusIds.PurchaseRequest.AwaitingResponse;
     public Status Status { get; set; } = null!;
     public int? AcceptedCages { get; set; }

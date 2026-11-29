@@ -17,6 +17,9 @@ internal static class PurchaseRequestRules
     public const string ObjectName = "Purchase request";
     public const string FulfilledStatus = "Fulfilled";
 
+    /// <summary>A request the trader sent in the app: the Owner declines it rather than cancelling it (OMTS-223).</summary>
+    public const string SentInAppStatus = "sent in the app";
+
     /// <summary>The harvest was marked done (a mark that requests of before 25/11/2026 may carry): the request is closed to changes.</summary>
     public const string HarvestDoneStatus = "marked harvest done";
 

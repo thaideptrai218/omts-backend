@@ -7949,6 +7949,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("PickupDate")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("PlacedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int?>("PlannedCages")
                         .HasColumnType("int");
 
@@ -8032,6 +8035,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasFilter("[Code] <> N''");
 
                     b.HasIndex("HarvestCompletedByAccountId");
+
+                    b.HasIndex("PlacedByAccountId");
 
                     b.HasIndex("ProductId");
 
@@ -11266,6 +11271,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
                         .WithMany()
                         .HasForeignKey("HarvestCompletedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("PlacedByAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("OMTS.Domain.Entities.Sales.Product", "Product")
