@@ -16,7 +16,7 @@ namespace OMTS.Api.IntegrationTests.Harvest;
 public sealed record HarvestFields
 {
     /// <summary>
-    /// The <c>laneNumbers</c> sent; none by default. A lot recorded from a plan line holds the whole raft and ignores them (owner decision of 18/11/2026), a correction that sends none keeps the lanes of the lot.
+    /// The <c>laneNumbers</c> sent. The kit sends every lane of the raft that can be harvested when a lot is recorded and the test names none; a correction that sends none keeps the lanes of the lot.
     /// </summary>
     public IReadOnlyList<string>? Lanes { get; init; }
     public IReadOnlyList<string> Finished { get; init; } = [];
@@ -25,7 +25,7 @@ public sealed record HarvestFields
     public IReadOnlyList<byte[]> Photos { get; init; } = [];
     public string PhotoField { get; init; } = "photos";
 
-    /// <summary>The line of a harvest plan the lot is recorded from; the lanes then come from the plan.</summary>
+    /// <summary>The line of a harvest plan the lot is recorded from; its raft is the line's and the lanes are the ones the form sends.</summary>
     public Guid? PlanLineId { get; init; }
 
     public HarvestFields FromPlanLine(Guid lineId) => this with { PlanLineId = lineId };
@@ -141,6 +141,7 @@ public static class HarvestTestKit
 
         // A harvest is recorded only from a line of a harvest plan (MSG-HARVEST-06): a test that names no line gets a plan of the raft.
         fields = await fields.PlannedAsync(raftId);
+        fields = await fields.WithHarvestableLanesAsync(client, raftId);
         var answer = await client.PostAsync($"/api/rafts/{raftId}/harvest-lots", fields.ToForm());
         if (answer.StatusCode != HttpStatusCode.Created || fields.Finished.Count == 0)
         {
@@ -157,6 +158,26 @@ public static class HarvestTestKit
     /// </summary>
     public static async Task<HarvestFields> PlannedAsync(this HarvestFields fields, Guid raftId) =>
         fields.PlanLineId is null && !fields.WithoutPlan && await HarvestPlanTestKit.PlannedLineForAsync(raftId) is { } lineId ? fields.FromPlanLine(lineId) : fields;
+
+    /// <summary>
+    /// A lot takes the lanes the form sends: a test that names none gets every lane of the raft the harvest screen says can be harvested now, as a form that picks them all would send. A caller who cannot read the screen sends none.
+    /// </summary>
+    public static async Task<HarvestFields> WithHarvestableLanesAsync(this HarvestFields fields, HttpClient client, Guid raftId)
+    {
+        if (fields.Lanes is not null || fields.PlanLineId is null)
+        {
+            return fields;
+        }
+
+        var answer = await client.GetAsync($"/api/rafts/{raftId}/harvest-lots");
+        if (!answer.IsSuccessStatusCode)
+        {
+            return fields;
+        }
+
+        var screen = await answer.Content.ReadFromJsonAsync<JsonElement>();
+        return fields with { Lanes = screen.GetProperty("lanes").EnumerateArray().Where(l => l.GetProperty("canHarvest").GetBoolean()).Select(l => l.GetProperty("laneNumber").GetInt32().ToString()).ToList() };
+    }
 
     /// <summary>Finishes the harvest of the lanes by their own action (a lot finishes none), as a client does; the answer, which fails the test when the API refuses.</summary>
     public static async Task<JsonElement> FinishLanesAsync(this HttpClient client, Guid raftId, params int[] lanes) =>

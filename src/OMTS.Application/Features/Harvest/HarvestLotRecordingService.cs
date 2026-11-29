@@ -27,8 +27,8 @@ namespace OMTS.Application.Features.Harvest;
 /// uploaded nothing is saved and nobody is told (GFR-01). Everything the save decides is read again after the uploads, which can take minutes at sea: the Open cycle, the lane states, the
 /// average kg per cage it copies (BR-HARVEST-02), the harvest time and the lot code. The cycle row is part of the save, so of two parallel saves that change the lane states of a cycle
 /// one answers MSG06 and saves nothing, and a new send is checked against the new states. Two lots that take one code without sharing a cycle lose nothing: the loser takes the next code, with its photos.
-/// Since 18/11/2026 a lot is recorded only from a line of a harvest plan (MSG-HARVEST-06) and harvests the raft: every harvestable lane, no lane chosen; <c>allowWithoutPlan</c> is for the demo seed alone. A lot may be recorded from a line of a harvest plan (read again with the rest and moved on in the same save, so two lots of one line never both pass) and may be split into product lines; its cages
-/// against the cages the line expects only warn.
+/// Since 18/11/2026 a lot is recorded only from a line of a harvest plan (MSG-HARVEST-06); <c>allowWithoutPlan</c> is for the demo seed alone. A lot recorded from a line (read again with the rest and moved on in the same save, so two lots of one line never both pass)
+/// takes the lanes harvested and the lanes finished that the form sends, by the same rules as a lot without a plan, and may be split into product lines; its cages against the cages the line expects only warn.
 /// </summary>
 public sealed class HarvestLotRecordingService(
     IRaftRepository rafts,
@@ -102,7 +102,10 @@ public sealed class HarvestLotRecordingService(
             }
 
             plan = recording;
-            request = WithPlannedLanes(request, raft, open!.States, planned.Value.Line);
+            if (PlannedLanesRefusal(planned.Value, request.LaneNumbers, raft) is { } outsidePlan)
+            {
+                return outsidePlan;
+            }
         }
 
         // A new lot needs 1 to 3 on-site photos; a lot recorded before the photos stays valid without.
@@ -224,7 +227,10 @@ public sealed class HarvestLotRecordingService(
             }
 
             plan = recording;
-            request = WithPlannedLanes(request, raft, open!.States, planned.Value.Line);
+            if (PlannedLanesRefusal(planned.Value, request.LaneNumbers, raft) is { } outsidePlan)
+            {
+                return outsidePlan;
+            }
         }
 
         var (resolved, split, lineError) = await WithProductLinesAsync(request, open!.KgPerCage, open.Cycle.ProductId, cancellationToken);
@@ -328,19 +334,21 @@ public sealed class HarvestLotRecordingService(
     }
 
     /// <summary>
-    /// A lot recorded from a plan line harvests the raft, not chosen lanes (owner decision 18/11/2026): it holds every In Use lane of the raft that can be harvested now (seeded, not damaged or out of service),
-    /// whatever lanes the form sent, and finishes none of them (a lane is finished by its own action). The lanes the Zone Manager left out of the line (a plan made before a line was a raft) stay out of the lot.
+    /// A lot recorded from a plan line takes the lanes the form sends and finishes the ones it names, by the rules of a lot recorded without a plan (<see cref="HarvestLotFieldReader"/>: seeded, not harvested yet, not damaged
+    /// or out of service). The raft is the line's. A line that holds a lane list (a plan made when a line named lanes) keeps the lot to the lanes of the line that were not left out: another lane answers 409 MSG-PLAN-01,
+    /// as a correction does. A line made without lanes (a line is a raft) takes any lane of the raft.
     /// </summary>
-    private static RecordHarvestRequest WithPlannedLanes(RecordHarvestRequest request, Raft raft, IReadOnlyDictionary<Guid, LaneState> states, HarvestPlanLine line)
+    internal static AppError? PlannedLanesRefusal(PlannedHarvest planned, IReadOnlyList<int>? laneNumbers, Raft raft)
     {
-        var leftOut = line.Lanes.Where(l => l.IsSkipped).Select(l => l.LaneId).ToHashSet();
-        return request with
+        if (planned.Line.Lanes.Count == 0 || laneNumbers is null)
         {
-            LaneNumbers = raft.Lanes
-                .Where(l => l.StatusId == StatusIds.Lane.InUse && !l.IsDamaged && !l.IsOutOfService && !leftOut.Contains(l.Id) && states.TryGetValue(l.Id, out var state) && LaneStateRules.CanBeHarvested(state))
-                .Select(l => l.LaneNumber).Order().ToList(),
-            FinishedLaneNumbers = [],
-        };
+            return null;
+        }
+
+        var outside = laneNumbers.Where(n => !planned.LaneNumbers.Contains(n)).Distinct().Order().ToList();
+        return outside.Count == 0
+            ? null
+            : AppError.Conflict(UserMessages.PlanLanesOutsidePlan(planned.Plan.Code, raft.Code, outside), new Dictionary<string, object?> { ["field"] = HarvestLotFieldReader.LanesField });
     }
 
     /// <summary>
