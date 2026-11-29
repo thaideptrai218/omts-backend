@@ -21,6 +21,7 @@ public sealed class SalesInvoiceEditWriter(
     ISalesInvoiceRepository invoices,
     ISalesOrderRepository orders,
     HarvestLotStatusService lotStatuses,
+    SalesInvoiceLotSettler lotSettler,
     ProductStockLedger productLedger,
     SalesInvoiceAdvanceTrimmer trimmer,
     SalesOrderProgress orderProgress,
@@ -35,6 +36,7 @@ public sealed class SalesInvoiceEditWriter(
         var totalBefore = invoice.Total;
         var before = Snapshot(invoice, invoice.Lines);
         var stockBefore = StockKey(invoice.Lines);
+        var kgBefore = invoice.Lines.GroupBy(l => l.HarvestLotId).ToDictionary(g => g.Key, g => g.Sum(l => l.Kg));
 
         unitOfWork.MarkChanged(invoice);
         var linesAfter = WriteLines(invoice, plan.Lines);
@@ -74,6 +76,9 @@ public sealed class SalesInvoiceEditWriter(
         {
             await lotStatuses.ReopenAsync(lot, today, HarvestLotReopenCause.SoldWholeTickRemoved, invoice.Id, cancellationToken: cancellationToken);
         }
+
+        // A lot the edited invoice leaves with no kg closes, and one it closed by selling it out reopens when the edit gives kg back.
+        await lotSettler.SettleAsync(invoice, kgBefore, cancellationToken);
 
         if (plan.Order is { } order)
         {

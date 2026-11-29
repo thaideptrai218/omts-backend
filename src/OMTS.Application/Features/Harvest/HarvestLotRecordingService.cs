@@ -258,6 +258,10 @@ public sealed class HarvestLotRecordingService(
             return shares.Error!;
         }
 
+        // A lane that reaches 100 harvested with this lot is finished, whether or not the form sent the mark.
+        var reached = percents.LanesReachingWhole(await percents.ReadAsync(open.Cycle.Id, cancellationToken), fields!.Lanes, shares.Value!, null);
+        fields = fields with { FinishedLaneIds = fields.FinishedLaneIds.Union(reached).ToHashSet() };
+
         if (HarvestProductMatch.Refusal(open.Cycle, resolved) is { } wrongProduct)
         {
             return wrongProduct;

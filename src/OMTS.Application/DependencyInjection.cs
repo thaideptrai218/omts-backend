@@ -447,6 +447,7 @@ public static class DependencyInjection
         services.AddScoped<TraderCheckoutService>();
         services.AddScoped<PayOsNoticeService>();
         services.AddScoped<SalesInvoiceFactsReader>();
+        services.AddScoped<SalesInvoiceLotSettler>();
         services.AddScoped<SalesInvoiceWriter>();
         services.AddScoped<SalesInvoiceNotifications>();
         services.AddScoped<SalesInvoiceViews>();

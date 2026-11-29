@@ -19,6 +19,7 @@ namespace OMTS.Application.Features.Sales.Invoices;
 public sealed class SalesInvoiceWriter(
     ISalesInvoiceRepository invoices,
     HarvestLotStatusService lotStatuses,
+    SalesInvoiceLotSettler lotSettler,
     ProductStockLedger productLedger,
     SalesOrderProgress orderProgress,
     IStatusCatalog statusCatalog,
@@ -125,6 +126,8 @@ public sealed class SalesInvoiceWriter(
             }
         }
 
+        // A lot this invoice leaves with no kg is sold out and closes too.
+        await lotSettler.SettleAsync(invoice, new Dictionary<Guid, decimal>(), cancellationToken);
         return invoice;
     }
 

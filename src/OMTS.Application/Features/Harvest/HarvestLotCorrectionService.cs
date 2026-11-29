@@ -184,8 +184,9 @@ public sealed class HarvestLotCorrectionService(
             return version;
         }
 
-        // The lane states the correction would give are worked out with the new shares too, not the ones the rows still hold.
-        return new Checked(lot, raft, read with { Shares = shares.Value }, facts, kept, files, lines, crew, shares.Value!);
+        // A lane that reaches 100 harvested with this lot is finished, whether or not the form sent the mark; the lane states the correction would give are worked out with the new shares too, not the ones the rows still hold.
+        var reached = percents.LanesReachingWhole(await percents.ReadAsync(lot.CycleId, cancellationToken), read.Lanes, shares.Value!, lot.Id);
+        return new Checked(lot, raft, read with { Shares = shares.Value, FinishedLaneIds = read.FinishedLaneIds.Union(reached).ToHashSet() }, facts, kept, files, lines, crew, shares.Value!);
     }
 
     /// <summary>Changes the row as it is after the uploads. The cap on photos still holds, as the kept photos can only be the same ones.</summary>
