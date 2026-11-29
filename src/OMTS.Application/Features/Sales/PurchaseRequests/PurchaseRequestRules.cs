@@ -29,14 +29,14 @@ internal static class PurchaseRequestRules
     /// <summary>Whole cages above 0 (decision of 08/11/2026: requests are in cages, the kg of each cage is weighed at the port).</summary>
     public static bool IsCages(int? cages) => cages is > 0;
 
-    /// <summary>A price per cage (owner decision of 29/11/2026): whole VND above 0, within what an amount column holds.</summary>
-    public static bool IsPricePerCage(decimal? price) => price is > 0m && InvoiceMoney.IsWholeAmount(price);
+    /// <summary>A price per kg of oysters (owner decisions of 29/11/2026): whole VND above 0, within what an amount column holds.</summary>
+    public static bool IsPricePerKg(decimal? price) => price is > 0m && InvoiceMoney.IsWholeAmount(price);
 
     /// <summary>The cages the request is for now: the proposed ones once the trader agreed to them, else the cages asked.</summary>
     public static int AgreedCages(PurchaseRequest request) => request.ProposalAgreedAt is not null ? request.ProposedCages!.Value : request.RequestedCages;
 
-    /// <summary>The price per cage the request is for now: the proposed one once the trader agreed to it, else the trader's.</summary>
-    public static decimal? AgreedPricePerCage(PurchaseRequest request) => request.ProposalAgreedAt is not null ? request.ProposedPricePerCage : request.PricePerCage;
+    /// <summary>The price per kg the request is for now: the proposed one once the trader agreed to it, else the trader's.</summary>
+    public static decimal? AgreedPricePerKg(PurchaseRequest request) => request.ProposalAgreedAt is not null ? request.ProposedPricePerKg : request.PricePerKg;
 
     /// <summary>The code the screens, the harvest and the port name a request by: the day it is sent and the start of its id.</summary>
     public static string CodeOf(PurchaseRequest request, DateOnly sentOn) => $"YC-{sentOn:yyyyMMdd}-{request.Id.ToString("N")[..12].ToUpperInvariant()}";

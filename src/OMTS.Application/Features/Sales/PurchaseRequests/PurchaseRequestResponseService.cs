@@ -103,7 +103,7 @@ public sealed class PurchaseRequestResponseService(
     }
 
     /// <summary>
-    /// Owner decision of 29/11/2026: before the harvest is planned, the Owner proposes as many or fewer cages than asked and a price per cage
+    /// Owner decision of 29/11/2026: before the harvest is planned, the Owner proposes as many or fewer cages than asked and a price per kg
     /// in whole VND, at least one of them other than the terms now. The request waits for the trader (MSG-SALE-27), who agrees and the
     /// terms change, or refuses and the request is cancelled. A request with a work day plan or shifts asked is planned on its terms and
     /// keeps them (MSG-GEN-01 on Work plan).
@@ -123,9 +123,9 @@ public sealed class PurchaseRequestResponseService(
             invalid.Add("Proposed cages");
         }
 
-        if (!PurchaseRequestRules.IsPricePerCage(entry.PricePerCage))
+        if (!PurchaseRequestRules.IsPricePerKg(entry.PricePerKg))
         {
-            invalid.Add("Proposed price per cage");
+            invalid.Add("Proposed price per kg");
         }
 
         if (note?.Length > PurchaseRequestRules.MaxTextLength)
@@ -138,9 +138,9 @@ public sealed class PurchaseRequestResponseService(
             return AppError.InvalidFields(invalid);
         }
 
-        if (entry.Cages == PurchaseRequestRules.AgreedCages(request!) && entry.PricePerCage == PurchaseRequestRules.AgreedPricePerCage(request!))
+        if (entry.Cages == PurchaseRequestRules.AgreedCages(request!) && entry.PricePerKg == PurchaseRequestRules.AgreedPricePerKg(request!))
         {
-            return AppError.Invalid("Proposal", "The proposal changes neither the cages nor the price per cage.");
+            return AppError.Invalid("Proposal", "The proposal changes neither the cages nor the price per kg.");
         }
 
         if (request!.ShiftInvitations.Count > 0 || await harvestPlans.IsPlannedAsync(request, cancellationToken))
@@ -148,9 +148,9 @@ public sealed class PurchaseRequestResponseService(
             return AppError.Invalid("Work plan", "The harvest of the request is planned on its terms.");
         }
 
-        var before = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = PurchaseRequestRules.AgreedCages(request), PricePerCage = PurchaseRequestRules.AgreedPricePerCage(request) };
+        var before = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = PurchaseRequestRules.AgreedCages(request), PricePerKg = PurchaseRequestRules.AgreedPricePerKg(request) };
         request.ProposedCages = entry.Cages;
-        request.ProposedPricePerCage = entry.PricePerCage;
+        request.ProposedPricePerKg = entry.PricePerKg;
         request.ProposalNote = note;
         request.ProposedAt = timeProvider.GetUtcNow();
         request.ProposedByAccountId = currentUser.AccountId;
@@ -161,7 +161,7 @@ public sealed class PurchaseRequestResponseService(
             RecordId = request.Id,
             RecordCode = request.Code,
             Before = before,
-            After = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.ProposedCages, PricePerCage = request.ProposedPricePerCage, Note = note },
+            After = new { Status = statusCatalog.CodeOf(request.StatusId), Cages = request.ProposedCages, PricePerKg = request.ProposedPricePerKg, Note = note },
         });
         var sending = await notifications.ProposalAsync(request, cancellationToken);
         if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, PurchaseRequestRules.AllowsProposal, r => StatusNameAsync(r, cancellationToken), cancellationToken) is { } lost)

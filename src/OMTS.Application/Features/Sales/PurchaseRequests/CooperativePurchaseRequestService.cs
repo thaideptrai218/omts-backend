@@ -23,7 +23,7 @@ public sealed class CooperativePurchaseRequestService(
 {
     /// <summary>
     /// SALE-01 for the chosen profile, which is in use and not merged; any profile, also one linked to a trader account, who then sees the
-    /// request in My purchases. The price per cage is the one agreed on the phone, else the sale price of a cage. A retry with the same
+    /// request in My purchases. The price per kg is the one agreed on the phone, else the sale price of a cage. A retry with the same
     /// client operation answers the request it saved, even on a later day.
     /// </summary>
     public async Task<Result<PurchaseRequestRecorded>> PlaceAsync(PlaceCustomerPurchaseRequest entry, CancellationToken cancellationToken)
@@ -45,7 +45,7 @@ public sealed class CooperativePurchaseRequestService(
 
         var placed = await placing.PlaceForAsync(
             customer,
-            new PlacePurchaseRequest(entry.ProductId, entry.RequestedCages, entry.PickupDate, entry.Note, entry.ClientOperationId, entry.PricePerCage),
+            new PlacePurchaseRequest(entry.ProductId, entry.RequestedCages, entry.PickupDate, entry.Note, entry.ClientOperationId, entry.PricePerKg),
             currentUser.AccountId!.Value,
             recordedByOwner: true,
             cancellationToken);

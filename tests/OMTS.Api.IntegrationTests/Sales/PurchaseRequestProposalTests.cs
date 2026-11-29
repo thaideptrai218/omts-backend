@@ -11,33 +11,40 @@ using static OMTS.Api.IntegrationTests.Sales.PurchaseRequestTestKit;
 namespace OMTS.Api.IntegrationTests.Sales;
 
 /// <summary>
-/// Owner decision of 29/11/2026: a request carries the price per cage the trader offers; before planning the harvest the Owner may
+/// Owner decision of 29/11/2026: a request carries the price per kg the trader offers; before planning the harvest the Owner may
 /// propose fewer cages or another price, and the trader agrees (the terms and the Draft order follow) or refuses (the request is cancelled).
 /// </summary>
 public class PurchaseRequestProposalTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
-    private const decimal ListPricePerCage = 1_500_000m;
+    private const decimal ListPricePerKg = 60_000m;
 
     [Fact]
-    public async Task A_request_carries_the_traders_price_per_cage_or_else_the_sale_price_of_a_cage()
+    public async Task A_request_carries_the_traders_price_per_kg_or_else_the_sale_price_of_a_kg_and_the_estimated_kg_of_its_cages()
     {
         var (owner, trader, productId) = await WorldAsync();
 
-        var offered = await PlaceAsync(trader.Client, productId, 10, 1_200_000m);
+        var offered = await PlaceAsync(trader.Client, productId, 10, 50_000m);
         var view = await owner.ViewedByStaffAsync(offered.Id());
-        Assert.Equal(1_200_000m, view.GetProperty("pricePerCage").GetDecimal());
-        Assert.Equal(1_200_000m, view.GetProperty("agreedPricePerCage").GetDecimal());
+        Assert.Equal(50_000m, view.GetProperty("pricePerKg").GetDecimal());
+        Assert.Equal(50_000m, view.GetProperty("agreedPricePerKg").GetDecimal());
         Assert.Equal(10, view.GetProperty("agreedCages").GetInt32());
-        Assert.Equal((10m, 1_200_000m), await DraftLineAsync(owner, view));
+        // The line of the Draft order is in kg: 10 cages of the 25 kg of the Lồng unit, at the trader's price per kg (owner decisions of 29/11/2026).
+        Assert.Equal((250m, 50_000m), await DraftLineAsync(owner, view));
+        var estimate = view.GetProperty("estimate");
+        Assert.Equal((25m, 250m, 12_500_000m), (estimate.GetProperty("kgPerCage").GetDecimal(), estimate.GetProperty("kg").GetDecimal(), estimate.GetProperty("amount").GetDecimal()));
+        Assert.Equal(250m, (await trader.Client.MineAsync(offered.Id())).GetProperty("estimate").GetProperty("kg").GetDecimal());
+        // The products the trader picks from carry the kg of a cage, not a price, so the form shows what the cages come to.
+        var picked = (await trader.Client.GetFromJsonAsync<JsonElement>("/api/sales-products")).EnumerateArray().Single(p => p.Id() == productId);
+        Assert.Equal(25m, picked.GetProperty("kgPerCage").GetDecimal());
 
         var listed = await PlaceAsync(trader.Client, productId, 4, null);
-        Assert.Equal(ListPricePerCage, (await owner.ViewedByStaffAsync(listed.Id())).GetProperty("pricePerCage").GetDecimal());
+        Assert.Equal(ListPricePerKg, (await owner.ViewedByStaffAsync(listed.Id())).GetProperty("pricePerKg").GetDecimal());
 
-        foreach (var wrong in new[] { 0m, -1_000m, 1_200_000.5m })
+        foreach (var wrong in new[] { 0m, -1_000m, 50_000.5m })
         {
             var refused = await trader.Client.PostAsJsonAsync("/api/me/purchase-requests",
-                new { productId, requestedCages = 5, pickupDate = Today.AddDays(2), pricePerCage = wrong, clientOperationId = Guid.NewGuid() });
-            Assert.Equal(["Price per cage"], await refused.InvalidFieldsAsync());
+                new { productId, requestedCages = 5, pickupDate = Today.AddDays(2), pricePerKg = wrong, clientOperationId = Guid.NewGuid() });
+            Assert.Equal(["Price per kg"], await refused.InvalidFieldsAsync());
         }
     }
 
@@ -45,12 +52,12 @@ public class PurchaseRequestProposalTests(AuthApiFactory factory) : IClassFixtur
     public async Task The_owner_proposes_the_trader_agrees_and_the_terms_and_the_draft_order_follow()
     {
         var (owner, trader, productId) = await WorldAsync();
-        var request = await PlaceAsync(trader.Client, productId, 10, 1_200_000m);
+        var request = await PlaceAsync(trader.Client, productId, 10, 50_000m);
 
-        var proposed = await (await ProposeAsync(owner, request, 8, 1_300_000m, "Còn 8 lồng loại 1")).ReadAsync(HttpStatusCode.OK);
+        var proposed = await (await ProposeAsync(owner, request, 8, 52_000m, "Còn 8 lồng loại 1")).ReadAsync(HttpStatusCode.OK);
         Assert.Equal(StatusIds.PurchaseRequest.AwaitingTraderAgreement, proposed.GetProperty("statusId").GetInt32());
         var proposal = proposed.GetProperty("proposal");
-        Assert.Equal((8, 1_300_000m, "Còn 8 lồng loại 1"), (proposal.GetProperty("cages").GetInt32(), proposal.GetProperty("pricePerCage").GetDecimal(), proposal.Text("note")));
+        Assert.Equal((8, 52_000m, "Còn 8 lồng loại 1"), (proposal.GetProperty("cages").GetInt32(), proposal.GetProperty("pricePerKg").GetDecimal(), proposal.Text("note")));
         Assert.Equal(JsonValueKind.Null, proposal.GetProperty("agreedAt").ValueKind);
         // The trader's terms hold until the trader agrees, and nothing is accepted meanwhile.
         Assert.Equal(10, proposed.GetProperty("agreedCages").GetInt32());
@@ -64,9 +71,9 @@ public class PurchaseRequestProposalTests(AuthApiFactory factory) : IClassFixtur
 
         Assert.Equal(StatusIds.PurchaseRequest.AwaitingResponse, agreed.GetProperty("statusId").GetInt32());
         Assert.False(agreed.GetProperty("canAnswerProposal").GetBoolean());
-        Assert.Equal((8, 1_300_000m), (agreed.GetProperty("agreedCages").GetInt32(), agreed.GetProperty("agreedPricePerCage").GetDecimal()));
+        Assert.Equal((8, 52_000m), (agreed.GetProperty("agreedCages").GetInt32(), agreed.GetProperty("agreedPricePerKg").GetDecimal()));
         var staffView = await owner.ViewedByStaffAsync(request.Id());
-        Assert.Equal((8m, 1_300_000m), await DraftLineAsync(owner, staffView));
+        Assert.Equal((200m, 52_000m), await DraftLineAsync(owner, staffView));
         // Every active Owner is told (the shared test database holds several).
         Assert.All((await factory.NotificationRowsAsync(request.Id())).InList().OfType(NotificationTypes.PurchaseRequestProposalAnswered),
             n => Assert.Equal("MSG-SALE-28", n.MessageCode));
@@ -82,9 +89,9 @@ public class PurchaseRequestProposalTests(AuthApiFactory factory) : IClassFixtur
     public async Task A_refused_proposal_cancels_the_request_and_its_draft_order()
     {
         var (owner, trader, productId) = await WorldAsync();
-        var request = await PlaceAsync(trader.Client, productId, 10, 1_200_000m);
+        var request = await PlaceAsync(trader.Client, productId, 10, 50_000m);
         var orderId = (await owner.ViewedByStaffAsync(request.Id())).GetProperty("salesOrderId").GetGuid();
-        (await ProposeAsync(owner, request, 10, 1_400_000m, null)).EnsureSuccessStatusCode();
+        (await ProposeAsync(owner, request, 10, 58_000m, null)).EnsureSuccessStatusCode();
 
         var refused = await (await AnswerAsync(trader.Client, await trader.Client.MineAsync(request.Id()), "refuse", "Giá cao quá")).ReadAsync(HttpStatusCode.OK);
 
@@ -101,14 +108,14 @@ public class PurchaseRequestProposalTests(AuthApiFactory factory) : IClassFixtur
     public async Task A_proposal_changes_something_keeps_to_the_cages_asked_and_only_its_trader_answers_it()
     {
         var (owner, trader, productId) = await WorldAsync();
-        var request = await PlaceAsync(trader.Client, productId, 10, 1_200_000m);
+        var request = await PlaceAsync(trader.Client, productId, 10, 50_000m);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await ProposeAsync(owner, request, 10, 1_200_000m, null)).StatusCode);
-        Assert.Equal(["Proposed cages"], await (await ProposeAsync(owner, request, 11, 1_200_000m, null)).InvalidFieldsAsync());
-        Assert.Equal(["Proposed price per cage"], await (await ProposeAsync(owner, request, 9, 0m, null)).InvalidFieldsAsync());
-        Assert.Equal(HttpStatusCode.Forbidden, (await ProposeAsync(trader.Client, request, 9, 1_200_000m, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ProposeAsync(owner, request, 10, 50_000m, null)).StatusCode);
+        Assert.Equal(["Proposed cages"], await (await ProposeAsync(owner, request, 11, 50_000m, null)).InvalidFieldsAsync());
+        Assert.Equal(["Proposed price per kg"], await (await ProposeAsync(owner, request, 9, 0m, null)).InvalidFieldsAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await ProposeAsync(trader.Client, request, 9, 50_000m, null)).StatusCode);
 
-        (await ProposeAsync(owner, request, 9, 1_200_000m, null)).EnsureSuccessStatusCode();
+        (await ProposeAsync(owner, request, 9, 50_000m, null)).EnsureSuccessStatusCode();
         var other = await factory.TraderAsync();
         Assert.Equal(HttpStatusCode.NotFound, (await AnswerAsync(other.Client, await trader.Client.MineAsync(request.Id()), "agree")).StatusCode);
 
@@ -123,19 +130,19 @@ public class PurchaseRequestProposalTests(AuthApiFactory factory) : IClassFixtur
         var product = await (await owner.PostAsJsonAsync("/api/products", new
         {
             name = $"Hàu {NewCode()}",
-            unitPrice = 60_000,
-            units = new object[] { new { unitName = "Lồng", factor = 25, salePrice = ListPricePerCage } },
+            unitPrice = ListPricePerKg,
+            units = new object[] { new { unitName = "Lồng", factor = 25, salePrice = 1_500_000m } },
         })).ReadAsync(HttpStatusCode.Created);
         return (owner, await factory.TraderAsync(), product.GetProperty("product").Id());
     }
 
-    private static async Task<JsonElement> PlaceAsync(HttpClient trader, Guid productId, int cages, decimal? pricePerCage) =>
+    private static async Task<JsonElement> PlaceAsync(HttpClient trader, Guid productId, int cages, decimal? pricePerKg) =>
         (await (await trader.PostAsJsonAsync("/api/me/purchase-requests",
-            new { productId, requestedCages = cages, pickupDate = Today.AddDays(2), pricePerCage, clientOperationId = Guid.NewGuid() })).ReadAsync(HttpStatusCode.Created))
+            new { productId, requestedCages = cages, pickupDate = Today.AddDays(2), pricePerKg, clientOperationId = Guid.NewGuid() })).ReadAsync(HttpStatusCode.Created))
         .GetProperty("request");
 
-    private static Task<HttpResponseMessage> ProposeAsync(HttpClient client, JsonElement request, int cages, decimal pricePerCage, string? note) =>
-        client.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose", new { cages, pricePerCage, note, rowVersion = request.RowVersion() });
+    private static Task<HttpResponseMessage> ProposeAsync(HttpClient client, JsonElement request, int cages, decimal pricePerKg, string? note) =>
+        client.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose", new { cages, pricePerKg, note, rowVersion = request.RowVersion() });
 
     private static Task<HttpResponseMessage> AnswerAsync(HttpClient trader, JsonElement request, string answer, string? reason = null) =>
         trader.PostAsJsonAsync($"/api/me/purchase-requests/{request.Id()}/{answer}", new { reason, rowVersion = request.RowVersion() });

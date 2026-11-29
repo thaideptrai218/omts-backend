@@ -136,7 +136,7 @@ public class PurchaseRequestQaOwnDataTests(AuthApiFactory factory) : IClassFixtu
 
         var names = (await single.ReadAsync(HttpStatusCode.OK)).EnumerateObject().Select(p => p.Name).Order().ToList();
         Assert.Equal(
-            new[] { "agreedCages", "agreedPricePerCage", "canAnswerProposal", "cancelReason", "cancelledAt", "canCancel", "code", "fulfilled", "harvestCompletedAt", "id", "note", "pickupDate", "placedByCooperative", "pricePerCage", "productId", "productName", "proposal", "requestedCages", "response", "rowVersion", "salesOrderCode", "sentAt", "status", "statusId" }.Order().ToList(),
+            new[] { "agreedCages", "agreedPricePerKg", "canAnswerProposal", "cancelReason", "cancelledAt", "canCancel", "code", "estimate", "fulfilled", "harvestCompletedAt", "id", "note", "pickupDate", "placedByCooperative", "pricePerKg", "productId", "productName", "proposal", "requestedCages", "response", "rowVersion", "salesOrderCode", "sentAt", "status", "statusId" }.Order().ToList(),
             names);
     }
 

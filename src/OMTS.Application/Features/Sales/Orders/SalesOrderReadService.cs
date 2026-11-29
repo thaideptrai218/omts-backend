@@ -83,7 +83,7 @@ public sealed class SalesOrderReadService(
         await access.MayAsync(PermissionAction.Create, cancellationToken) ? new SalesOrderNextCode(await codes.PeekAsync(cancellationToken)) : AppError.Forbidden;
 
     /// <summary>
-    /// The form of a new order made from a purchase request, for the Owner: the customer, the product with the cages the Owner accepted (the cages asked when it was not answered yet), in its Lồng unit or in kg, the pickup time
+    /// The form of a new order made from a purchase request, for the Owner: the customer, the product with the cages the Owner accepted (the cages asked when it was not answered yet), in kg (the cages times the estimated kg of a cage), the pickup time
     /// (the agreed date, else the date asked, at 00:00) and the source App. 409 MSG-ORDER-02 when the request has an order; 409 MSG-GEN-09 when it cannot be ordered.
     /// </summary>
     public async Task<Result<SalesOrderRequestDraft>> RequestDraftAsync(Guid requestId, CancellationToken cancellationToken)
@@ -113,7 +113,7 @@ public sealed class SalesOrderReadService(
         var product = (await products.GetByIdsAsync([request.ProductId], cancellationToken)).FirstOrDefault();
         var cooperative = await cooperatives.GetCurrentAsync(cancellationToken) ?? throw new InvalidOperationException("An order needs the cooperative created at deployment.");
         var line = product is null ? null : SalesOrderRequestLine.Of(product, request.AcceptedCages ?? PurchaseRequestRules.AgreedCages(request), cooperative.AverageKgPerCage,
-            PurchaseRequestRules.AgreedPricePerCage(request));
+            PurchaseRequestRules.AgreedPricePerKg(request));
         if (line is null)
         {
             return AppError.Invalid("Product");

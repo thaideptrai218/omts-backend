@@ -57,7 +57,7 @@ public class PurchaseRequestHarvestGateTests(AuthApiFactory factory) : IClassFix
         Assert.Equal(HttpStatusCode.Conflict, (await PlanHarvestOfAsync(owner, null, raft.Id)).StatusCode);
 
         var proposed = await owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose",
-            new { cages = 8, pricePerCage = 1_000_000m, rowVersion = (await owner.ViewedByStaffAsync(request.Id())).RowVersion() });
+            new { cages = 8, pricePerKg = 45_000m, rowVersion = (await owner.ViewedByStaffAsync(request.Id())).RowVersion() });
         proposed.EnsureSuccessStatusCode();
         Assert.Equal(["Purchase request"], await (await PlanHarvestOfAsync(owner, request.Id(), raft.Id)).InvalidFieldsAsync());
 
@@ -110,7 +110,7 @@ public class PurchaseRequestHarvestGateTests(AuthApiFactory factory) : IClassFix
         var view = await owner.ViewedByStaffAsync(request.Id());
         await HarvestPlanAsync(view.GetProperty("salesOrderId").GetGuid(), ownerId, WorkDayPlanStatus.Staffing);
 
-        var proposal = await owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose", new { cages = 8, pricePerCage = 1_000_000m, rowVersion = view.RowVersion() });
+        var proposal = await owner.PostAsJsonAsync($"/api/purchase-requests/{request.Id()}/propose", new { cages = 8, pricePerKg = 45_000m, rowVersion = view.RowVersion() });
 
         Assert.Equal(["Work plan"], await proposal.InvalidFieldsAsync());
     }

@@ -7969,7 +7969,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("PlannedPickupDate")
                         .HasColumnType("date");
 
-                    b.Property<decimal?>("PricePerCage")
+                    b.Property<decimal?>("PricePerKg")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)");
 
@@ -7997,7 +7997,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ProposedCages")
                         .HasColumnType("int");
 
-                    b.Property<decimal?>("ProposedPricePerCage")
+                    b.Property<decimal?>("ProposedPricePerKg")
                         .HasPrecision(18)
                         .HasColumnType("decimal(18,0)");
 
@@ -8077,9 +8077,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseRequest_HarvestCompleted", "([HarvestCompletedAt] IS NULL AND [HarvestCompletedByAccountId] IS NULL) OR ([HarvestCompletedAt] IS NOT NULL AND [HarvestCompletedByAccountId] IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_PurchaseRequest_Prices", "([PricePerCage] IS NULL OR [PricePerCage] > 0) AND ([ProposedPricePerCage] IS NULL OR [ProposedPricePerCage] > 0)");
+                            t.HasCheckConstraint("CK_PurchaseRequest_Prices", "([PricePerKg] IS NULL OR [PricePerKg] > 0) AND ([ProposedPricePerKg] IS NULL OR [ProposedPricePerKg] > 0)");
 
-                            t.HasCheckConstraint("CK_PurchaseRequest_Proposal", "([ProposedAt] IS NULL AND [ProposedCages] IS NULL AND [ProposedPricePerCage] IS NULL AND [ProposedByAccountId] IS NULL AND [ProposalAgreedAt] IS NULL) OR ([ProposedAt] IS NOT NULL AND [ProposedCages] IS NOT NULL AND [ProposedCages] > 0 AND [ProposedCages] <= [RequestedCages] AND [ProposedPricePerCage] IS NOT NULL AND [ProposedByAccountId] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_PurchaseRequest_Proposal", "([ProposedAt] IS NULL AND [ProposedCages] IS NULL AND [ProposedPricePerKg] IS NULL AND [ProposedByAccountId] IS NULL AND [ProposalAgreedAt] IS NULL) OR ([ProposedAt] IS NOT NULL AND [ProposedCages] IS NOT NULL AND [ProposedCages] > 0 AND [ProposedCages] <= [RequestedCages] AND [ProposedPricePerKg] IS NOT NULL AND [ProposedByAccountId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_PurchaseRequest_Staffing", "([PlannedCages] IS NULL AND [WorkDate] IS NULL AND [PlannedPickupDate] IS NULL AND [CagesPerEmployeePerDay] IS NULL) OR ([PlannedCages] IS NOT NULL AND [PlannedCages] > 0 AND [PlannedCages] <= [RequestedCages] AND [WorkDate] IS NOT NULL AND [PlannedPickupDate] IS NOT NULL AND [WorkDate] <= [PlannedPickupDate] AND [CagesPerEmployeePerDay] IS NOT NULL AND [CagesPerEmployeePerDay] > 0)");
                         });

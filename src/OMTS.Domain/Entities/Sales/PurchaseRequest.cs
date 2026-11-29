@@ -8,7 +8,7 @@ namespace OMTS.Domain.Entities.Sales;
 /// <summary>
 /// A notification that a trader sends in the app, not an order (SALE-01, BR-SALE-01): one product, how many whole cages and the
 /// pickup date (decision of 08/11/2026: requests are in cages; the kg of each cage is entered when it is weighed at the port), and
-/// since 29/11/2026 the price per cage the trader offers. It reserves no oysters. The Owner may propose other cages or another price
+/// since 29/11/2026 the price per kg the trader offers. It reserves no oysters. The Owner may propose other cages or another price
 /// first; the trader agrees, and the agreed terms go on, or refuses, and the request is cancelled. "Fulfilled" is not a status: it is
 /// worked out from the invoices linked to the request.
 /// </summary>
@@ -22,8 +22,11 @@ public class PurchaseRequest : AuditableEntity, IHasStatus
     public string ProductName { get; set; } = string.Empty;
     public int RequestedCages { get; set; }
 
-    /// <summary>The price of one cage the trader offers, whole VND (owner decision of 29/11/2026); null on a request sent before it.</summary>
-    public decimal? PricePerCage { get; set; }
+    /// <summary>
+    /// The price of one kg of oysters the trader offers, whole VND (owner decisions of 29/11/2026); null on a request sent before them. The cages asked times the estimated kg of a
+    /// cage give the estimated kg the price applies to; the kg sold are weighed at the port.
+    /// </summary>
+    public decimal? PricePerKg { get; set; }
     public DateOnly PickupDate { get; set; }
     public string? Note { get; set; }
     public Guid ClientOperationId { get; set; }
@@ -43,11 +46,11 @@ public class PurchaseRequest : AuditableEntity, IHasStatus
     public string? ResponseNote { get; set; }
 
     /// <summary>
-    /// The terms the Owner proposed instead of the trader's (owner decision of 29/11/2026): fewer cages or another price per cage. Kept
+    /// The terms the Owner proposed instead of the trader's (owner decision of 29/11/2026): fewer cages or another price per kg. Kept
     /// once answered; the request is Awaiting trader agreement until then.
     /// </summary>
     public int? ProposedCages { get; set; }
-    public decimal? ProposedPricePerCage { get; set; }
+    public decimal? ProposedPricePerKg { get; set; }
     public string? ProposalNote { get; set; }
     public DateTimeOffset? ProposedAt { get; set; }
     public Guid? ProposedByAccountId { get; set; }

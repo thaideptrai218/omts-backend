@@ -105,7 +105,7 @@ public sealed class PurchaseRequestNotifications(
             NotificationTypes.PurchaseRequestProposal,
             "Proposed terms for your purchase request",
             UserMessages.PurchaseRequestProposed(
-                cooperative.ShortName ?? cooperative.FullName, request.RequestedCages, request.Product.Name, request.ProposedCages!.Value, request.ProposedPricePerCage!.Value, note),
+                cooperative.ShortName ?? cooperative.FullName, request.RequestedCages, request.Product.Name, request.ProposedCages!.Value, request.ProposedPricePerKg!.Value, note),
             Record(request));
         await notifications.NotifyAsync([accountId], Proposal(request.ProposalNote), cancellationToken);
         return request.Customer.PhoneNumber is { } phone ? traderMessages.Queue(accountId, phone, Proposal(ForSms(request.ProposalNote))) : null;
@@ -118,7 +118,7 @@ public sealed class PurchaseRequestNotifications(
             NotificationTypes.PurchaseRequestProposalAnswered,
             agreed ? "Proposed terms agreed" : "Proposed terms refused",
             UserMessages.PurchaseRequestProposalAnswered(
-                request.Customer.Name, request.Code, request.ProposedCages!.Value, request.ProposedPricePerCage!.Value, agreed, agreed ? null : request.CancelReason),
+                request.Customer.Name, request.Code, request.ProposedCages!.Value, request.ProposedPricePerKg!.Value, agreed, agreed ? null : request.CancelReason),
             Record(request)),
         cancellationToken);
 

@@ -60,7 +60,7 @@ public class PurchaseRequestReadTests(AuthApiFactory factory) : IClassFixture<Au
         var view = await trader.Client.MineAsync(request.Id());
 
         Assert.Equal(
-            new[] { "agreedCages", "agreedPricePerCage", "canAnswerProposal", "cancelReason", "cancelledAt", "canCancel", "code", "fulfilled", "harvestCompletedAt", "id", "note", "pickupDate", "placedByCooperative", "pricePerCage", "productId", "productName", "proposal", "requestedCages", "response", "rowVersion", "salesOrderCode", "sentAt", "status", "statusId" }.Order(),
+            new[] { "agreedCages", "agreedPricePerKg", "canAnswerProposal", "cancelReason", "cancelledAt", "canCancel", "code", "estimate", "fulfilled", "harvestCompletedAt", "id", "note", "pickupDate", "placedByCooperative", "pricePerKg", "productId", "productName", "proposal", "requestedCages", "response", "rowVersion", "salesOrderCode", "sentAt", "status", "statusId" }.Order(),
             view.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(
             new[] { "acceptedCages", "note", "payLaterAgreed", "pickupDate", "respondedAt" }.Order(),
