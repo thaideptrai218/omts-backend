@@ -13,6 +13,9 @@ public sealed record OutsiderHireFilter(DateOnly? From, DateOnly? To, IReadOnlyC
 /// <summary>The record a seeding or nursery plan produced: <c>Kind</c> is <c>SeedingRecord</c> or <c>NurseryBatch</c>; <c>Code</c> is the batch code (a seeding session has none); <c>CycleId</c> is the cycle of a seeding session.</summary>
 public sealed record WorkDayPlanRecordRow(Guid PlanId, string Kind, Guid Id, string? Code, Guid? CycleId);
 
+/// <summary>A work-day plan named on a record: its id and code.</summary>
+public sealed record WorkDayPlanRef(Guid Id, string Code);
+
 public interface IWorkDayPlanRepository
 {
     // ---- The older plan made for a purchase request (the staffing of a request for cages) ----
@@ -61,6 +64,17 @@ public interface IWorkDayPlanRepository
 
     /// <summary>The seeding session or nursery batch recorded from each of these plans (one at most per plan), untracked.</summary>
     Task<IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>> RecordsOfAsync(IReadOnlyCollection<Guid> planIds, CancellationToken ct);
+
+    /// <summary>
+    /// The pieces the open Seeding plans (Staffing, Ready, InProgress) expect from each of these nursery batches; a batch with none is left out. <paramref name="exceptPlanId"/> leaves one plan out (the one being changed).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> ReservedByBatchAsync(IReadOnlyCollection<Guid> batchIds, Guid? exceptPlanId, CancellationToken ct);
+
+    /// <summary>The code of each of these plans, in one query; an unknown id is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> CodesAsync(IReadOnlyCollection<Guid> planIds, CancellationToken ct);
+
+    /// <summary>The work-day plan of the harvest-plan line each of these lots was recorded from, in one query; a lot outside a plan is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, WorkDayPlanRef>> PlansOfHarvestLotsAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken ct);
 
     void AddMember(WorkDayPlanMember member);
     void RemoveMember(WorkDayPlanMember member);

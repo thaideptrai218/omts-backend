@@ -80,6 +80,8 @@ public sealed record HarvestLanePercentView(int LaneNumber, decimal? Percent);
 /// <param name="OriginMissing">As on <see cref="HarvestLotView"/>.</param>
 /// <param name="CanPublish">As on <see cref="HarvestLotView"/>.</param>
 /// <param name="CanClose">Show Close lot, as on <see cref="HarvestLotView"/>.</param>
+/// <param name="WorkDayPlanId">The work-day plan (Kế hoạch ngày làm) of the harvest-plan line the lot was recorded from; null for a lot outside a plan.</param>
+/// <param name="WorkDayPlanCode">The code (KNL...) of that plan.</param>
 public sealed record HarvestLotListItem(
     Guid Id,
     string LotCode,
@@ -103,7 +105,9 @@ public sealed record HarvestLotListItem(
     string RowVersion,
     IReadOnlyList<HarvestLotProductLineView> ProductLines,
     HarvestLotPlanRef? HarvestPlan,
-    IReadOnlyList<CrewMemberView>? Crew = null);
+    IReadOnlyList<CrewMemberView>? Crew = null,
+    Guid? WorkDayPlanId = null,
+    string? WorkDayPlanCode = null);
 
 /// <summary>A harvest lot with its figures (BR-HARVEST-07): the record a notification opens.</summary>
 /// <param name="Photos">In slot order.</param>

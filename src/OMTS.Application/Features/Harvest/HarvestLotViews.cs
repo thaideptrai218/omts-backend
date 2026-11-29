@@ -23,6 +23,7 @@ public sealed class HarvestLotViews(
     IProductRepository products,
     ProvenanceReadiness readiness,
     IAccountRepository accounts,
+    IWorkDayPlanRepository workPlans,
     RecordCrewAttendance crewAttendance,
     IFileStorage storage,
     IStatusCatalog statusCatalog,
@@ -151,6 +152,7 @@ public sealed class HarvestLotViews(
         var access = await AccessAsync(cancellationToken);
         var catalogue = await ProductsOfAsync(lots, cancellationToken);
         var planOf = await PlansOfAsync(ids, cancellationToken);
+        var workPlanOf = await workPlans.PlansOfHarvestLotsAsync(ids, cancellationToken);
         var crews = await crewAttendance.ViewsAsync(lots.Select(l => (l.Id, (IEnumerable<IRecordEmployee>)l.Crew, l.HarvestDate)), cancellationToken);
         return lots
             .OrderByDescending(l => l.IsForSale).ThenByDescending(l => l.HarvestedAt)
@@ -163,7 +165,7 @@ public sealed class HarvestLotViews(
                     worked.InvoicedKg, worked.RemainingKg, lot.StatusId, statusCatalog.DisplayNameOf(lot.StatusId), lot.OriginState,
                     missing[lot.Id], LotPublishRules.Block(access, lot, raft.ZoneId, onCurrentInvoice.Contains(lot.Id)) is null,
                     canCorrect, canCorrect && !onInvoice.Contains(lot.Id), MayClose(access, lot, raft.ZoneId), RowVersionGuard.Encode(lot.RowVersion), ProductLines(lot, catalogue), planOf.GetValueOrDefault(lot.Id),
-                    crews[lot.Id]);
+                    crews[lot.Id], workPlanOf.GetValueOrDefault(lot.Id)?.Id, workPlanOf.GetValueOrDefault(lot.Id)?.Code);
             })
             .ToList();
     }

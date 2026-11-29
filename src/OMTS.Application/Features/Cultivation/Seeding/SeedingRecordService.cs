@@ -83,9 +83,15 @@ public sealed class SeedingRecordService(
             return planError;
         }
 
+        // A plan that names its source batch is recorded only on the cycle that draws from that batch; the quantity the plan expects is the default of the session.
+        if (planned is not null && WorkDayPlanGateRules.SourceBatchMismatch(planned.Plan, cycle.NurseryBatchId) is { } wrongBatch)
+        {
+            return wrongBatch;
+        }
+
         var others = (await records.ListByCycleAsync(cycle.Id, cancellationToken)).Sum(r => r.Quantity);
 
-        var input = new SeedingInput(request.SeedingDate, request.SeedLotId, request.LaneNumbers, request.Quantity, batch?.SeedLotLine);
+        var input = new SeedingInput(request.SeedingDate, request.SeedLotId, request.LaneNumbers, WorkDayPlanGateRules.SessionQuantity(planned?.Plan, request.Quantity), batch?.SeedLotLine);
         var (fields, invalid) = await reader.ReadAsync(cycle, input, null, null, reasonRequired: false, cancellationToken);
         if (invalid is not null)
         {

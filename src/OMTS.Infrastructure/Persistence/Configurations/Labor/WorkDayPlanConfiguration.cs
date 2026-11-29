@@ -19,6 +19,8 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
         b.HasOne(x => x.Zone).WithMany().HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Raft).WithMany().HasForeignKey(x => x.RaftId);
         b.HasOne(x => x.NurseryBatch).WithMany().HasForeignKey(x => x.NurseryBatchId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.SourceNurseryBatch).WithMany().HasForeignKey(x => x.SourceNurseryBatchId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(x => x.ExpectedQuantity).HasPrecision(18, 3);
         b.HasOne(x => x.JobType).WithMany().HasForeignKey(x => x.JobTypeId);
         b.HasOne(x => x.PurchaseRequest).WithOne(x => x.WorkDayPlan).HasForeignKey<WorkDayPlan>(x => x.PurchaseRequestId);
         // A harvest plan belongs to one line; the plan stays (cancelled, with no line) when the line is taken out of the harvest plan: the service clears the link first.
@@ -28,6 +30,7 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
         b.HasIndex(x => new { x.ZoneId, x.WorkDate });
         b.HasIndex(x => new { x.WorkDate, x.Status });
         b.HasIndex(x => x.NurseryBatchId);
+        b.HasIndex(x => x.SourceNurseryBatchId);
         b.ToTable("WorkDayPlans", t =>
         {
             t.HasCheckConstraint("CK_WorkDayPlan_Kind", "[Kind] IN ('Harvest', 'Nursery', 'Seeding')");
@@ -35,6 +38,8 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
             t.HasCheckConstraint("CK_WorkDayPlan_RequiredPeople", "[RequiredPeople] BETWEEN 1 AND 500");
             // One place: a raft for a harvest or a seeding plan, the zone alone for a nursery plan.
             t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] <> 'Nursery' AND [RaftId] IS NOT NULL)");
+            // The batch and the quantity go together and belong to a Seeding plan only.
+            t.HasCheckConstraint("CK_WorkDayPlan_SourceBatch", "([SourceNurseryBatchId] IS NULL AND [ExpectedQuantity] IS NULL) OR ([Kind] = 'Seeding' AND [SourceNurseryBatchId] IS NOT NULL AND [ExpectedQuantity] > 0)");
             t.HasCheckConstraint("CK_WorkDayPlan_HarvestLine", "[HarvestPlanLineId] IS NULL OR [Kind] = 'Harvest'");
         });
     }
