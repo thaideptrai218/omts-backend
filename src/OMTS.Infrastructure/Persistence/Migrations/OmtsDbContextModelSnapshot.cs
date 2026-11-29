@@ -4425,6 +4425,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ExpectedEndAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<decimal?>("ExpectedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<Guid?>("HarvestPlanLineId")
                         .HasColumnType("uniqueidentifier");
 
@@ -4460,6 +4464,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("SourceNurseryBatchId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset?>("StartsAt")
                         .HasColumnType("datetimeoffset");
@@ -4500,6 +4507,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RaftId");
 
+                    b.HasIndex("SourceNurseryBatchId");
+
                     b.HasIndex("CreatorAccountId", "ClientOperationId")
                         .IsUnique();
 
@@ -4518,6 +4527,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] <> 'Nursery' AND [RaftId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_RequiredPeople", "[RequiredPeople] BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("CK_WorkDayPlan_SourceBatch", "([SourceNurseryBatchId] IS NULL AND [ExpectedQuantity] IS NULL) OR ([Kind] = 'Seeding' AND [SourceNurseryBatchId] IS NOT NULL AND [ExpectedQuantity] > 0)");
 
                             t.HasCheckConstraint("CK_WorkDayPlan_Status", "[Status] IN ('Staffing', 'Ready', 'InProgress', 'Completed', 'Cancelled')");
                         });
@@ -10428,6 +10439,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OMTS.Domain.Entities.Cultivation.NurseryBatch", "SourceNurseryBatch")
+                        .WithMany()
+                        .HasForeignKey("SourceNurseryBatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
                         .WithMany()
                         .HasForeignKey("ZoneId")
@@ -10447,6 +10463,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Raft");
 
                     b.Navigation("ResponsibleAccount");
+
+                    b.Navigation("SourceNurseryBatch");
 
                     b.Navigation("Zone");
                 });

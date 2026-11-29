@@ -93,6 +93,25 @@ public static class WorkDayPlanGateRules
         };
     }
 
+    /// <summary>
+    /// A seeding session takes its seed from the nursery batch of its cycle. When the plan names a source batch, a cycle that draws from another batch (or from none) is refused (409 PLAN_MISMATCH): the session would
+    /// use seed the plan did not reserve. A plan with no source batch (made before it existed) accepts any cycle.
+    /// </summary>
+    public static AppError? SourceBatchMismatch(WorkDayPlan plan, Guid? cycleBatchId)
+    {
+        if (plan.SourceNurseryBatchId is not { } source || source == cycleBatchId)
+        {
+            return null;
+        }
+
+        return Refused(
+            $"Kế hoạch {plan.Code} lấy giống từ đợt ươm {plan.SourceNurseryBatch?.Code ?? "đã chọn"} nhưng vụ nuôi của bè này lấy giống từ đợt ươm khác. Hãy ghi nhận ở vụ nuôi bắt đầu từ đợt ươm của kế hoạch.", PlanMismatch,
+            new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id, ["sourceNurseryBatchId"] = source });
+    }
+
+    /// <summary>The quantity of a session recorded from a plan: the one the client sent, else the quantity the plan expects.</summary>
+    public static decimal? SessionQuantity(WorkDayPlan? plan, decimal? sent) => sent ?? plan?.ExpectedQuantity;
+
     /// <summary>A harvest lot names a plan that is not the plan of the line it is recorded from.</summary>
     public static AppError NotThePlanOfLine(HarvestPlanLine line, Guid askedPlanId) => Refused(
         $"Kế hoạch ngày làm đã chọn không phải của dòng bè {line.Raft.Code} trong kế hoạch thu hoạch. Ghi nhận thu hoạch dùng kế hoạch ngày làm của chính dòng đó.", PlanMismatch,

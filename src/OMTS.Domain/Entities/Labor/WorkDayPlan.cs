@@ -37,6 +37,13 @@ public class WorkDayPlan : AuditableEntity
     public Guid? NurseryBatchId { get; set; }
     public NurseryBatch? NurseryBatch { get; set; }
 
+    /// <summary>The ready nursery batch of the plan's zone a Seeding plan takes its seed from. Required on a Seeding plan made after the batch was introduced (older ones keep it null); null for the other kinds.</summary>
+    public Guid? SourceNurseryBatchId { get; set; }
+    public NurseryBatch? SourceNurseryBatch { get; set; }
+
+    /// <summary>The pieces a Seeding plan expects to hang from <see cref="SourceNurseryBatch"/>; they count as reserved from the batch while the plan is open. Null exactly when <see cref="SourceNurseryBatchId"/> is.</summary>
+    public decimal? ExpectedQuantity { get; set; }
+
     /// <summary>The line of the harvest plan this plan was made with (a harvest plan only); it follows the line and the plan is cancelled when the line goes.</summary>
     public Guid? HarvestPlanLineId { get; set; }
     public HarvestPlanLine? HarvestPlanLine { get; set; }

@@ -66,7 +66,9 @@ public sealed record WorkDayPlanItem(
     string RowVersion,
     IReadOnlyList<WorkDayMemberView>? Members = null,
     IReadOnlyList<PlanOutsiderHireView>? Outsiders = null,
-    WorkDayPlanRecordRef? Record = null);
+    WorkDayPlanRecordRef? Record = null,
+    WorkDayPlanBatchRef? SourceNurseryBatch = null,
+    decimal? ExpectedQuantity = null);
 
 /// <summary>The plans of the days asked for. At most 62 days; <c>zoneIds</c> are the zones of the header filter (repeat the parameter, at most 200; empty = every zone the caller sees).</summary>
 public sealed record WorkDayPlanListQuery(DateOnly From, DateOnly To, Guid[]? ZoneIds = null, WorkDayPlanKind? Kind = null, WorkDayPlanStatus? Status = null);
@@ -78,6 +80,8 @@ public sealed record WorkDayPlanDayQuery(DateOnly Date, Guid[]? ZoneIds = null);
 /// Create (POST) and update (PUT) of a Nursery or Seeding plan. A Seeding plan needs <c>raftId</c>; a Nursery plan needs <c>zoneId</c> (and may name the running <c>nurseryBatchId</c> of that zone for a care day).
 /// <c>kind</c> and the place cannot change on update. A harvest plan is made with its line of a harvest plan; on update only <c>expectedEndAt</c>, <c>requiredPeople</c>, <c>note</c> and the person in charge change.
 /// <c>clientOperationId</c> makes a repeated create one plan. <c>code</c> empty = the next KNL number on create, the stored one on update.
+/// A Seeding plan made now needs <c>sourceNurseryBatchId</c> (a ready batch of the zone of the raft) and <c>expectedQuantity</c> (pieces, more than 0, within what the batch has left after the other open plans); both must be left out for a Nursery plan.
+/// An older Seeding plan that has neither may be saved without them.
 /// </summary>
 public sealed record SaveWorkDayPlanRequest(
     WorkDayPlanKind? Kind,
@@ -92,7 +96,9 @@ public sealed record SaveWorkDayPlanRequest(
     int? RequiredPeople,
     string? Note,
     Guid? ClientOperationId,
-    string? RowVersion);
+    string? RowVersion,
+    Guid? SourceNurseryBatchId = null,
+    decimal? ExpectedQuantity = null);
 
 public sealed record CancelWorkDayPlanRequest(string? Reason, string? RowVersion);
 
@@ -125,8 +131,14 @@ public sealed record ShortWorkDayPlan(Guid PlanId, string Code, string? RaftCode
 /// <summary>One raft of the zone for a Seeding plan: <c>canSeed</c>, and when it cannot, <c>reasonCode</c> (NO_SEED_LOT or NO_FREE_LANE) with the sentence the screen shows.</summary>
 public sealed record WorkDayPlanSeedingRaft(Guid Id, string Code, bool CanSeed, string? ReasonCode, string? Reason);
 
-/// <summary>What a Seeding plan in the zone can be made for: whether the zone has seed to hang at all (<c>hasSeedLots</c>) and each raft In Use with whether a session can be recorded on it.</summary>
-public sealed record WorkDayPlanSeedingOptions(Guid ZoneId, bool HasSeedLots, IReadOnlyList<WorkDayPlanSeedingRaft> Rafts);
+/// <summary>
+/// A ready nursery batch of the zone with seed left to plan from: <c>piecesLeft</c> is what its pool still holds, <c>reservedByPlans</c> what the open Seeding plans already expect from it and <c>available</c> the difference
+/// (never below 0), the most another plan can ask for.
+/// </summary>
+public sealed record WorkDayPlanSeedingBatch(Guid Id, string Code, DateOnly? ReadyOn, decimal PiecesLeft, decimal ReservedByPlans, decimal Available);
 
-/// <summary>The seeding options of a zone; <c>date</c> is the day of the plan (the lanes are read as of that day, never later than today).</summary>
-public sealed record WorkDayPlanSeedingOptionsQuery(Guid ZoneId, DateOnly? Date = null);
+/// <summary>What a Seeding plan in the zone can be made for: whether the zone has seed to hang at all (<c>hasSeedLots</c>), each raft In Use with whether a session can be recorded on it, and the ready nursery batches to take the seed from.</summary>
+public sealed record WorkDayPlanSeedingOptions(Guid ZoneId, bool HasSeedLots, IReadOnlyList<WorkDayPlanSeedingRaft> Rafts, IReadOnlyList<WorkDayPlanSeedingBatch> Batches);
+
+/// <summary>The seeding options of a zone; <c>date</c> is the day of the plan (the lanes are read as of that day, never later than today). <c>planId</c> is the plan being edited: what it reserves is not counted against it.</summary>
+public sealed record WorkDayPlanSeedingOptionsQuery(Guid ZoneId, DateOnly? Date = null, Guid? PlanId = null);

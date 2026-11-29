@@ -18,7 +18,7 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
 
     // The work-day plan with everything the rules and the views read.
     private IQueryable<WorkDayPlan> Full => db.Set<WorkDayPlan>()
-        .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.NurseryBatch)
+        .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.NurseryBatch).Include(p => p.SourceNurseryBatch)
         .Include(p => p.CreatorAccount).Include(p => p.ResponsibleAccount)
         .Include(p => p.HarvestPlanLine!).ThenInclude(l => l.Plan)
         .Include(p => p.Members).ThenInclude(m => m.Employee).ThenInclude(e => e.Account)
@@ -157,6 +157,45 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
         }
 
         return rows;
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> ReservedByBatchAsync(IReadOnlyCollection<Guid> batchIds, Guid? exceptPlanId, CancellationToken ct)
+    {
+        var ids = batchIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, decimal>();
+        }
+
+        var open = new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready, WorkDayPlanStatus.InProgress };
+        return await db.Set<WorkDayPlan>().AsNoTracking()
+            .Where(p => p.Kind == WorkDayPlanKind.Seeding && p.SourceNurseryBatchId != null && ids.Contains(p.SourceNurseryBatchId.Value) && open.Contains(p.Status) && p.Id != exceptPlanId)
+            .GroupBy(p => p.SourceNurseryBatchId!.Value)
+            .Select(g => new { BatchId = g.Key, Reserved = g.Sum(p => p.ExpectedQuantity ?? 0m) })
+            .ToDictionaryAsync(x => x.BatchId, x => x.Reserved, ct);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> CodesAsync(IReadOnlyCollection<Guid> planIds, CancellationToken ct)
+    {
+        var ids = planIds.Distinct().ToList();
+        return ids.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Set<WorkDayPlan>().AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Code, ct);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, WorkDayPlanRef>> PlansOfHarvestLotsAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken ct)
+    {
+        var ids = lotIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, WorkDayPlanRef>();
+        }
+
+        var rows = await db.HarvestLots.AsNoTracking()
+            .Where(l => ids.Contains(l.Id) && l.HarvestPlanLine != null && l.HarvestPlanLine.WorkDayPlan != null)
+            .Select(l => new { LotId = l.Id, PlanId = l.HarvestPlanLine!.WorkDayPlan!.Id, l.HarvestPlanLine.WorkDayPlan.Code })
+            .ToListAsync(ct);
+        return rows.ToDictionary(r => r.LotId, r => new WorkDayPlanRef(r.PlanId, r.Code));
     }
 
     public void AddMember(WorkDayPlanMember member) => db.Set<WorkDayPlanMember>().Add(member);
