@@ -19,7 +19,8 @@ public sealed class SalesReturnViews(
     ISalesInvoiceRepository invoices,
     IQualityClaimRepository claims,
     IHarvestLotSalesQuery lotSales,
-    CustomerDebtReader debts,
+    SalesReturnMoney money,
+    ICustomerPaymentRepository customerPayments,
     IAccountRepository accounts,
     SalesInvoiceFactsReader factsReader,
     SalesReturnGuard guard,
@@ -52,6 +53,7 @@ public sealed class SalesReturnViews(
 
         var invoice = found.Invoice;
         var canCancel = SalesInvoiceAllowedActions.CancelReturnRefusal(found.IsStanding, await zoneAccess.IsCooperativeOwnerAsync(cancellationToken)) is null;
+        var voucher = await customerPayments.GetRefundVoucherOfReturnAsync(found.Id, cancellationToken);
         return new SalesReturnView(
             found.Id, found.Code, found.InvoiceId, invoice.Code, found.ReturnDate, found.Reason, found.Value, found.StatusId, statusCatalog.DisplayNameOf(found.StatusId),
             new AccountRef(found.RecordedByAccountId, names.GetValueOrDefault(found.RecordedByAccountId) ?? string.Empty), found.CancelledAt, found.CancelReason, lines, lots, RowVersionGuard.Encode(found.RowVersion),
@@ -60,7 +62,12 @@ public sealed class SalesReturnViews(
             ZoneCode: invoice.Zone.Code,
             BackForSaleKg: found.Lines.Where(l => l.Outcome == SalesReturnOutcome.BackForSale).Sum(l => l.ReturnedKg),
             DiscardedKg: found.Lines.Sum(l => l.DiscardedKg),
-            CanCancel: canCancel);
+            CanCancel: canCancel,
+            DebtPart: found.DebtPart,
+            RefundPart: found.RefundPart,
+            VoucherId: voucher?.Id,
+            VoucherCode: voucher?.Code,
+            QualityClaim: found.QualityClaim is { } claim ? new SalesReturnClaimRef(claim.Id, claim.Code) : null);
     }
 
     /// <summary>The return for whoever views the sales returns of the invoice's zone (Zone Manager, Owner; an Accountant has no access, §I.4.4): another zone answers 403 MSG-GEN-08.</summary>
@@ -92,8 +99,7 @@ public sealed class SalesReturnViews(
             return AppError.Invalid("Customer");
         }
 
-        decimal? debt = null;
-        decimal? debtAfter = null;
+        SalesReturnMoneyPlan? plan = null;
         if (walkIn && customerId is not null)
         {
             var chosen = await factsReader.ReadCustomerAsync(customerId, cancellationToken);
@@ -102,14 +108,11 @@ public sealed class SalesReturnViews(
                 return chosen.Error!;
             }
 
-            debt = await debts.DebtAsync(customerId.Value, cancellationToken);
-            var own = SalesInvoiceChangeMoney.PaidOf(invoice.Payments);
-            debtAfter = SalesInvoiceChangeMoney.AfterWalkInCancelled(debt.Value, own);
+            plan = await money.PlanAsync(invoice, chosen.Value!, forWrite: false, cancellationToken);
         }
         else if (!walkIn)
         {
-            debt = await debts.DebtAsync(invoice.CustomerId!.Value, cancellationToken);
-            debtAfter = SalesInvoiceChangeMoney.AfterReturn(debt.Value, invoice.Total);
+            plan = await money.PlanAsync(invoice, invoice.Customer!, forWrite: false, cancellationToken);
         }
 
         var lines = invoice.Lines.OrderBy(l => l.LineNumber).Select(l => new SalesReturnPreviewLine(
@@ -119,6 +122,6 @@ public sealed class SalesReturnViews(
         var ownerMustAgree = !await zoneAccess.IsCooperativeOwnerAsync(cancellationToken);
         return new SalesReturnPreview(
             invoice.Id, invoice.Code, RowVersionGuard.Encode(invoice.RowVersion), walkIn, invoice.Customer is { } c ? new SalesInvoiceCustomerView(c.Id, c.Name, c.PhoneNumber) : null, lines, invoice.Total,
-            claimViews, debt, debtAfter, debtAfter is { } after ? CustomerDebtMath.OwedBack(after) : 0m, ownerMustAgree);
+            claimViews, plan?.DebtBefore, plan?.DebtAfter, plan is null ? 0m : CustomerDebtMath.OwedBack(plan.DebtAfter), ownerMustAgree, plan?.Split.DebtPart, plan?.Split.RefundPart);
     }
 }

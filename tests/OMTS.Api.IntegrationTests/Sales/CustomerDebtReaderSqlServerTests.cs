@@ -319,7 +319,7 @@ public class CustomerDebtReaderSqlServerTests
                     var value = random.Next(0, 3) == 0 ? total : random.Next(1, (int)(total / 1000)) * 1000m;
                     returns.Add(new SalesReturn
                     {
-                        Code = Next("TH"), InvoiceId = invoice.Id, ReturnDate = invoice.InvoiceDate, Reason = "test", Value = value, RecordedByAccountId = owner,
+                        Code = Next("TH"), InvoiceId = invoice.Id, ReturnDate = invoice.InvoiceDate, Reason = "test", Value = value, DebtPart = value, RecordedByAccountId = owner,
                         StatusId = random.Next(5) == 0 ? StatusIds.SalesReturn.Cancelled : StatusIds.SalesReturn.Recorded,
                     });
                     if (returns[^1].StatusId == StatusIds.SalesReturn.Cancelled)

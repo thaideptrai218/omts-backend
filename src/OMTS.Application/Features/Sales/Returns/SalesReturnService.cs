@@ -14,30 +14,34 @@ using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.Sales.Products;
 using OMTS.Application.Features.Sales.QualityClaims;
+using OMTS.Application.Features.Sales.Refunds;
 using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Sales.Returns;
 
 /// <summary>
-/// CLAIM-03 – all the goods of one invoice come back, each line back for sale or thrown away as the Cooperative Owner decided (BR-CLAIM-03). The value of the return takes the invoice out of the
-/// customer debt; the invoice is locked (SALE-07, SALE-08); a walk-in invoice and its payments first get the profile of the trader. The return row, the lots, the money and the owner's notice are
-/// one save; the oysters taken back for sale go back on the product ledger (Return rows) after the lots are reopened, so a reopened lot first gets back what its close took off. The push is sent after
-/// the commit and never undoes it (GFR-06). A correction or cancellation of the invoice and a payment of the customer change the same rows, so one of them fails with MSG06 or the unique index,
-/// and the debt shown is not stale.
+/// CLAIM-03 – all the goods of one invoice come back, each line back for sale or thrown away as the Cooperative Owner decided (BR-CLAIM-03). The value of the return is taken off the customer debt first, up to
+/// what the customer owes at that moment; the rest is paid back with a payment voucher of the cash book (<see cref="SalesReturnMoney"/>). The invoice is locked (SALE-07, SALE-08); a walk-in invoice and its
+/// payments first get the profile of the trader. A return made for a quality claim (<c>qualityClaimId</c>, an accepted return offer on the same invoice) moves the claim to Resolved. The return row, the lots, the
+/// money, the voucher, the claim and the owner's notice are one save; the oysters taken back for sale go back on the product ledger (Return rows) after the lots are reopened, so a reopened lot first gets back
+/// what its close took off. The push is sent after the commit and never undoes it (GFR-06). A correction or cancellation of the invoice and a payment of the customer change the same rows, so one of them fails
+/// with MSG06 or the unique index, and the debt shown is not stale.
 /// </summary>
 public sealed class SalesReturnService(
     ISalesInvoiceRepository invoices,
     ISalesReturnRepository salesReturns,
     IInvoiceSalesReturnCheck returnsOfInvoices,
     IQualityClaimRepository claims,
+    QualityClaimResolutions claimResolutions,
     SalesReturnGuard guard,
     SalesReturnLots lots,
+    SalesReturnMoney money,
+    SalesRefundVouchers refundVouchers,
     ProductStockLedger productLedger,
     SalesReturnViews views,
     SalesReturnNotifications notifications,
     SalesInvoiceFactsReader factsReader,
-    CustomerDebtReader debts,
     ZoneAccessGuard zoneAccess,
     IDocumentNumberAllocator numbers,
     ICurrentUser currentUser,
@@ -61,7 +65,8 @@ public sealed class SalesReturnService(
             return stale;
         }
 
-        var invalid = SalesReturnRules.InvalidFields(request.Reason, request.Lines, invoice!);
+        var entries = SalesReturnRules.WithDefaultOutcome(request.Lines, request.Outcome);
+        var invalid = SalesReturnRules.InvalidFields(request.Reason, entries, invoice!);
         if (invalid.Count > 0)
         {
             return AppError.InvalidFields(invalid);
@@ -73,6 +78,18 @@ public sealed class SalesReturnService(
             return chosen.Error!;
         }
 
+        QualityClaim? claim = null;
+        if (request.QualityClaimId is { } claimId)
+        {
+            var carried = await claimResolutions.LoadAsync(claimId, invoiceId, QualityClaimOffer.ReturnAllGoods, cancellationToken);
+            if (!carried.IsSuccess)
+            {
+                return carried.Error!;
+            }
+
+            claim = carried.Value;
+        }
+
         var isOwner = await zoneAccess.IsCooperativeOwnerAsync(cancellationToken);
         if (!isOwner && !request.OwnerAgreed)
         {
@@ -81,7 +98,15 @@ public sealed class SalesReturnService(
                 new Dictionary<string, object?> { ["confirmationField"] = "ownerAgreed", ["returnValue"] = invoice.Total });
         }
 
-        var outcomes = request.Lines!.ToDictionary(l => l!.InvoiceLineId!.Value, l => l!.Outcome!.Value);
+        var customer = chosen.Value ?? invoice!.Customer!;
+        var plan = await money.PlanAsync(invoice!, customer, forWrite: true, cancellationToken);
+        var refundInvalid = await refundVouchers.InvalidFieldsAsync(request.Refund, plan.Split.RefundPart, cancellationToken);
+        if (refundInvalid.Count > 0)
+        {
+            return AppError.InvalidFields(refundInvalid);
+        }
+
+        var outcomes = entries!.ToDictionary(l => l!.InvoiceLineId!.Value, l => l!.Outcome!.Value);
         var lotChanges = await lots.ApplyAsync(outcomes, invoice!, request.ThrownAwayLots, cancellationToken);
         if (!lotChanges.IsSuccess)
         {
@@ -89,7 +114,14 @@ public sealed class SalesReturnService(
         }
 
         var reason = CustomerPaymentRules.Reason(request.Reason)!;
-        var (salesReturn, debtAfter) = await RecordAsync(invoice!, reason, outcomes, chosen.Value, cancellationToken);
+        var salesReturn = await RecordAsync(invoice!, reason, outcomes, chosen.Value, plan, claim?.Id, cancellationToken);
+        var voucher = await refundVouchers.StageAsync(customer, plan.Split.RefundPart, request.Refund, salesReturn.Code, salesReturn.Id, null, cancellationToken);
+        if (claim is not null)
+        {
+            claimResolutions.Resolve(claim, nameof(SalesReturn), salesReturn.Code);
+        }
+
+        var debtAfter = plan.DebtAfter;
         productLedger.PostReturn(salesReturn, invoice!, invoice!.Customer, lotChanges.Value!.Lots);
         audit.Record(new AuditEntry(RecordedAction, SalesReturnRules.RecordType)
         {
@@ -100,6 +132,7 @@ public sealed class SalesReturnService(
             After = new
             {
                 InvoiceId = invoice.Id, InvoiceCode = invoice.Code, salesReturn.Value, salesReturn.ReturnDate, DebtAfter = debtAfter,
+                salesReturn.DebtPart, salesReturn.RefundPart, VoucherCode = voucher?.Code, QualityClaimCode = claim?.Code,
                 // The Zone Manager's answer to MSG-CLAIM-04; the Owner is not asked.
                 OwnerAgreementConfirmed = !isOwner,
                 CustomerAttached = chosen.Value?.Id,
@@ -110,7 +143,7 @@ public sealed class SalesReturnService(
         });
         await notifications.NotifyAsync(invoice, salesReturn, debtAfter, cancellationToken);
 
-        // The return changes nothing on the claim (BR-CLAIM-02), but an Accept in flight must not save on a returned invoice (CLAIM-02.0.E2): the row version makes one of the two fail with MSG06.
+        // The return changes nothing on a claim that waits for the Owner (BR-CLAIM-02), but an Accept in flight must not save on a returned invoice (CLAIM-02.0.E2): the row version makes one of the two fail with MSG06.
         if (await claims.GetAwaitingForUpdateAsync(invoiceId, cancellationToken) is { } awaiting)
         {
             unitOfWork.MarkChanged(awaiting);
@@ -151,16 +184,10 @@ public sealed class SalesReturnService(
         return customerId is null ? AppError.Invalid("Customer") : await factsReader.ReadCustomerAsync(customerId, cancellationToken);
     }
 
-    private async Task<(SalesReturn SalesReturn, decimal DebtAfter)> RecordAsync(
-        SalesInvoice invoice, string reason, IReadOnlyDictionary<Guid, SalesReturnOutcome> outcomes, Customer? chosen, CancellationToken cancellationToken)
+    private async Task<SalesReturn> RecordAsync(
+        SalesInvoice invoice, string reason, IReadOnlyDictionary<Guid, SalesReturnOutcome> outcomes, Customer? chosen, SalesReturnMoneyPlan plan, Guid? qualityClaimId, CancellationToken cancellationToken)
     {
         var customer = chosen ?? invoice.Customer!;
-        var before = await debts.DebtAsync(customer.Id, cancellationToken);
-        var debtAfter = invoice.CustomerId is null
-            // The attached walk-in invoice counts and is taken back at once; only its own payments stay on the profile (BR-DEBT-02).
-            ? SalesInvoiceChangeMoney.AfterWalkInCancelled(before, SalesInvoiceChangeMoney.PaidOf(invoice.Payments))
-            : SalesInvoiceChangeMoney.AfterReturn(before, invoice.Total);
-
         if (chosen is not null)
         {
             foreach (var payment in invoice.Payments)
@@ -180,6 +207,9 @@ public sealed class SalesReturnService(
             ReturnDate = timeProvider.Today(),
             Reason = reason,
             Value = invoice.Total,
+            DebtPart = plan.Split.DebtPart,
+            RefundPart = plan.Split.RefundPart,
+            QualityClaimId = qualityClaimId,
             RecordedByAccountId = currentUser.AccountId!.Value,
         };
         foreach (var line in invoice.Lines)
@@ -200,6 +230,6 @@ public sealed class SalesReturnService(
         // The invoice and the profile join the save: a correction, a cancellation or a payment at the same moment makes one side fail, so the figures shown are not stale.
         unitOfWork.MarkChanged(invoice);
         unitOfWork.MarkChanged(customer);
-        return (salesReturn, debtAfter);
+        return salesReturn;
     }
 }

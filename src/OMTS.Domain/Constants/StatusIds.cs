@@ -149,6 +149,9 @@ public static class StatusIds
         public const int Accepted = 3703;
         public const int OfferMade = 3704;
         public const int OfferDeclined = 3705;
+
+        /// <summary>The accepted offer was carried out: a sales return or a price adjustment that stands is linked to the claim. Cancelling it brings the claim back to Accepted.</summary>
+        public const int Resolved = 3706;
     }
 
     /// <summary>STD-SALES-INVOICE (BR-SALE-08): saved only when paid or put on the debt, so no draft; Paid and the delivery status are worked out.</summary>

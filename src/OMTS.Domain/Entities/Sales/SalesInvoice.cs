@@ -171,4 +171,8 @@ public class SalesInvoicePriceCut : Entity
     public DateOnly CutDate { get; set; }
     public string Reason { get; set; } = string.Empty;
     public Guid EnteredByAccountId { get; set; }
+
+    /// <summary>The price adjustment of a quality claim that made this cut; null for a cut entered in SALE-07. Cancelling the adjustment removes the cut.</summary>
+    public Guid? PriceAdjustmentId { get; set; }
+    public SalesPriceAdjustment? PriceAdjustment { get; set; }
 }
