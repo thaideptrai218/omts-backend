@@ -128,8 +128,11 @@ public sealed record WorkDayAvailabilityRow(Guid EmployeeId, bool OnLeave, bool 
 /// <summary>The plans of a harvest plan that still lack people (the answer of "Giao" with status 409).</summary>
 public sealed record ShortWorkDayPlan(Guid PlanId, string Code, string? RaftCode, int Required, int Present);
 
-/// <summary>One raft of the zone for a Seeding plan: <c>canSeed</c>, and when it cannot, <c>reasonCode</c> (NO_SEED_LOT or NO_FREE_LANE) with the sentence the screen shows.</summary>
-public sealed record WorkDayPlanSeedingRaft(Guid Id, string Code, bool CanSeed, string? ReasonCode, string? Reason);
+/// <summary>
+/// One raft of the zone for a Seeding plan: <c>canSeed</c>, and when it cannot, <c>reasonCode</c> (NO_SEED_LOT or NO_FREE_LANE) with the sentence the screen shows. <c>cycleBatchId</c> and <c>cycleBatchCode</c> are the nursery
+/// batch the raft's open cycle draws from: a plan on this raft must name that batch (409 BATCH_OTHER_CYCLE otherwise). Both are null when the raft has no open cycle (any batch of the zone fits) or its cycle draws from no batch.
+/// </summary>
+public sealed record WorkDayPlanSeedingRaft(Guid Id, string Code, bool CanSeed, string? ReasonCode, string? Reason, Guid? CycleBatchId = null, string? CycleBatchCode = null);
 
 /// <summary>
 /// A ready nursery batch of the zone with seed left to plan from: <c>piecesLeft</c> is what its pool still holds, <c>reservedByPlans</c> what the open Seeding plans already expect from it and <c>available</c> the difference
