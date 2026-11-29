@@ -21,6 +21,8 @@ internal sealed class SalesInvoiceRepository(OmtsDbContext db) : ISalesInvoiceRe
 
     public void AddPriceCut(SalesInvoicePriceCut priceCut) => db.Add(priceCut);
 
+    public void RemovePriceCut(SalesInvoicePriceCut priceCut) => db.SalesInvoicePriceCuts.Remove(priceCut);
+
     public void AddAllocation(CustomerPaymentAllocation allocation) => db.CustomerPaymentAllocations.Add(allocation);
 
     public void RemoveAllocation(CustomerPaymentAllocation allocation) => db.CustomerPaymentAllocations.Remove(allocation);

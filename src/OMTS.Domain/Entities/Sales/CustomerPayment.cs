@@ -77,6 +77,14 @@ public class CustomerPayment : AuditableEntity, IHasStatus
     public Guid? PaidBackForPaymentId { get; set; }
     public CustomerPayment? PaidBackForPayment { get; set; }
 
+    /// <summary>The sales return whose refund this money paid back is (kind PaidBack); cancelled with the return.</summary>
+    public Guid? SalesReturnId { get; set; }
+    public SalesReturn? SalesReturn { get; set; }
+
+    /// <summary>The price adjustment whose refund this money paid back is (kind PaidBack); cancelled with the adjustment.</summary>
+    public Guid? SalesPriceAdjustmentId { get; set; }
+    public SalesPriceAdjustment? SalesPriceAdjustment { get; set; }
+
     public string? Note { get; set; }
 
     /// <summary>A repeated key returns the first payment and creates nothing (NFR-04).</summary>

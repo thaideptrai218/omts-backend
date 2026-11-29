@@ -324,6 +324,14 @@ public class VietQrWebhookQaTests
 
         public Task<bool> HasMoneyPaidBackAsync(Guid paymentId, CancellationToken cancellationToken) => inner.HasMoneyPaidBackAsync(paymentId, cancellationToken);
 
+        public Task<RefundVoucherRef?> GetRefundVoucherOfReturnAsync(Guid salesReturnId, CancellationToken cancellationToken) => inner.GetRefundVoucherOfReturnAsync(salesReturnId, cancellationToken);
+
+        public Task<RefundVoucherRef?> GetRefundVoucherOfAdjustmentAsync(Guid priceAdjustmentId, CancellationToken cancellationToken) => inner.GetRefundVoucherOfAdjustmentAsync(priceAdjustmentId, cancellationToken);
+
+        public Task<CustomerPayment?> GetRefundOfReturnForEditAsync(Guid salesReturnId, CancellationToken cancellationToken) => inner.GetRefundOfReturnForEditAsync(salesReturnId, cancellationToken);
+
+        public Task<CustomerPayment?> GetRefundOfAdjustmentForEditAsync(Guid priceAdjustmentId, CancellationToken cancellationToken) => inner.GetRefundOfAdjustmentForEditAsync(priceAdjustmentId, cancellationToken);
+
         public Task<Guid?> FindIdByCodeAsync(string code, Guid? exceptPaymentId, CancellationToken cancellationToken) => inner.FindIdByCodeAsync(code, exceptPaymentId, cancellationToken);
 
         public Task<IReadOnlyList<CustomerPayment>> GetPendingTransfersAsync(CancellationToken cancellationToken) => inner.GetPendingTransfersAsync(cancellationToken);

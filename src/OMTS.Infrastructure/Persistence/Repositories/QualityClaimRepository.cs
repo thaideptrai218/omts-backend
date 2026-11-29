@@ -42,7 +42,7 @@ internal sealed class QualityClaimRepository(OmtsDbContext db) : IQualityClaimRe
         }
 
         var total = await query.CountAsync(cancellationToken);
-        var items = await query.Include(c => c.Customer).Include(c => c.Invoice).Include(c => c.Photos)
+        var items = await query.Include(c => c.Customer).Include(c => c.Invoice).ThenInclude(i => i.SalesOrder).Include(c => c.Photos)
             .OrderBy(c => c.StatusId == StatusIds.QualityClaim.AwaitingResponse ? 0 : 1).ThenByDescending(c => c.SentAt).ThenBy(c => c.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
@@ -53,11 +53,52 @@ internal sealed class QualityClaimRepository(OmtsDbContext db) : IQualityClaimRe
     {
         var query = db.QualityClaims.AsNoTracking().Where(c => c.CustomerId == customerId);
         var total = await query.CountAsync(cancellationToken);
-        var items = await query.Include(c => c.Invoice).Include(c => c.Photos)
+        var items = await query.Include(c => c.Invoice).ThenInclude(i => i.SalesOrder).Include(c => c.Photos)
             .OrderByDescending(c => c.SentAt).ThenBy(c => c.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
         return (items, total);
+    }
+
+    public async Task<QualityClaimCounts> CountsAsync(PermittedZones zones, CancellationToken cancellationToken)
+    {
+        var query = db.QualityClaims.AsNoTracking();
+        if (!zones.AllZones)
+        {
+            var zoneIds = zones.ZoneIds.ToList();
+            query = query.Where(c => zoneIds.Contains(c.Invoice.ZoneId));
+        }
+
+        var byStatus = await query.GroupBy(c => c.StatusId).Select(g => new { StatusId = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.StatusId, g => g.Count, cancellationToken);
+        int Of(int statusId) => byStatus.GetValueOrDefault(statusId);
+        return new QualityClaimCounts(
+            byStatus.Values.Sum(), Of(StatusIds.QualityClaim.AwaitingResponse), Of(StatusIds.QualityClaim.OfferMade), Of(StatusIds.QualityClaim.Accepted), Of(StatusIds.QualityClaim.Resolved),
+            Of(StatusIds.QualityClaim.OfferDeclined), Of(StatusIds.QualityClaim.Rejected));
+    }
+
+    public async Task<QualityClaimResolutionRow?> GetResolutionAsync(Guid claimId, CancellationToken cancellationToken)
+    {
+        var salesReturn = await db.SalesReturns.AsNoTracking().Where(r => r.QualityClaimId == claimId).Where(SalesReturn.Standing)
+            .Select(r => new { r.Id, r.Code, r.Value, r.DebtPart, r.RefundPart, r.CreatedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (salesReturn is not null)
+        {
+            var voucher = await db.CustomerPayments.AsNoTracking().Where(p => p.SalesReturnId == salesReturn.Id && p.StatusId != StatusIds.CustomerPayment.Cancelled)
+                .Select(p => new { p.Id, p.Code }).FirstOrDefaultAsync(cancellationToken);
+            return new QualityClaimResolutionRow("Return", salesReturn.Id, salesReturn.Code, salesReturn.Value, salesReturn.DebtPart, salesReturn.RefundPart, voucher?.Id, voucher?.Code, salesReturn.CreatedAt);
+        }
+
+        var adjustment = await db.SalesPriceAdjustments.AsNoTracking().Where(a => a.ClaimId == claimId).Where(SalesPriceAdjustment.Standing)
+            .Select(a => new { a.Id, a.Code, a.Amount, a.DebtPart, a.RefundPart, a.CreatedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (adjustment is null)
+        {
+            return null;
+        }
+
+        var refund = await db.CustomerPayments.AsNoTracking().Where(p => p.SalesPriceAdjustmentId == adjustment.Id && p.StatusId != StatusIds.CustomerPayment.Cancelled)
+            .Select(p => new { p.Id, p.Code }).FirstOrDefaultAsync(cancellationToken);
+        return new QualityClaimResolutionRow("PriceAdjustment", adjustment.Id, adjustment.Code, adjustment.Amount, adjustment.DebtPart, adjustment.RefundPart, refund?.Id, refund?.Code, adjustment.CreatedAt);
     }
 
     public async Task<IReadOnlyList<QualityClaimSending>> ListSendingsAsync(Guid claimId, CancellationToken cancellationToken) =>
@@ -72,6 +113,7 @@ internal sealed class QualityClaimRepository(OmtsDbContext db) : IQualityClaimRe
         .Include(c => c.Customer)
         .Include(c => c.Invoice).ThenInclude(i => i.Zone)
         .Include(c => c.Invoice).ThenInclude(i => i.Lines).ThenInclude(l => l.Product)
-        .Include(c => c.Invoice).ThenInclude(i => i.Lines).ThenInclude(l => l.HarvestLot)
+        .Include(c => c.Invoice).ThenInclude(i => i.Lines).ThenInclude(l => l.HarvestLot).ThenInclude(l => l.Raft)
+        .Include(c => c.Invoice).ThenInclude(i => i.SalesOrder)
         .Include(c => c.Invoice).ThenInclude(i => i.PriceCuts);
 }

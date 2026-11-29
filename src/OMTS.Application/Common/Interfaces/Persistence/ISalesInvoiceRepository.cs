@@ -21,6 +21,9 @@ public interface ISalesInvoiceRepository
     /// <summary>A price cut entered by a correction (SALE-07.1).</summary>
     void AddPriceCut(SalesInvoicePriceCut priceCut);
 
+    /// <summary>Removes the price cut of a price adjustment that is cancelled.</summary>
+    void RemovePriceCut(SalesInvoicePriceCut priceCut);
+
     /// <summary>A part of an advance of the order set against the invoice.</summary>
     void AddAllocation(CustomerPaymentAllocation allocation);
 

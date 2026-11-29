@@ -96,6 +96,9 @@ internal sealed class SalesInvoicePriceCutConfiguration : IEntityTypeConfigurati
         builder.HasIndex(x => new { x.InvoiceId, x.CutDate });
         // The after-sale report reads the price cuts of a period across all invoices.
         builder.HasIndex(x => x.CutDate);
+        // The cut of a price adjustment is removed with it; the adjustment keeps its own record.
+        builder.HasOne(x => x.PriceAdjustment).WithMany().HasForeignKey(x => x.PriceAdjustmentId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasIndex(x => x.PriceAdjustmentId);
         builder.ToTable(t => t.HasCheckConstraint("CK_SalesInvoicePriceCut_Amount", "[Amount] > 0"));
     }
 }
@@ -133,6 +136,11 @@ internal sealed class CustomerPaymentConfiguration : IEntityTypeConfiguration<Cu
         builder.HasIndex(x => x.PaidBackForPaymentId, "IX_CustomerPayments_PaidBackForPayment")
             .IsUnique()
             .HasFilter($"[PaidBackForPaymentId] IS NOT NULL AND [StatusId] <> {StatusIds.CustomerPayment.Cancelled}");
+        // The refund of a sales return or of a price adjustment names it, so the money paid back is found, and cancelled, with it.
+        builder.HasOne(x => x.SalesReturn).WithMany().HasForeignKey(x => x.SalesReturnId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasIndex(x => x.SalesReturnId);
+        builder.HasOne(x => x.SalesPriceAdjustment).WithMany().HasForeignKey(x => x.SalesPriceAdjustmentId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasIndex(x => x.SalesPriceAdjustmentId);
         builder.Property(x => x.Note).HasMaxLength(Lengths.Reason);
         builder.Property(x => x.DeduplicationKey).HasMaxLength(Lengths.ShortText);
         builder.HasIndex(x => x.DeduplicationKey).IsUnique();

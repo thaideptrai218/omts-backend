@@ -37,6 +37,20 @@ internal sealed class CustomerPaymentRepository(OmtsDbContext db) : ICustomerPay
             : await With(db.CustomerPayments).Where(p => ids.Contains(p.Id)).ToListAsync(cancellationToken);
     }
 
+    public Task<RefundVoucherRef?> GetRefundVoucherOfReturnAsync(Guid salesReturnId, CancellationToken cancellationToken) =>
+        db.CustomerPayments.AsNoTracking().Where(p => p.SalesReturnId == salesReturnId && p.StatusId != StatusIds.CustomerPayment.Cancelled)
+            .Select(p => new RefundVoucherRef(p.Id, p.Code)).FirstOrDefaultAsync(cancellationToken);
+
+    public Task<RefundVoucherRef?> GetRefundVoucherOfAdjustmentAsync(Guid priceAdjustmentId, CancellationToken cancellationToken) =>
+        db.CustomerPayments.AsNoTracking().Where(p => p.SalesPriceAdjustmentId == priceAdjustmentId && p.StatusId != StatusIds.CustomerPayment.Cancelled)
+            .Select(p => new RefundVoucherRef(p.Id, p.Code)).FirstOrDefaultAsync(cancellationToken);
+
+    public Task<CustomerPayment?> GetRefundOfReturnForEditAsync(Guid salesReturnId, CancellationToken cancellationToken) =>
+        With(db.CustomerPayments).FirstOrDefaultAsync(p => p.SalesReturnId == salesReturnId && p.StatusId != StatusIds.CustomerPayment.Cancelled, cancellationToken);
+
+    public Task<CustomerPayment?> GetRefundOfAdjustmentForEditAsync(Guid priceAdjustmentId, CancellationToken cancellationToken) =>
+        With(db.CustomerPayments).FirstOrDefaultAsync(p => p.SalesPriceAdjustmentId == priceAdjustmentId && p.StatusId != StatusIds.CustomerPayment.Cancelled, cancellationToken);
+
     public Task<CustomerPayment?> GetAsync(Guid paymentId, CancellationToken cancellationToken) =>
         With(db.CustomerPayments.AsNoTracking()).FirstOrDefaultAsync(p => p.Id == paymentId, cancellationToken);
 

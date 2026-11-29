@@ -33,11 +33,11 @@ internal sealed class QualityClaimConfiguration : IEntityTypeConfiguration<Quali
             t.HasCheckConstraint("CK_QualityClaim_Rejected_Has_Note", $"[StatusId] <> {StatusIds.QualityClaim.Rejected} OR [ResponseNote] IS NOT NULL");
             t.HasCheckConstraint(
                 "CK_QualityClaim_Offered_Has_Offer",
-                $"[StatusId] NOT IN ({StatusIds.QualityClaim.OfferMade}, {StatusIds.QualityClaim.Accepted}, {StatusIds.QualityClaim.OfferDeclined}) OR [Offer] IS NOT NULL");
+                $"[StatusId] NOT IN ({StatusIds.QualityClaim.OfferMade}, {StatusIds.QualityClaim.Accepted}, {StatusIds.QualityClaim.OfferDeclined}, {StatusIds.QualityClaim.Resolved}) OR [Offer] IS NOT NULL");
             t.HasCheckConstraint("CK_QualityClaim_OfferAmount", "[OfferAmount] IS NULL OR [OfferAmount] > 0");
             t.HasCheckConstraint(
                 "CK_QualityClaim_Answered_By_Trader",
-                $"[StatusId] NOT IN ({StatusIds.QualityClaim.Accepted}, {StatusIds.QualityClaim.OfferDeclined}) OR [AnsweredAt] IS NOT NULL");
+                $"[StatusId] NOT IN ({StatusIds.QualityClaim.Accepted}, {StatusIds.QualityClaim.OfferDeclined}, {StatusIds.QualityClaim.Resolved}) OR [AnsweredAt] IS NOT NULL");
             t.HasCheckConstraint(
                 "CK_QualityClaim_Answered_Has_Response",
                 $"[StatusId] = {StatusIds.QualityClaim.AwaitingResponse} OR ([RespondedAt] IS NOT NULL AND [RespondedByAccountId] IS NOT NULL)");

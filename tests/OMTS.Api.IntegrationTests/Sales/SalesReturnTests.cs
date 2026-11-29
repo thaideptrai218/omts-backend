@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OMTS.Api.IntegrationTests.Cultivation;
 using OMTS.Api.IntegrationTests.Farming;
@@ -113,7 +114,7 @@ public class SalesReturnTests
     }
 
     [Fact]
-    public async Task The_return_of_a_paid_invoice_is_money_owed_back_for_the_accountant_to_pay()
+    public async Task The_return_of_a_paid_invoice_pays_the_money_back_with_a_voucher_at_once()
     {
         var (api, sale) = await StartAsync();
         using var _ = api;
@@ -124,21 +125,26 @@ public class SalesReturnTests
 
         var saved = await owner.ReturnedAsync(invoice.Id(), ReturnBody(invoice, "BackForSale"));
 
-        Assert.Equal((-300_000m, 300_000m), (saved.Money("debtAfter"), saved.Money("owedBack")));
-        Assert.Equal(-300_000m, await owner.CustomerDebtAsync(sale.CustomerId));
+        // All 300,000 was paid: the debt takes none of it and the whole value is paid back with a voucher, so nothing is owed back.
+        var salesReturn = saved.GetProperty("return");
+        Assert.Equal((0m, 0m), (saved.Money("debtAfter"), saved.Money("owedBack")));
+        Assert.Equal((0m, 300_000m), (salesReturn.Money("debtPart"), salesReturn.Money("refundPart")));
+        Assert.StartsWith("PT", salesReturn.Text("voucherCode"));
+        Assert.Equal(0m, await owner.CustomerDebtAsync(sale.CustomerId));
         var notices = await api.ReturnNoticesAsync(invoice.Id());
         var toOwner = Assert.Single(notices, n => n.Type == NotificationTypes.SalesReturnRecorded);
         Assert.Equal(sale.Owner.Account.Id, toOwner.RecipientAccountId);
         Assert.Equal("MSG-CLAIM-05", toOwner.MessageCode);
-        var toAccountant = Assert.Single(notices, n => n.Type == NotificationTypes.CustomerMoneyOwedBack && n.RecipientAccountId == accountant.Account.Id);
-        Assert.Equal(accountant.Account.Id, toAccountant.RecipientAccountId);
-        Assert.Equal("MSG-CLAIM-05", toAccountant.MessageCode);
-        Assert.Contains("Please pay the money back", toAccountant.Body);
+        Assert.DoesNotContain(notices, n => n.Type == NotificationTypes.CustomerMoneyOwedBack && n.RecipientAccountId == accountant.Account.Id);
 
-        // The invoice is covered by its return (BR-DEBT-05): paid, and the money goes back in DEBT-02.
+        // The invoice is covered by its return (BR-DEBT-05): paid.
         Assert.True((await owner.InvoiceAsync(invoice.Id())).GetProperty("debtEffect").GetProperty("isPaid").GetBoolean());
-        await (await accountant.Client.PayBackAsync(MoneyBody(sale.CustomerId, 300_000m))).ReadAsync(HttpStatusCode.Created);
+
+        // Cancelling the return cancels the voucher with it: the customer owes nothing and has been paid back nothing.
+        await owner.CancelSalesReturnAsync(salesReturn.Id(), CancelBody(salesReturn));
         Assert.Equal(0m, await owner.CustomerDebtAsync(sale.CustomerId));
+        var cancelled = await (await owner.GetSalesReturnAsync(salesReturn.Id())).ReadAsync(HttpStatusCode.OK);
+        Assert.Null(cancelled.TryGetProperty("voucherCode", out var voucherCode) && voucherCode.ValueKind != JsonValueKind.Null ? voucherCode.GetString() : null);
     }
 
     [Fact]
@@ -182,12 +188,12 @@ public class SalesReturnTests
 
         await (await owner.PostReturnAsync(invoice.Id(), ReturnBody(invoice, "BackForSale"))).ProblemAsync(HttpStatusCode.BadRequest, "MSG-GEN-01");
         var preview = await (await owner.PreviewReturnAsync(invoice.Id(), sale.CustomerId)).ReadAsync(HttpStatusCode.OK);
-        Assert.Equal((true, 0m, -300_000m), (preview.GetProperty("requiresCustomer").GetBoolean(), preview.Money("customerDebt"), preview.Money("debtAfter")));
+        Assert.Equal((true, 0m, 0m, 0m, 300_000m), (preview.GetProperty("requiresCustomer").GetBoolean(), preview.Money("customerDebt"), preview.Money("debtAfter"), preview.Money("debtPart"), preview.Money("refundPart")));
 
         var saved = await owner.ReturnedAsync(invoice.Id(), ReturnBody(invoice, "BackForSale").With("customerId", sale.CustomerId));
 
-        Assert.Equal(-300_000m, saved.Money("debtAfter"));
-        Assert.Equal(-300_000m, await owner.CustomerDebtAsync(sale.CustomerId));
+        Assert.Equal(0m, saved.Money("debtAfter"));
+        Assert.Equal(0m, await owner.CustomerDebtAsync(sale.CustomerId));
         var after = await owner.InvoiceAsync(invoice.Id());
         Assert.Equal(sale.CustomerId, after.GetProperty("customer").Id());
         Assert.All(await api.PaymentsOfAsync(invoice.Id()), p => Assert.Equal(sale.CustomerId, p.CustomerId));

@@ -137,6 +137,7 @@ public static class DependencyInjection
         services.AddScoped<IQualityClaimRepository, QualityClaimRepository>();
         services.AddScoped<IInvoiceSalesReturnCheck, InvoiceSalesReturnCheck>();
         services.AddScoped<ISalesReturnRepository, SalesReturnRepository>();
+        services.AddScoped<ISalesPriceAdjustmentRepository, SalesPriceAdjustmentRepository>();
         services.AddScoped<ISalesInvoiceRepository, SalesInvoiceRepository>();
         services.AddScoped<ISalesInvoiceSearchReader, SalesInvoiceSearchReader>();
         services.AddScoped<IOperationsDashboardQuery, OperationsDashboardQuery>();

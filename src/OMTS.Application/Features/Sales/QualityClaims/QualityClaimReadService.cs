@@ -25,8 +25,13 @@ public sealed class QualityClaimReadService(
         var zones = await zoneAccess.PermittedZonesAsync(PermissionFunctions.QualityClaims, PermissionAction.View, cancellationToken);
         var (items, total) = await claims.SearchAsync(zones, statusId, page, pageSize, cancellationToken);
         var nothing = total > 0 ? null : statusId is null ? UserMessages.NothingToShowYet : UserMessages.NoDataForFilters("filters");
-        return new QualityClaimsPage(items.Select(c => views.Row(c, forStaff: true)).ToList(), page, pageSize, total, nothing?.Text, nothing?.Code);
+        var counts = await claims.CountsAsync(zones, cancellationToken);
+        return new QualityClaimsPage(items.Select(c => views.Row(c, forStaff: true)).ToList(), page, pageSize, total, nothing?.Text, nothing?.Code, counts);
     }
+
+    /// <summary>The claims of the zones the caller views in each status, without the list: the badge of the menu (<c>awaitingResponse</c> waits for the Owner).</summary>
+    public async Task<QualityClaimCounts> CountsAsync(CancellationToken cancellationToken) =>
+        await claims.CountsAsync(await zoneAccess.PermittedZonesAsync(PermissionFunctions.QualityClaims, PermissionAction.View, cancellationToken), cancellationToken);
 
     /// <summary>The claim in a zone the caller may view claims of (GFR-02): another zone answers 403 MSG-GEN-08.</summary>
     public async Task<Result<QualityClaimView>> GetAsync(Guid claimId, CancellationToken cancellationToken)

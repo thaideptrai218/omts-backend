@@ -11,6 +11,8 @@ using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.Sales.Products;
+using OMTS.Application.Features.Sales.QualityClaims;
+using OMTS.Application.Features.Sales.Refunds;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Harvest;
 using OMTS.Domain.Entities.Sales;
@@ -21,12 +23,14 @@ namespace OMTS.Application.Features.Sales.Returns;
 /// <summary>
 /// CLAIM-03.3 – the Cooperative Owner cancels a sales return recorded by mistake, with a reason (the API lets the Owner only). It then counts nowhere (BR-CLAIM-03): not in the debt or the reports,
 /// its kg leave the lot figures and the product ledger (its Return rows are undone), the discarded lot is listed on the provenance page again and the invoice can be corrected or cancelled again.
-/// Each lot keeps its status, whatever happened to it since, so nothing is reopened or closed; a lot closed since still holds no stock, so its close is written again for the kg the reversal took off. Before the remaining kg of a lot goes below zero the Owner is warned (MSG-CLAIM-06). A cancellation sends no notification.
+/// The payment voucher of its refund is cancelled with it, so the debt is back as it was before the return, and a quality claim it carried out goes back from Resolved to Accepted. Each lot keeps its status, whatever happened to it since, so nothing is reopened or closed; a lot closed since still holds no stock, so its close is written again for the kg the reversal took off. Before the remaining kg of a lot goes below zero the Owner is warned (MSG-CLAIM-06). A cancellation sends no notification.
 /// </summary>
 public sealed class SalesReturnCancellationService(
     ISalesReturnRepository salesReturns,
     IHarvestLotSalesQuery lotSales,
     ProductStockLedger productLedger,
+    SalesRefundVouchers refundVouchers,
+    QualityClaimResolutions claimResolutions,
     SalesReturnViews views,
     ZoneAccessGuard zoneAccess,
     IStatusCatalog statusCatalog,
@@ -87,6 +91,12 @@ public sealed class SalesReturnCancellationService(
         salesReturn.CancelledAt = timeProvider.GetUtcNow();
         salesReturn.CancelledByAccountId = currentUser.AccountId;
         salesReturn.CancelReason = reason;
+        var voucher = await refundVouchers.CancelOfReturnAsync(salesReturn.Id, reason, cancellationToken);
+        if (salesReturn.QualityClaimId is { } claimId)
+        {
+            await claimResolutions.ReopenAsync(claimId, nameof(SalesReturn), salesReturn.Code, reason, cancellationToken);
+        }
+
         audit.Record(new AuditEntry(CancelledAction, SalesReturnRules.RecordType)
         {
             RecordId = salesReturn.Id,
@@ -94,7 +104,7 @@ public sealed class SalesReturnCancellationService(
             ZoneId = invoice.ZoneId,
             Reason = reason,
             Before = new { Status = statusCatalog.CodeOf(StatusIds.SalesReturn.Recorded) },
-            After = new { Status = statusCatalog.CodeOf(salesReturn.StatusId), salesReturn.InvoiceId, salesReturn.Value },
+            After = new { Status = statusCatalog.CodeOf(salesReturn.StatusId), salesReturn.InvoiceId, salesReturn.Value, salesReturn.DebtPart, salesReturn.RefundPart, CancelledVoucherCode = voucher?.Code },
         });
         await unitOfWork.SaveChangesAsync(cancellationToken);
         var view = await views.ViewAsync(salesReturn.Id, cancellationToken);

@@ -95,5 +95,8 @@ public static class DocumentSequenceKeys
 
     /// <summary>Sales returns, TL000123 (CLAIM-03 gives no prefix: PM default; TH is the purchase return's).</summary>
     public const string SalesReturn = "TL";
+
+    /// <summary>Price adjustments of quality claims, GG000123 (giảm giá).</summary>
+    public const string SalesPriceAdjustment = "GG";
 }
 

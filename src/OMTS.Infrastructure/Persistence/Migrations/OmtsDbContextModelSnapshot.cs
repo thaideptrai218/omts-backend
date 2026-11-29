@@ -5181,7 +5181,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             Code = "ACCEPTED",
                             DisplayName = "Accepted",
                             Group = "QUALITY_CLAIM",
-                            IsFinal = true,
+                            IsFinal = false,
                             SortOrder = 3
                         },
                         new
@@ -5201,6 +5201,15 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             Group = "QUALITY_CLAIM",
                             IsFinal = true,
                             SortOrder = 5
+                        },
+                        new
+                        {
+                            Id = 3706,
+                            Code = "RESOLVED",
+                            DisplayName = "Resolved",
+                            Group = "QUALITY_CLAIM",
+                            IsFinal = false,
+                            SortOrder = 6
                         },
                         new
                         {
@@ -7295,6 +7304,12 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("SalesOrderId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("SalesPriceAdjustmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SalesReturnId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("StatusId")
                         .HasColumnType("int");
 
@@ -7337,6 +7352,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("RecordedByAccountId");
 
                     b.HasIndex("SalesOrderId");
+
+                    b.HasIndex("SalesPriceAdjustmentId");
+
+                    b.HasIndex("SalesReturnId");
 
                     b.HasIndex("TransferInvoiceCode");
 
@@ -8283,13 +8302,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("QualityClaims", t =>
                         {
-                            t.HasCheckConstraint("CK_QualityClaim_Answered_By_Trader", "[StatusId] NOT IN (3703, 3705) OR [AnsweredAt] IS NOT NULL");
+                            t.HasCheckConstraint("CK_QualityClaim_Answered_By_Trader", "[StatusId] NOT IN (3703, 3705, 3706) OR [AnsweredAt] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_QualityClaim_Answered_Has_Response", "[StatusId] = 3701 OR ([RespondedAt] IS NOT NULL AND [RespondedByAccountId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_QualityClaim_OfferAmount", "[OfferAmount] IS NULL OR [OfferAmount] > 0");
 
-                            t.HasCheckConstraint("CK_QualityClaim_Offered_Has_Offer", "[StatusId] NOT IN (3704, 3703, 3705) OR [Offer] IS NOT NULL");
+                            t.HasCheckConstraint("CK_QualityClaim_Offered_Has_Offer", "[StatusId] NOT IN (3704, 3703, 3705, 3706) OR [Offer] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_QualityClaim_Rejected_Has_Note", "[StatusId] <> 3702 OR [ResponseNote] IS NOT NULL");
                         });
@@ -8616,6 +8635,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("InvoiceId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("PriceAdjustmentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -8626,6 +8648,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("CutDate");
 
                     b.HasIndex("EnteredByAccountId");
+
+                    b.HasIndex("PriceAdjustmentId");
 
                     b.HasIndex("InvoiceId", "CutDate");
 
@@ -8876,6 +8900,106 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesPriceAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("AdjustmentDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CancelledByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("DebtPart")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("RecordedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("RefundPart")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdjustmentDate");
+
+                    b.HasIndex("CancelledByAccountId");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("RecordedByAccountId");
+
+                    b.HasIndex(new[] { "ClaimId" }, "UX_SalesPriceAdjustments_Claim_Standing")
+                        .IsUnique()
+                        .HasFilter("[CancelledAt] IS NULL");
+
+                    b.ToTable("SalesPriceAdjustments", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesPriceAdjustment_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_SalesPriceAdjustment_Cancelled_Has_Reason", "[CancelledAt] IS NULL OR ([CancelReason] IS NOT NULL AND [CancelledByAccountId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_SalesPriceAdjustment_Parts_Make_Amount", "[DebtPart] >= 0 AND [RefundPart] >= 0 AND [DebtPart] + [RefundPart] = [Amount]");
+                        });
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesReturn", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8903,7 +9027,14 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal>("DebtPart")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
                     b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("QualityClaimId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Reason")
@@ -8913,6 +9044,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("RecordedByAccountId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("RefundPart")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
 
                     b.Property<DateOnly>("ReturnDate")
                         .HasColumnType("date");
@@ -8947,6 +9082,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("InvoiceId");
 
+                    b.HasIndex("QualityClaimId");
+
                     b.HasIndex("RecordedByAccountId");
 
                     b.HasIndex("ReturnDate");
@@ -8960,6 +9097,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("SalesReturns", t =>
                         {
                             t.HasCheckConstraint("CK_SalesReturn_Cancelled_Has_Reason", "[StatusId] <> 4102 OR ([CancelReason] IS NOT NULL AND [CancelledAt] IS NOT NULL AND [CancelledByAccountId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_SalesReturn_Parts_Make_Value", "[DebtPart] >= 0 AND [RefundPart] >= 0 AND [DebtPart] + [RefundPart] = [Value]");
 
                             t.HasCheckConstraint("CK_SalesReturn_Value_NotNegative", "[Value] >= 0");
                         });
@@ -11136,6 +11275,16 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SalesOrderId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("OMTS.Domain.Entities.Sales.SalesPriceAdjustment", "SalesPriceAdjustment")
+                        .WithMany()
+                        .HasForeignKey("SalesPriceAdjustmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Sales.SalesReturn", "SalesReturn")
+                        .WithMany()
+                        .HasForeignKey("SalesReturnId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Platform.Status", "Status")
                         .WithMany()
                         .HasForeignKey("StatusId")
@@ -11151,6 +11300,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("PaidBackForPayment");
 
                     b.Navigation("SalesOrder");
+
+                    b.Navigation("SalesPriceAdjustment");
+
+                    b.Navigation("SalesReturn");
 
                     b.Navigation("Status");
                 });
@@ -11569,7 +11722,14 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OMTS.Domain.Entities.Sales.SalesPriceAdjustment", "PriceAdjustment")
+                        .WithMany()
+                        .HasForeignKey("PriceAdjustmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Invoice");
+
+                    b.Navigation("PriceAdjustment");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesOrder", b =>
@@ -11671,6 +11831,44 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("VatRate");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesPriceAdjustment", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Sales.QualityClaim", "Claim")
+                        .WithMany()
+                        .HasForeignKey("ClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Sales.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Sales.SalesInvoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Claim");
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Invoice");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesReturn", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
@@ -11683,6 +11881,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("InvoiceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Sales.QualityClaim", "QualityClaim")
+                        .WithMany()
+                        .HasForeignKey("QualityClaimId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
                         .WithMany()
@@ -11697,6 +11900,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Invoice");
+
+                    b.Navigation("QualityClaim");
 
                     b.Navigation("Status");
                 });
