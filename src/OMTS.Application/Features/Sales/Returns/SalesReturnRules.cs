@@ -10,6 +10,10 @@ public static class SalesReturnRules
     public const string RecordType = nameof(SalesReturn);
     public const string ObjectName = "Sales return";
 
+    /// <summary>The lines with the default outcome of the request on every line that names none; null stays null.</summary>
+    public static IReadOnlyList<SalesReturnLineEntry?>? WithDefaultOutcome(IReadOnlyList<SalesReturnLineEntry?>? lines, SalesReturnOutcome? defaultOutcome) =>
+        defaultOutcome is null ? lines : lines?.Select(l => l is { Outcome: null } ? l with { Outcome = defaultOutcome } : l).ToList();
+
     /// <summary>The invalid fields (MSG-GEN-01); the lines are named by field, as each line has one choice.</summary>
     public static List<string> InvalidFields(string? reason, IReadOnlyList<SalesReturnLineEntry?>? lines, SalesInvoice invoice)
     {

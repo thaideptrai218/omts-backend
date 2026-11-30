@@ -19,6 +19,10 @@ internal sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesR
         builder.Property(x => x.Reason).HasMaxLength(Lengths.Reason);
         builder.Property(x => x.CancelReason).HasMaxLength(Lengths.Reason);
         builder.Property(x => x.Value).HasPrecision(18, 0);
+        builder.Property(x => x.DebtPart).HasPrecision(18, 0);
+        builder.Property(x => x.RefundPart).HasPrecision(18, 0);
+        builder.HasOne(x => x.QualityClaim).WithMany().HasForeignKey(x => x.QualityClaimId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasIndex(x => x.QualityClaimId);
 
         // BR-CLAIM-03: at most one return that is not cancelled per invoice; a Cancelled one leaves the invoice free for a new one.
         builder.HasIndex(x => x.InvoiceId, "UX_SalesReturns_Invoice_Recorded")
@@ -31,6 +35,8 @@ internal sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesR
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_SalesReturn_Value_NotNegative", "[Value] >= 0");
+            // The value is taken off the debt or paid back, nothing else.
+            t.HasCheckConstraint("CK_SalesReturn_Parts_Make_Value", "[DebtPart] >= 0 AND [RefundPart] >= 0 AND [DebtPart] + [RefundPart] = [Value]");
             t.HasCheckConstraint(
                 "CK_SalesReturn_Cancelled_Has_Reason",
                 $"[StatusId] <> {StatusIds.SalesReturn.Cancelled} OR ([CancelReason] IS NOT NULL AND [CancelledAt] IS NOT NULL AND [CancelledByAccountId] IS NOT NULL)");

@@ -25,11 +25,11 @@ public static class SalesReturnTestKit
 
     public static Task<HttpResponseMessage> GetSalesReturnAsync(this HttpClient client, Guid returnId) => client.GetAsync($"/api/sales-returns/{returnId}");
 
-    /// <summary>A body taking back every line of <paramref name="invoice"/>; one outcome per line in order, the last repeated.</summary>
+    /// <summary>A body taking back every line of <paramref name="invoice"/>; one outcome per line in order, the last repeated. It always names a cash refund: the server reads it only when something is paid back.</summary>
     public static Dictionary<string, object?> ReturnBody(JsonElement invoice, params string[] outcomes)
     {
         var lines = invoice.GetProperty("lines").EnumerateArray().Select((l, i) => new { invoiceLineId = l.Id(), outcome = outcomes[Math.Min(i, outcomes.Length - 1)] }).ToList();
-        return new Dictionary<string, object?> { ["reason"] = ReturnReason, ["lines"] = lines, ["rowVersion"] = invoice.Text("rowVersion") };
+        return new Dictionary<string, object?> { ["reason"] = ReturnReason, ["lines"] = lines, ["rowVersion"] = invoice.Text("rowVersion"), ["refund"] = new { method = "Cash" } };
     }
 
     public static async Task<JsonElement> ReturnedAsync(this HttpClient client, Guid invoiceId, object body) =>

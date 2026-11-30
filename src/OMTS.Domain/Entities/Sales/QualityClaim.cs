@@ -7,8 +7,9 @@ namespace OMTS.Domain.Entities.Sales;
 
 /// <summary>
 /// A quality problem a trader reports in the app on one sales invoice (CLAIM-01, BR-CLAIM-01). It is on the whole invoice and records no kg. The Cooperative Owner responds once
-/// (CLAIM-02, BR-CLAIM-02): a rejection, or an offer of a return or a price cut that the trader accepts or declines (PM answer 12/11). Neither changes the invoice or the customer debt; the
-/// return or price cut that follows an accepted offer is not linked to the claim.
+/// (CLAIM-02, BR-CLAIM-02): a rejection, or an offer of a return or a price cut that the trader accepts or declines (PM answer 12/11). The offer itself changes neither the invoice nor the customer debt; the
+/// return (<see cref="SalesReturn.QualityClaimId"/>) or the price adjustment (<see cref="SalesPriceAdjustment.ClaimId"/>) that carries out an accepted offer links back to the claim and moves it from
+/// Accepted to Resolved; cancelling it moves the claim back to Accepted.
 /// </summary>
 public class QualityClaim : AuditableEntity, IHasStatus
 {

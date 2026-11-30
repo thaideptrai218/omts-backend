@@ -143,7 +143,7 @@ public class SalesReturnSqlServerTests
 
         // A second standing row, bypassing the service, is refused by the filtered unique index.
         var duplicate = () => setup.Host.QueryAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO SalesReturns (Id, Code, InvoiceId, ReturnDate, Reason, Value, RecordedByAccountId, StatusId, CreatedAt) SELECT NEWID(), N'TL-DEMO', InvoiceId, ReturnDate, Reason, Value, RecordedByAccountId, {StatusIds.SalesReturn.Recorded}, CreatedAt FROM SalesReturns WHERE InvoiceId = {invoice.Id()}"));
+            $"INSERT INTO SalesReturns (Id, Code, InvoiceId, ReturnDate, Reason, Value, DebtPart, RefundPart, RecordedByAccountId, StatusId, CreatedAt) SELECT NEWID(), N'TL-DEMO', InvoiceId, ReturnDate, Reason, Value, Value, 0, RecordedByAccountId, {StatusIds.SalesReturn.Recorded}, CreatedAt FROM SalesReturns WHERE InvoiceId = {invoice.Id()}"));
         await Assert.ThrowsAnyAsync<Exception>(duplicate);
 
         await setup.Owner.CancelSalesReturnAsync(saved.GetProperty("return").Id(), CancelBody(saved.GetProperty("return")));

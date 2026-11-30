@@ -63,9 +63,10 @@ internal static class StatusCatalogSeed
         // STD-QUALITY-CLAIM: a response cannot be changed (BR-CLAIM-02).
         NewStatus(S.QualityClaim.AwaitingResponse, G.QualityClaim, "AWAITING_RESPONSE", "Awaiting response"),
         NewStatus(S.QualityClaim.Rejected, G.QualityClaim, "REJECTED", "Rejected", final: true),
-        NewStatus(S.QualityClaim.Accepted, G.QualityClaim, "ACCEPTED", "Accepted", final: true),
+        NewStatus(S.QualityClaim.Accepted, G.QualityClaim, "ACCEPTED", "Accepted"),
         NewStatus(S.QualityClaim.OfferMade, G.QualityClaim, "OFFER_MADE", "Offer made"),
         NewStatus(S.QualityClaim.OfferDeclined, G.QualityClaim, "OFFER_DECLINED", "Offer declined", final: true),
+        NewStatus(S.QualityClaim.Resolved, G.QualityClaim, "RESOLVED", "Resolved"),
 
         NewStatus(S.Payroll.Draft, G.Payroll, "DRAFT", "Draft"),
         NewStatus(S.Payroll.Finalized, G.Payroll, "FINALIZED", "Finalized", final: true),

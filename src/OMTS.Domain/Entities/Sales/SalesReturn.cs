@@ -32,6 +32,18 @@ public class SalesReturn : AuditableEntity, IHasStatus
     /// <summary>The total of the invoice at its latest values when the return was recorded (BR-CLAIM-03), whole VND. The invoice is locked while the return stands, so this is its total.</summary>
     public decimal Value { get; set; }
 
+    /// <summary>
+    /// The part of <see cref="Value"/> taken off what the customer owed at that moment; <see cref="Value"/> less <see cref="RefundPart"/>. A return recorded before refunds existed has all its value here.
+    /// </summary>
+    public decimal DebtPart { get; set; }
+
+    /// <summary>The part of <see cref="Value"/> paid back to the customer with a payment voucher (a <see cref="CustomerPayment"/> of kind PaidBack naming this return); 0 when none.</summary>
+    public decimal RefundPart { get; set; }
+
+    /// <summary>The quality claim whose accepted return offer this return carries out; null for a return made without a claim.</summary>
+    public Guid? QualityClaimId { get; set; }
+    public QualityClaim? QualityClaim { get; set; }
+
     public Guid RecordedByAccountId { get; set; }
 
     public int StatusId { get; set; } = StatusIds.SalesReturn.Recorded;

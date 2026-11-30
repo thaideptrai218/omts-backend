@@ -60,9 +60,11 @@ using OMTS.Application.Features.Sales.Disposals;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Application.Features.Sales.Orders;
+using OMTS.Application.Features.Sales.PriceAdjustments;
 using OMTS.Application.Features.Sales.Products;
 using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Application.Features.Sales.QualityClaims;
+using OMTS.Application.Features.Sales.Refunds;
 using OMTS.Application.Features.Sales.Returns;
 using OMTS.Application.Features.Verification;
 using OMTS.Application.Features.Auth;
@@ -401,9 +403,15 @@ public static class DependencyInjection
         services.AddScoped<QualityClaimSubmissionService>();
         services.AddScoped<QualityClaimResponseService>();
         services.AddScoped<QualityClaimAnswerService>();
+        services.AddScoped<QualityClaimResolutions>();
+        // The money of a return or a claim price cut: the debt first, the rest paid back with a voucher
+        services.AddScoped<SalesRefundVouchers>();
+        services.AddScoped<SalesPriceAdjustmentViews>();
+        services.AddScoped<SalesPriceAdjustmentService>();
         // CLAIM-03 sales returns
         services.AddScoped<SalesReturnGuard>();
         services.AddScoped<SalesReturnLots>();
+        services.AddScoped<SalesReturnMoney>();
         services.AddScoped<SalesReturnNotifications>();
         services.AddScoped<SalesReturnViews>();
         services.AddScoped<SalesReturnListService>();

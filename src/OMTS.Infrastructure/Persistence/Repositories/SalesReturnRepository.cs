@@ -14,6 +14,7 @@ internal sealed class SalesReturnRepository(OmtsDbContext db) : ISalesReturnRepo
             .Include(r => r.Lines).ThenInclude(l => l.HarvestLot).ThenInclude(l => l.Raft)
             .Include(r => r.Lines).ThenInclude(l => l.HarvestLot).ThenInclude(l => l.ProductLines)
             .Include(r => r.Invoice).ThenInclude(i => i.Customer)
+            .Include(r => r.QualityClaim)
             .FirstOrDefaultAsync(r => r.Id == returnId, cancellationToken);
 
     public Task<SalesReturn?> GetDetailAsync(Guid returnId, CancellationToken cancellationToken) =>
@@ -23,6 +24,7 @@ internal sealed class SalesReturnRepository(OmtsDbContext db) : ISalesReturnRepo
             .Include(r => r.Invoice).ThenInclude(i => i.Customer)
             .Include(r => r.Invoice).ThenInclude(i => i.Zone)
             .Include(r => r.Invoice).ThenInclude(i => i.SalesOrder)
+            .Include(r => r.QualityClaim)
             .FirstOrDefaultAsync(r => r.Id == returnId, cancellationToken);
 
     public async Task<(IReadOnlyList<SalesReturnListRow> Rows, int Total, SalesReturnSums Totals)> SearchAsync(

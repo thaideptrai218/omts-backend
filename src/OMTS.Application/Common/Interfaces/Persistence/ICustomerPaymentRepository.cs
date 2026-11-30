@@ -5,6 +5,9 @@ namespace OMTS.Application.Common.Interfaces.Persistence;
 /// <summary>The cash a collector holds that is still Awaiting confirmation: <paramref name="Count"/> payments, <paramref name="OverdueCount"/> of them older than the limit, their sum and the oldest time.</summary>
 public sealed record AwaitingCashSummary(int Count, int OverdueCount, decimal Amount, DateTimeOffset? OldestPaidAt);
 
+/// <summary>The payment voucher of a refund that stands, as the views name it.</summary>
+public sealed record RefundVoucherRef(Guid Id, string Code);
+
 /// <summary>The customer payments of DEBT-02 (BR-DEBT-03), with their customer profile and the invoice they came with.</summary>
 public interface ICustomerPaymentRepository
 {
@@ -62,6 +65,18 @@ public interface ICustomerPaymentRepository
     /// before <paramref name="overdueBefore"/>, their sum and the time of the oldest.
     /// </summary>
     Task<AwaitingCashSummary> AwaitingCashOfAsync(Guid collectorAccountId, DateTimeOffset overdueBefore, CancellationToken cancellationToken);
+
+    /// <summary>The voucher of the refund of a sales return that is not cancelled, read only; null when none.</summary>
+    Task<RefundVoucherRef?> GetRefundVoucherOfReturnAsync(Guid salesReturnId, CancellationToken cancellationToken);
+
+    /// <summary>The voucher of the refund of a price adjustment that is not cancelled, read only; null when none.</summary>
+    Task<RefundVoucherRef?> GetRefundVoucherOfAdjustmentAsync(Guid priceAdjustmentId, CancellationToken cancellationToken);
+
+    /// <summary>The money paid back for a sales return that is not cancelled, tracked: at most one. Null when the return paid nothing back.</summary>
+    Task<CustomerPayment?> GetRefundOfReturnForEditAsync(Guid salesReturnId, CancellationToken cancellationToken);
+
+    /// <summary>The money paid back for a price adjustment that is not cancelled, tracked: at most one. Null when the adjustment paid nothing back.</summary>
+    Task<CustomerPayment?> GetRefundOfAdjustmentForEditAsync(Guid priceAdjustmentId, CancellationToken cancellationToken);
 
     /// <summary>True when money paid back that is not cancelled stands for this payment (it settled the payment, DEBT-02.6).</summary>
     Task<bool> HasMoneyPaidBackAsync(Guid paymentId, CancellationToken cancellationToken);

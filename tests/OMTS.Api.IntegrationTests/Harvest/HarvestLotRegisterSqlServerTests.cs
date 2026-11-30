@@ -144,7 +144,7 @@ public class HarvestLotRegisterSqlServerTests
 
     private static SalesReturn Return(FarmingSqlServerHost host, SalesInvoice invoice, Guid lotId, decimal kg, SalesReturnOutcome outcome, decimal discarded, int statusId) => new()
     {
-        Code = "TL" + AcsTestKit.NewCode(), Invoice = invoice, ReturnDate = Today, Reason = "Test", Value = 1_000m, RecordedByAccountId = host.Owner.Account.Id, StatusId = statusId,
+        Code = "TL" + AcsTestKit.NewCode(), Invoice = invoice, ReturnDate = Today, Reason = "Test", Value = 1_000m, DebtPart = 1_000m, RecordedByAccountId = host.Owner.Account.Id, StatusId = statusId,
         CancelledAt = statusId == StatusIds.SalesReturn.Cancelled ? DateTimeOffset.UtcNow : null, CancelReason = statusId == StatusIds.SalesReturn.Cancelled ? "Mistake" : null,
         CancelledByAccountId = statusId == StatusIds.SalesReturn.Cancelled ? host.Owner.Account.Id : null,
         Lines = [new SalesReturnLine { InvoiceLineId = invoice.Lines.First().Id, HarvestLotId = lotId, ReturnedKg = kg, Outcome = outcome, DiscardedKg = discarded }],

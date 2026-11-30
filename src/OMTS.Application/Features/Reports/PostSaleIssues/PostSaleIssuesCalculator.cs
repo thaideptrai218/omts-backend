@@ -135,7 +135,7 @@ public static class PostSaleIssuesCalculator
     {
         StatusIds.QualityClaim.AwaitingResponse => "awaitingResponse",
         StatusIds.QualityClaim.Rejected => "rejected",
-        StatusIds.QualityClaim.Accepted => "accepted",
+        StatusIds.QualityClaim.Accepted or StatusIds.QualityClaim.Resolved => "accepted",
         _ => null,
     };
 
@@ -154,7 +154,7 @@ public static class PostSaleIssuesCalculator
                     claims++;
                     awaiting += e.ClaimStatusId == StatusIds.QualityClaim.AwaitingResponse ? 1 : 0;
                     rejected += e.ClaimStatusId == StatusIds.QualityClaim.Rejected ? 1 : 0;
-                    accepted += e.ClaimStatusId == StatusIds.QualityClaim.Accepted ? 1 : 0;
+                    accepted += e.ClaimStatusId is StatusIds.QualityClaim.Accepted or StatusIds.QualityClaim.Resolved ? 1 : 0;
                     break;
                 case PostSaleEventType.Return:
                     returns++;

@@ -138,6 +138,7 @@ public static class DependencyInjection
         services.AddScoped<IQualityClaimRepository, QualityClaimRepository>();
         services.AddScoped<IInvoiceSalesReturnCheck, InvoiceSalesReturnCheck>();
         services.AddScoped<ISalesReturnRepository, SalesReturnRepository>();
+        services.AddScoped<ISalesPriceAdjustmentRepository, SalesPriceAdjustmentRepository>();
         services.AddScoped<ISalesInvoiceRepository, SalesInvoiceRepository>();
         services.AddScoped<ISalesInvoiceSearchReader, SalesInvoiceSearchReader>();
         services.AddScoped<IOperationsDashboardQuery, OperationsDashboardQuery>();
@@ -486,6 +487,7 @@ public static class DependencyInjection
                 PaymentProviderOptions.FakeProvider when provider.GetRequiredService<IHostEnvironment>().IsDevelopment() =>
                     provider.GetRequiredService<FakePaymentNotificationService>(),
                 PaymentProviderOptions.FakeProvider or PaymentProviderOptions.NoneProvider => new UnconfiguredPaymentNotificationService(),
+                PaymentProviderOptions.PayOsProvider => ActivatorUtilities.CreateInstance<PayOsPaymentNotificationService>(provider),
                 var other => throw UnknownProvider(PaymentProviderOptions.SectionName, other),
             };
         });
@@ -498,7 +500,7 @@ public static class DependencyInjection
             {
                 PaymentProviderOptions.FakeProvider when provider.GetRequiredService<IHostEnvironment>().IsDevelopment() =>
                     provider.GetRequiredService<FakeBankNotificationParser>(),
-                PaymentProviderOptions.FakeProvider or PaymentProviderOptions.NoneProvider => new UnconfiguredBankNotificationParser(),
+                PaymentProviderOptions.FakeProvider or PaymentProviderOptions.NoneProvider or PaymentProviderOptions.PayOsProvider => new UnconfiguredBankNotificationParser(),
                 var other => throw UnknownProvider(PaymentProviderOptions.SectionName, other),
             };
         });

@@ -23,5 +23,8 @@ public static class SalesDocumentCodes
     /// <summary>TL000123, a sales return (CLAIM-03 gives no prefix: PM default).</summary>
     public static string ReturnCode(long number) => Code(DocumentSequenceKeys.SalesReturn, number);
 
+    /// <summary>GG000123, the price adjustment of a quality claim.</summary>
+    public static string PriceAdjustmentCode(long number) => Code(DocumentSequenceKeys.SalesPriceAdjustment, number);
+
     private static string Code(string prefix, long number) => $"{prefix}{number.ToString("000000", CultureInfo.InvariantCulture)}";
 }
