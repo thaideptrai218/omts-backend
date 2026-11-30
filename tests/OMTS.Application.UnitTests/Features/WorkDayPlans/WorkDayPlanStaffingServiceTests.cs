@@ -103,6 +103,13 @@ public sealed class WorkDayPlanStaffingServiceTests
 
     private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
 
+    /// <summary>A staff account with no right on work: the account of an employee profile, answering its own invitations.</summary>
+    private static AccountAccess Worker(Employee employee)
+    {
+        employee.AccountId ??= Guid.NewGuid();
+        return new(employee.AccountId.Value, SubjectType.Staff, false, true, []);
+    }
+
     private static AccountAccess Manager(Guid zoneId) => new(
         Guid.NewGuid(), SubjectType.Staff, false, true,
         [new ZoneGrant(zoneId, Guid.NewGuid(), FixedRoles.ZoneManager.Code, FixedRoles.ZoneManager.Name, FixedRoles.ZoneManager.GrantedPermissions)]);
@@ -159,6 +166,7 @@ public sealed class WorkDayPlanStaffingServiceTests
                 return null;
             };
             h["ListMembersOnDayAsync"] = _ => (IReadOnlyList<WorkDayPlanMember>)new List<WorkDayPlanMember>();
+            h["ListPlansOfEmployeeAsync"] = a => (IReadOnlyList<WorkDayPlan>)(f.Plan.WorkDate >= (DateOnly)a[1]! && f.Plan.Members.Any(m => m.EmployeeId == (Guid)a[0]!) ? [f.Plan] : []);
             h["VoucherCodesAsync"] = _ => (IReadOnlyDictionary<Guid, string>)new Dictionary<Guid, string>();
             h["RecordsOfAsync"] = _ => (IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>)f.Records;
             h["ListPlanIdsWithOverdueInvitationsAsync"] = _ => (IReadOnlyList<Guid>)new List<Guid> { f.Plan.Id };
@@ -171,7 +179,11 @@ public sealed class WorkDayPlanStaffingServiceTests
         var settler = new WorkDayPlanSettler(notifier, audit, uow, user, clock);
         var staffing = new WorkDayPlanStaffingService(
             plansStub, f.Store, f.Store,
-            StubProxy.Create<IEmployeeRepository>(h => h["GetForEditAsync"] = a => employees.FirstOrDefault(e => e.Id == (Guid)a[0]!)),
+            StubProxy.Create<IEmployeeRepository>(h =>
+            {
+                h["GetForEditAsync"] = a => employees.FirstOrDefault(e => e.Id == (Guid)a[0]!);
+                h["GetByAccountIdAsync"] = a => employees.FirstOrDefault(e => e.AccountId == (Guid)a[0]!);
+            }),
             StubProxy.Create<IEmployeeRequestRepository>(_ => { }),
             StubProxy.Create<IJobTypeRepository>(h => h["FindInUseByPlanKindAsync"] = _ => f.Job),
             new EmployeeCallerAccess(user, permissions, clock), work, access, views, settler, notifier, payPeriods,
@@ -397,6 +409,139 @@ public sealed class WorkDayPlanStaffingServiceTests
 
         Assert.Single(f.Plan.Members);
         Assert.Equal((WorkDayMemberState.Invited, Now.AddMinutes(15)), (expired.State, expired.Deadline));
+    }
+
+    // ---- The invited employee answers in the app ----
+
+    private static AnswerWorkDayInvitationRequest Accept() => new(true, null);
+
+    [Fact]
+    public async Task An_invited_employee_who_accepts_gets_the_assignment_of_the_day_and_the_person_in_charge_is_told()
+    {
+        var f = new Fixture(required: 2);
+        var lan = f.Invited(f.Lan);
+
+        var result = await Build(f, Worker(f.Lan)).Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+
+        Assert.True(result.IsSuccess);
+        var assignment = Assert.Single(f.Store.Rows);
+        Assert.Equal((f.Lan.Id, Tomorrow, f.Raft.Id, f.Job.Id, f.Plan.Id), (assignment.EmployeeId, assignment.Date, assignment.RaftId, assignment.JobTypeId, assignment.WorkDayPlanId));
+        Assert.Equal((WorkDayMemberState.Accepted, assignment.Id), (lan.State, lan.WorkAssignmentId));
+        Assert.Equal((WorkDayMemberState.Accepted, false, f.Plan.Code), (result.Value!.State, result.Value.CanAnswer, result.Value.PlanCode));
+        Assert.Equal(WorkDayPlanStatus.Staffing, f.Plan.Status);
+        Assert.Single(f.Notices, n => n.Contains("Có người nhận việc"));
+        Assert.Single(f.Audit.Added, e => e.Action == "WorkDayPlan.MemberAccepted");
+        Assert.Equal(1, f.Saves);
+    }
+
+    [Fact]
+    public async Task The_acceptance_that_fills_the_plan_ends_the_other_invitations_and_only_says_the_plan_is_full()
+    {
+        var f = new Fixture(required: 1);
+        f.Invited(f.Lan);
+        f.Minh.AccountId = Guid.NewGuid();
+        var minh = f.Invited(f.Minh);
+
+        var result = await Build(f, Worker(f.Lan)).Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+
+        Assert.Equal(WorkDayMemberState.Accepted, result.Value!.State);
+        Assert.Equal((WorkDayPlanStatus.Ready, WorkDayMemberState.Unsuccessful), (f.Plan.Status, minh.State));
+        Assert.Contains(f.Notices, n => n.Contains("Đã đủ người"));
+        Assert.Contains(f.Notices, n => n.Contains("Lời mời không thành công"));
+        Assert.DoesNotContain(f.Notices, n => n.Contains("Có người nhận việc"));
+    }
+
+    [Fact]
+    public async Task Declining_keeps_the_reason_and_gives_no_assignment()
+    {
+        var f = new Fixture(required: 1);
+        var lan = f.Invited(f.Lan);
+
+        var result = await Build(f, Worker(f.Lan)).Staffing.AnswerAsync(f.Plan.Id, new AnswerWorkDayInvitationRequest(false, "  Bận việc nhà "), default);
+
+        Assert.Equal((WorkDayMemberState.Declined, "Bận việc nhà"), (lan.State, lan.Reason));
+        Assert.Equal(WorkDayMemberState.Declined, result.Value!.State);
+        Assert.Empty(f.Store.Rows);
+        Assert.Equal(WorkDayPlanStatus.Staffing, f.Plan.Status);
+        Assert.Single(f.Notices, n => n.Contains("Có người từ chối"));
+    }
+
+    [Fact]
+    public async Task An_answer_after_the_deadline_ends_the_invitation_as_unsuccessful_without_an_assignment()
+    {
+        var f = new Fixture(required: 1);
+        var lan = f.Invited(f.Lan, Now.AddMinutes(-1));
+
+        var result = await Build(f, Worker(f.Lan)).Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal((WorkDayMemberState.Unsuccessful, WorkDayMemberState.Unsuccessful), (lan.State, result.Value!.State));
+        Assert.Empty(f.Store.Rows);
+        Assert.Empty(f.Notices);
+        Assert.Equal(1, f.Saves);
+    }
+
+    [Fact]
+    public async Task The_same_answer_again_changes_nothing_and_another_answer_is_refused()
+    {
+        var f = new Fixture(required: 2);
+        f.Invited(f.Lan);
+        var services = Build(f, Worker(f.Lan));
+        await services.Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+
+        var again = await services.Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+        var changed = await services.Staffing.AnswerAsync(f.Plan.Id, new AnswerWorkDayInvitationRequest(false, null), default);
+
+        Assert.Equal(WorkDayMemberState.Accepted, again.Value!.State);
+        Assert.Equal((MessageCodes.Gen09, "NOT_PENDING"), (changed.Error!.Message.Code, changed.Error.Details!["reasonCode"]));
+        Assert.Single(f.Store.Rows);
+        Assert.Equal(1, f.Saves);
+    }
+
+    [Fact]
+    public async Task An_employee_answers_only_their_own_place_and_an_account_without_a_profile_cannot_answer()
+    {
+        var f = new Fixture(required: 1);
+        var lan = f.Invited(f.Lan);
+
+        var other = await Build(f, Worker(f.Minh)).Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+        var nobody = await Build(f, Owner()).Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+        var noAnswer = await Build(f, Worker(f.Lan)).Staffing.AnswerAsync(f.Plan.Id, new AnswerWorkDayInvitationRequest(null, null), default);
+
+        Assert.Equal((ErrorKind.NotFound, ErrorKind.Forbidden, ErrorKind.Validation), (other.Error!.Kind, nobody.Error!.Kind, noAnswer.Error!.Kind));
+        Assert.Equal(WorkDayMemberState.Invited, lan.State);
+        Assert.Empty(f.Store.Rows);
+    }
+
+    [Fact]
+    public async Task An_employee_who_already_works_elsewhere_that_day_is_sent_to_the_person_in_charge()
+    {
+        var f = new Fixture(required: 1);
+        var lan = f.Invited(f.Lan);
+        f.Store.Add(new WorkAssignment { EmployeeId = f.Lan.Id, Date = Tomorrow, RaftId = f.OtherRaft.Id, ZoneId = f.Zone.Id, JobTypeId = f.Job.Id });
+
+        var result = await Build(f, Worker(f.Lan)).Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+
+        Assert.Equal("BUSY_ELSEWHERE", result.Error!.Details!["reasonCode"]);
+        Assert.Equal(WorkDayMemberState.Invited, lan.State);
+        Assert.Equal(f.OtherRaft.Id, f.Store.Rows.Single().RaftId);
+        Assert.Equal(0, f.Saves);
+    }
+
+    [Fact]
+    public async Task The_employee_lists_their_invitations_with_whether_they_can_still_answer()
+    {
+        var f = new Fixture(required: 1);
+        f.Invited(f.Lan);
+        var services = Build(f, Worker(f.Lan));
+
+        var waiting = Assert.Single((await services.Staffing.MyInvitationsAsync(default)).Value!);
+        Assert.Equal((f.Plan.Id, WorkDayMemberState.Invited, true, "Quản lý vùng", f.Raft.Code), (waiting.PlanId, waiting.State, waiting.CanAnswer, waiting.Responsible.Name, waiting.Raft!.Code));
+
+        await services.Staffing.AnswerAsync(f.Plan.Id, Accept(), default);
+        var answered = Assert.Single((await services.Staffing.MyInvitationsAsync(default)).Value!);
+        Assert.Equal((WorkDayMemberState.Accepted, false), (answered.State, answered.CanAnswer));
+        Assert.Empty((await Build(f, Worker(f.Minh)).Staffing.MyInvitationsAsync(default)).Value!);
     }
 
     // ---- Expiry ----

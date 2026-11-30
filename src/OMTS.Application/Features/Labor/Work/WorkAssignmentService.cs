@@ -95,8 +95,22 @@ public sealed class WorkAssignmentService(
     /// <see cref="AssignAsync"/>: an open pay period, nobody checked in, and a person already on another raft (or on another plan) that day moved only with <paramref name="moveExisting"/> (MSG-LABOR-06). Nothing is saved:
     /// the caller adds its own audit record and saves once. Returns the assignment each person has for the plan.
     /// </summary>
-    public async Task<Result<IReadOnlyDictionary<Guid, WorkAssignment>>> StagePlanCrewAsync(
-        WorkDayPlan plan, Guid jobTypeId, IReadOnlyList<Guid> employeeIds, bool moveExisting, CancellationToken cancellationToken)
+    public Task<Result<IReadOnlyDictionary<Guid, WorkAssignment>>> StagePlanCrewAsync(
+        WorkDayPlan plan, Guid jobTypeId, IReadOnlyList<Guid> employeeIds, bool moveExisting, CancellationToken cancellationToken) =>
+        StageCrewAsync(plan, jobTypeId, employeeIds, moveExisting, true, cancellationToken);
+
+    /// <summary>
+    /// An invited employee accepted the invitation of a work-day plan: they get the assignment of the plan's day by the same rules as <see cref="StagePlanCrewAsync"/>, without the WORK_ASSIGNMENTS right of the caller,
+    /// since the person in charge chose them when inviting. Nobody is moved from other work of the day (MSG-LABOR-06). Nothing is saved.
+    /// </summary>
+    public async Task<Result<WorkAssignment>> StageAcceptedInvitationAsync(WorkDayPlan plan, Guid jobTypeId, Guid employeeId, CancellationToken cancellationToken)
+    {
+        var staged = await StageCrewAsync(plan, jobTypeId, [employeeId], false, false, cancellationToken);
+        return staged.IsSuccess ? staged.Value![employeeId] : staged.Error!;
+    }
+
+    private async Task<Result<IReadOnlyDictionary<Guid, WorkAssignment>>> StageCrewAsync(
+        WorkDayPlan plan, Guid jobTypeId, IReadOnlyList<Guid> employeeIds, bool moveExisting, bool checkRight, CancellationToken cancellationToken)
     {
         if (employeeIds.Count is < 1 or > MaxEmployees || employeeIds.Distinct().Count() != employeeIds.Count || employeeIds.Any(i => i == Guid.Empty))
         {
@@ -108,7 +122,7 @@ public sealed class WorkAssignmentService(
             return AppError.Invalid("Date (today or later)");
         }
 
-        var chosen = await ChooseAsync(plan.RaftId, plan.ZoneId, jobTypeId, PermissionAction.Create, cancellationToken);
+        var chosen = await ChooseAsync(plan.RaftId, plan.ZoneId, jobTypeId, checkRight ? PermissionAction.Create : null, cancellationToken);
         if (!chosen.IsSuccess)
         {
             return chosen.Error!;
@@ -519,8 +533,11 @@ public sealed class WorkAssignmentService(
     private static Place PlaceOf(WorkAssignment a) =>
         new(a.ZoneId, a.Raft, a.Raft?.Code ?? $"{a.Zone.Code} (zone)");
 
-    /// <summary>The raft In Use (or, with no raft, the zone In Use) the caller may act in, and the job type In Use (GBR-01, BR-FARM-08).</summary>
-    private async Task<Result<(Place Place, JobType JobType)>> ChooseAsync(Guid? raftId, Guid? zoneId, Guid jobTypeId, PermissionAction action, CancellationToken cancellationToken)
+    /// <summary>
+    /// The raft In Use (or, with no raft, the zone In Use) the caller may act in, and the job type In Use (GBR-01, BR-FARM-08). A null <paramref name="action"/> skips the right of the caller (an employee accepting an
+    /// invitation).
+    /// </summary>
+    private async Task<Result<(Place Place, JobType JobType)>> ChooseAsync(Guid? raftId, Guid? zoneId, Guid jobTypeId, PermissionAction? action, CancellationToken cancellationToken)
     {
         Place place;
         if (raftId is { } rid)
@@ -531,7 +548,7 @@ public sealed class WorkAssignmentService(
                 return AppError.Invalid("Raft");
             }
 
-            if (!await zones.AllowsAsync(PermissionFunctions.WorkAssignments, action, raft.ZoneId, cancellationToken))
+            if (action is { } right && !await zones.AllowsAsync(PermissionFunctions.WorkAssignments, right, raft.ZoneId, cancellationToken))
             {
                 return AppError.Forbidden;
             }
@@ -551,7 +568,7 @@ public sealed class WorkAssignmentService(
                 return AppError.Invalid("Raft");
             }
 
-            if (!await zones.AllowsAsync(PermissionFunctions.WorkAssignments, action, zone.Id, cancellationToken))
+            if (action is { } right && !await zones.AllowsAsync(PermissionFunctions.WorkAssignments, right, zone.Id, cancellationToken))
             {
                 return AppError.Forbidden;
             }

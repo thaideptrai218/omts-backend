@@ -37,6 +37,15 @@ public sealed class WorkDayPlanNotifier(INotificationDispatcher notifications)
         Send(employeeAccountIds, NotificationTypes.WorkDayPlanInvited, "Lời mời không thành công", plan,
             $"{Head(plan)} đã đủ người nên lời mời của bạn không thành công.", cancellationToken);
 
+    /// <summary>An invited employee answered in the app; the person in charge hears it with what is still missing. Not sent when the answer filled the plan: "Đã đủ người" says it.</summary>
+    public Task AnsweredAsync(WorkDayPlan plan, WorkDayPlanMember member, Guid? actor, CancellationToken cancellationToken)
+    {
+        var accepted = member.State == WorkDayMemberState.Accepted;
+        var reason = string.IsNullOrEmpty(member.Reason) ? string.Empty : $" Lý do: {member.Reason}";
+        return Responsible(plan, actor, accepted ? "Có người nhận việc" : "Có người từ chối",
+            $"{Head(plan)}: {member.Employee.FullName} {(accepted ? "nhận lời mời" : "từ chối lời mời")}, còn thiếu {WorkDayPlanRules.Missing(plan)} người.{reason}", cancellationToken);
+    }
+
     public Task ReadyAsync(WorkDayPlan plan, Guid? actor, CancellationToken cancellationToken) =>
         Responsible(plan, actor, "Đã đủ người", $"{Head(plan)} đã đủ người ({WorkDayPlanRules.Present(plan)}/{plan.RequiredPeople}).", cancellationToken);
 

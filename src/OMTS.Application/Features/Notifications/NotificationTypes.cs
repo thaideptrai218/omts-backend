@@ -143,7 +143,7 @@ public static class NotificationTypes
     /// <summary>A Zone Manager handed a harvest plan over ("Bàn giao"). No longer sent (the step is gone); old notices of this type still open.</summary>
     public const string HarvestPlanHandedOver = "HARVEST_PLAN_HANDED_OVER";
 
-    /// <summary>An employee was invited to a work-day plan and has until the deadline to answer; to the employee (the answer is given by phone or Zalo until the Mini App answers).</summary>
+    /// <summary>An employee was invited to a work-day plan and has until the deadline to answer; to the employee, who answers in the Mini App (<c>api/me/work-day-invitations</c>) or by phone.</summary>
     public const string WorkDayPlanInvited = "WORK_DAY_PLAN_INVITED";
 
     /// <summary>The staffing of a work-day plan moved: it is full, short again, or invitations expired with people still missing; to the person in charge. Opens the plan.</summary>
