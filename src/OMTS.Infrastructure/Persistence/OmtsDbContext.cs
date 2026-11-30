@@ -135,6 +135,7 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
     public DbSet<PayrollAdvanceDeduction> PayrollAdvanceDeductions => Set<PayrollAdvanceDeduction>();
     public DbSet<WorkAssignment> WorkAssignments => Set<WorkAssignment>();
     public DbSet<Attendance> Attendances => Set<Attendance>();
+    public DbSet<AttendanceAbsence> AttendanceAbsences => Set<AttendanceAbsence>();
     public DbSet<EmployeeRequest> EmployeeRequests => Set<EmployeeRequest>();
 
     // Employee app (LABOR-03, LABOR-06): login codes, the linked device and the sessions of employees, apart from the staff ones

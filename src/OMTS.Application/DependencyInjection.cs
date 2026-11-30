@@ -36,6 +36,7 @@ using OMTS.Application.Features.Traceability.Withdrawal;
 using OMTS.Application.Features.Labor;
 using OMTS.Application.Features.Labor.Costs;
 using OMTS.Application.Features.Labor.Payrolls;
+using OMTS.Application.Features.Labor.AttendanceSheet;
 using OMTS.Application.Features.Labor.Work;
 using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.Purchasing.Issues;
@@ -190,6 +191,10 @@ public static class DependencyInjection
         services.AddScoped<AttendanceCorrectionService>();
         services.AddScoped<EmployeeRequestService>();
         services.AddScoped<WorkQueryService>();
+        services.AddScoped<SheetAccess>();
+        services.AddScoped<AttendanceSheetQueryService>();
+        services.AddScoped<AttendanceSheetCommandService>();
+        services.AddScoped<AttendanceRequestSheetService>();
         services.AddScoped<PayrollLineSync>();
         services.AddScoped<PayrollQueryService>();
         services.AddScoped<PayrollService>();
