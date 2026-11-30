@@ -92,13 +92,13 @@ public class HarvestCrewTests(AuthApiFactory factory) : IClassFixture<AuthApiFac
         var an = await EmployeeAsync("An");
         var lot = await owner.HarvestLotAsync(raft.RaftId, new HarvestFields { Crew = [hoa.Id.ToString()] });
 
-        var kept = await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "9" });
+        var kept = await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "450" });
         Assert.Equal(["Hoa"], kept.GetProperty("lot").GetProperty("crew").EnumerateArray().Select(c => c.Text("name")).ToList());
 
-        var replaced = await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "9", Crew = [an.Id.ToString()] });
+        var replaced = await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "450", Crew = [an.Id.ToString()] });
         Assert.Equal(["An"], replaced.GetProperty("lot").GetProperty("crew").EnumerateArray().Select(c => c.Text("name")).ToList());
 
-        var cleared = await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "9", ReplaceCrew = true });
+        var cleared = await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "450", ReplaceCrew = true });
         Assert.Equal(0, cleared.GetProperty("lot").GetProperty("crew").GetArrayLength());
         Assert.Equal(0, await factory.QueryAsync(db => db.HarvestRecordEmployees.CountAsync(c => c.LotId == lot.Id())));
     }
@@ -143,7 +143,7 @@ public class HarvestCrewTests(AuthApiFactory factory) : IClassFixture<AuthApiFac
         var hoa = await EmployeeAsync("Hoa");
         var lot = await owner.HarvestLotAsync(raft.RaftId, new HarvestFields { Crew = [hoa.Id.ToString()] });
 
-        var refused = await factory.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Cages = "9", Crew = [Guid.NewGuid().ToString()] });
+        var refused = await factory.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "450", Crew = [Guid.NewGuid().ToString()] });
 
         Assert.Equal("Crew", (await refused.ReadAsync(HttpStatusCode.BadRequest)).Text("field"));
         Assert.Equal(8m, (await owner.GetHarvestLotAsync(lot.Id())).Kg("cageCount"));

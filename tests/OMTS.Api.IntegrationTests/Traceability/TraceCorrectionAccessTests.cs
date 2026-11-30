@@ -18,8 +18,8 @@ public class TraceCorrectionAccessTests(AuthApiFactory factory) : IClassFixture<
         await client.PutSeedingTraceAsync(t.SessionId, t.Session.SeedingCorrection(quantity: 12m, ownerApproved: true)),
         await client.PreviewLogAsync(logId),
         await client.PutLogTraceAsync(logId, new LogFields { Reason = TraceCorrectionTestKit.Reason }, ownerApproved: true),
-        await client.PreviewLotAsync(t.LotId, new { laneNumbers = new[] { 1 }, finishedLaneNumbers = Array.Empty<int>(), cageCount = 9, reason = TraceCorrectionTestKit.Reason }),
-        await factory.SendLotTraceAsync(client, t.LotId, HarvestFields.OfLanes(1) with { Cages = "9" }, ownerApproved: true),
+        await client.PreviewLotAsync(t.LotId, new { laneNumbers = new[] { 1 }, finishedLaneNumbers = Array.Empty<int>(), cageCount = 8, estimatedKg = 450, reason = TraceCorrectionTestKit.Reason }),
+        await factory.SendLotTraceAsync(client, t.LotId, HarvestFields.OfLanes(1) with { EstimatedKg = "450" }, ownerApproved: true),
     ];
 
     [Fact]
@@ -108,7 +108,7 @@ public class TraceCorrectionAccessTests(AuthApiFactory factory) : IClassFixture<
 
         var refused = await (await t.Owner.Client.PutSeedingTraceAsync(t.SessionId, t.Session.SeedingCorrection(quantity: 12m))).ReadAsync(HttpStatusCode.Conflict);
         Assert.Equal("MSG-GEN-09", refused.Text("code"));
-        Assert.Equal("MSG-GEN-09", await (await factory.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { Cages = "9" })).ErrorCodeAsync());
+        Assert.Equal("MSG-GEN-09", await (await factory.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { EstimatedKg = "450" })).ErrorCodeAsync());
         Assert.Single((await t.Owner.Client.TraceRecordsAsync(t.CycleId)).GetProperty("seedingRecords").EnumerateArray());
     }
 }

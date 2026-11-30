@@ -110,7 +110,7 @@ public class SalesInvoiceSqlServerTests
         {
             var lot = await setup.Owner.HarvestLotAsync(setup.RaftId, HarvestFields.OfLanes(round % 5 + 1));
             var lanes = lot.Numbers("laneNumbers").Select(n => n.ToString()).ToList();
-            var correction = new HarvestCorrection(new HarvestFields { Lanes = lanes, Cages = "9" }, "Wrong count", lot.Text("rowVersion"), lot.PhotoKeysOfLot());
+            var correction = new HarvestCorrection(new HarvestFields { Lanes = lanes, EstimatedKg = "450" }, "Wrong count", lot.Text("rowVersion"), lot.PhotoKeysOfLot());
 
             var answers = await Task.WhenAll(
                 setup.Owner.PostInvoiceAsync(Invoice(setup.CustomerId, [Line(setup.ProductId, lot.Id(), 20m)], Cash(600_000m))),
@@ -120,7 +120,7 @@ public class SalesInvoiceSqlServerTests
             Assert.Equal(HttpStatusCode.Created, answers[0].StatusCode);
             var stored = await setup.Host.QueryAsync(db => db.HarvestLots.AsNoTracking().SingleAsync(l => l.Id == lot.Id()));
             Assert.Equal(StatusIds.HarvestLot.Closed, stored.StatusId);
-            Assert.Equal(answers[1].IsSuccessStatusCode ? 9 : 8, stored.CageCount);
+            Assert.Equal(answers[1].IsSuccessStatusCode ? 450m : 400m, stored.EstimatedKg);
             Assert.Equal(answers[1].IsSuccessStatusCode ? 1 : 0, await setup.Host.QueryAsync(db => db.AuditEvents.CountAsync(e => e.Action == "HarvestLot.Corrected" && e.RecordId == lot.Id())));
         }
     }

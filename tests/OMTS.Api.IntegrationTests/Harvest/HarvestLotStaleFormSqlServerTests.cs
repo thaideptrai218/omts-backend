@@ -42,11 +42,11 @@ public class HarvestLotStaleFormSqlServerTests
         var keys = lot.PhotoKeysOfLot();
         var saved = await (await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Lanes = ["1"] }, "Wrong photo", lot.Text("rowVersion"), [keys[0]]))).ReadAsync(HttpStatusCode.OK);
 
-        var stale = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Lanes = ["1"], Cages = "9" }, "Counted again", lot.Text("rowVersion"), keys));
+        var stale = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Lanes = ["1"], EstimatedKg = "450" }, "Counted again", lot.Text("rowVersion"), keys));
         AssertStale(await stale.ReadAsync(HttpStatusCode.Conflict), saved);
 
         var current = saved.GetProperty("lot").Text("rowVersion");
-        var badKey = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Lanes = ["1"], Cages = "9" }, "Counted again", current, keys));
+        var badKey = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Lanes = ["1"], EstimatedKg = "450" }, "Counted again", current, keys));
         var refused = await badKey.ReadAsync(HttpStatusCode.BadRequest);
         Assert.Equal(("MSG-GEN-01", "Photos", "Keep only photos of this lot."), (refused.Text("code"), refused.Text("field"), refused.Text("hint")));
         Assert.Equal(current, (await owner.GetHarvestLotAsync(lot.Id())).Text("rowVersion"));
@@ -60,7 +60,7 @@ public class HarvestLotStaleFormSqlServerTests
         var lot = await owner.HarvestLotAsync(raftId, HarvestFields.OfLanes(1, 2).FinishedLanes(1));
         var saved = await (await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(2), "Wrong lane", lot.Text("rowVersion"), lot.PhotoKeysOfLot()))).ReadAsync(HttpStatusCode.OK);
         await owner.HarvestLotAsync(raftId, HarvestFields.OfLanes(1).FinishedLanes(1));
-        var form = HarvestFields.OfLanes(1, 2).FinishedLanes(1) with { Cages = "9" };
+        var form = HarvestFields.OfLanes(1, 2).FinishedLanes(1) with { EstimatedKg = "450" };
 
         var stale = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(form, "Counted again", lot.Text("rowVersion")));
         AssertStale(await stale.ReadAsync(HttpStatusCode.Conflict), saved);

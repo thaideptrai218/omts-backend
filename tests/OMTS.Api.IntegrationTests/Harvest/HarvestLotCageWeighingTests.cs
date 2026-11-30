@@ -12,7 +12,8 @@ namespace OMTS.Api.IntegrationTests.Harvest;
 
 /// <summary>
 /// Weighing at the port cage by cage (owner decision of 24/11/2026): each cage is saved as soon as it is weighed, the weighing sheet sums them, and completing the weighing gives the lot and its product
-/// line the sum of the cages. A cage corrected later changes nothing until the weighing is completed again.
+/// line the sum of the cages. A cage corrected later changes nothing until the weighing is completed again. The cages are the slots 1 … the cages counted at the harvest (owner decision of 30/11/2026):
+/// a cage may be weighed by its number, else it takes the lowest slot not weighed yet, and a lot takes no more cages than it has slots.
 /// </summary>
 public class HarvestLotCageWeighingTests
 {
@@ -53,6 +54,7 @@ public class HarvestLotCageWeighingTests
 
         // Saved under the lot's product and summed, but the lot still waits for its weighing.
         Assert.Equal([1, 2, 3], Numbers(sheet));
+        Assert.Equal(3, sheet.GetProperty("cageSlots").GetInt32());
         Assert.All(sheet.GetProperty("cages").EnumerateArray(), c => Assert.Equal(lot.ProductId, c.GetProperty("productId").GetGuid()));
         var line = sheet.GetProperty("products").EnumerateArray().Single();
         Assert.Equal((3m, 3, 148.75m), (line.Kg("harvestedCages"), line.GetProperty("weighedCages").GetInt32(), line.Kg("cagesKg")));
@@ -86,8 +88,48 @@ public class HarvestLotCageWeighingTests
 
         var again = (await (await CompleteAsync(lot.Owner, lot.LotId)).ReadAsync(HttpStatusCode.OK)).GetProperty("lot");
         Assert.Equal(99.5m, again.Kg("weighedKg"));
-        // A removed cage leaves its number unused.
-        Assert.Equal([1, 3, 4], Numbers(await AddCageAsync(lot.Owner, lot.LotId, 1m)));
+        // A removed cage frees its slot: the next cage takes the lowest slot not weighed yet.
+        Assert.Equal([1, 2, 3], Numbers(await AddCageAsync(lot.Owner, lot.LotId, 1m)));
+    }
+
+    [Fact]
+    public async Task A_cage_takes_the_lowest_free_slot_or_the_number_asked_for()
+    {
+        using var lot = await OneLineLotAsync();
+
+        var third = await (await lot.Owner.PostCageAsync(lot.LotId.ToString(), null, 50m, number: 3)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal([3], Numbers(third));
+        Assert.Equal([1, 3], Numbers(await AddCageAsync(lot.Owner, lot.LotId, 48m)));
+        Assert.Equal([1, 2, 3], Numbers(await AddCageAsync(lot.Owner, lot.LotId, 49m)));
+    }
+
+    [Fact]
+    public async Task A_lot_takes_no_more_cages_than_were_counted_at_the_harvest()
+    {
+        using var lot = await OneLineLotAsync();
+        await AddCageAsync(lot.Owner, lot.LotId, 48.5m);
+        await AddCageAsync(lot.Owner, lot.LotId, 49m);
+        await AddCageAsync(lot.Owner, lot.LotId, 51.25m);
+
+        var refused = await (await lot.Owner.PostCageAsync(lot.LotId.ToString(), null, 50m)).ReadAsync(HttpStatusCode.BadRequest);
+
+        Assert.Equal(("MSG-GEN-01", "Cages"), (refused.Text("code"), refused.Text("field")));
+        Assert.Equal([1, 2, 3], Numbers(await SheetAsync(lot.Owner, lot.LotId)));
+    }
+
+    [Fact]
+    public async Task A_number_already_weighed_or_outside_the_slots_of_the_lot_is_refused()
+    {
+        using var lot = await OneLineLotAsync();
+        await AddCageAsync(lot.Owner, lot.LotId, 48.5m);
+
+        foreach (var number in new[] { 1, 0, -1, 4 })
+        {
+            var refused = await (await lot.Owner.PostCageAsync(lot.LotId.ToString(), null, 50m, number: number)).ReadAsync(HttpStatusCode.BadRequest);
+            Assert.Equal(("MSG-GEN-01", "Number"), (refused.Text("code"), refused.Text("field")));
+        }
+
+        Assert.Equal([1], Numbers(await SheetAsync(lot.Owner, lot.LotId)));
     }
 
     [Fact]

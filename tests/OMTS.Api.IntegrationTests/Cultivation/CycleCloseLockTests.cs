@@ -56,7 +56,7 @@ public class CycleCloseLockTests(AuthApiFactory factory) : IClassFixture<AuthApi
 
         // HARVEST-01 and HARVEST-01.1: a new lot, the correction and the removal of one.
         await AssertLockedAsync(owner.PostHarvestAsync(raft.RaftId, HarvestFields.OfLanes(2)), "new lot");
-        await AssertLockedAsync(factory.SendCorrectionAsync(owner, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "3" }), "lot correction");
+        await AssertLockedAsync(factory.SendCorrectionAsync(owner, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "300" }), "lot correction");
         await AssertLockedAsync(factory.SendRemovalAsync(owner, lot.Id()), "lot removal");
 
         // CYCLE-01 and CYCLE-06: the plan, the cancel and a second close; a closed cycle is never reopened.

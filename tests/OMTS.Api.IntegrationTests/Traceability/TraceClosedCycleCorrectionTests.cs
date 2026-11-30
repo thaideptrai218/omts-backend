@@ -54,12 +54,12 @@ public class TraceClosedCycleCorrectionTests(AuthApiFactory factory) : IClassFix
         var (t, _) = await ClosedAsync();
         await factory.PublishLotAsync(t.LotId);
         var before = await factory.LotRowAsync(t.LotId);
-        var fields = HarvestFields.OfLanes(1, 2).FinishedLanes(1, 2) with { Cages = "10" };
+        var fields = HarvestFields.OfLanes(1, 2).FinishedLanes(1, 2) with { EstimatedKg = "450" };
 
         var keepPhotoKeys = (await t.Owner.Client.GetHarvestLotAsync(t.LotId)).PhotoKeysOfLot();
-        var preview = await (await t.Manager.Client.PreviewLotAsync(t.LotId, new { laneNumbers = new[] { 1, 2 }, finishedLaneNumbers = new[] { 1, 2 }, cageCount = 10, keepPhotoKeys, reason = TraceCorrectionTestKit.Reason }))
+        var preview = await (await t.Manager.Client.PreviewLotAsync(t.LotId, new { laneNumbers = new[] { 1, 2 }, finishedLaneNumbers = new[] { 1, 2 }, cageCount = 8, estimatedKg = 450, keepPhotoKeys, reason = TraceCorrectionTestKit.Reason }))
             .ReadAsync(HttpStatusCode.OK);
-        Assert.Equal(["lanes", "finishedLanes", "cageCount", "estimatedKg"], preview.Strings("changedFields"));
+        Assert.Equal(["lanes", "finishedLanes", "estimatedKg"], preview.Strings("changedFields"));
         Assert.Equal(preview.GetProperty("before").Text("harvestedAt"), preview.GetProperty("after").Text("harvestedAt"));
         Assert.Equal([t.LotCode], preview.Strings("affectedPublishedLotCodes"));
 
@@ -70,9 +70,8 @@ public class TraceClosedCycleCorrectionTests(AuthApiFactory factory) : IClassFix
         var lot = saved.GetProperty("lot");
         Assert.Equal([1, 2], lot.Numbers("laneNumbers"));
         Assert.Equal([1, 2], lot.Numbers("finishedLaneNumbers"));
-        Assert.Equal(10, lot.GetProperty("cageCount").GetDecimal());
-        // BR-HARVEST-02: worked out again with the kg per cage copied at record time.
-        Assert.Equal(10 * before.KgPerCage, lot.Kg("estimatedKg"));
+        // The cages stay as recorded (locked); the estimate is the one sent.
+        Assert.Equal((before.CageCount, 450m), (lot.GetProperty("cageCount").GetDecimal(), lot.Kg("estimatedKg")));
         Assert.Equal([t.LotCode], saved.Strings("affectedPublishedLotCodes"));
         var after = await factory.LotRowAsync(t.LotId);
         Assert.Equal((before.LotCode, before.HarvestedAt, before.HarvestDate, before.KgPerCage, before.PublishedAt, HarvestLotOriginState.Published),
@@ -84,7 +83,7 @@ public class TraceClosedCycleCorrectionTests(AuthApiFactory factory) : IClassFix
 
         // The summary and the lane states follow (POST-3); a Closed cycle sends no reminder to close it.
         var summary = await t.Owner.Client.CycleSummaryAsync(t.CycleId);
-        Assert.Equal(10 * before.KgPerCage, summary.Number("kgHarvested"));
+        Assert.Equal(450m, summary.Number("kgHarvested"));
         Assert.Equal("Harvested", await t.Owner.Client.LaneStateAsync(t.RaftId, t.CycleId, 2));
         Assert.Empty(await factory.NoticesAsync("CYCLE_CLOSE_REMINDER", t.CycleId));
 
@@ -147,8 +146,8 @@ public class TraceClosedCycleCorrectionTests(AuthApiFactory factory) : IClassFix
         {
             await t.Owner.Client.PreviewLogAsync(log.Id()),
             await t.Owner.Client.PutLogTraceAsync(log.Id(), new LogFields { KeepPhotoKeys = log.PhotoKeys(), Photos = [], Reason = TraceCorrectionTestKit.Reason }),
-            await t.Owner.Client.PreviewLotAsync(t.LotId, new { laneNumbers = new[] { 1 }, finishedLaneNumbers = Array.Empty<int>(), cageCount = 9, reason = TraceCorrectionTestKit.Reason }),
-            await factory.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { Cages = "9" }),
+            await t.Owner.Client.PreviewLotAsync(t.LotId, new { laneNumbers = new[] { 1 }, finishedLaneNumbers = Array.Empty<int>(), cageCount = 8, estimatedKg = 450, reason = TraceCorrectionTestKit.Reason }),
+            await factory.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { EstimatedKg = "450" }),
         })
         {
             var refused = await answer.ReadAsync(HttpStatusCode.Conflict);

@@ -140,7 +140,7 @@ public class LotTraceQaTests
         var second = (await api.HarvestLotOfLanesAsync(t.Owner.Client, t.RaftId, HarvestFields.OfLanes(2))).Id();
         await t.Owner.Client.RecordLogAsync(t.CycleId, new LogFields { Notes = "Buoys fine" });
         await t.Owner.Client.CloseCycleAsync(t.CycleId);
-        (await api.SendLotTraceAsync(t.Owner.Client, second, HarvestFields.OfLanes(2) with { Cages = "7" }, reason: "DEMO cages recounted")).EnsureSuccessStatusCode();
+        (await api.SendLotTraceAsync(t.Owner.Client, second, HarvestFields.OfLanes(2) with { EstimatedKg = "350" }, reason: "DEMO kg recounted")).EnsureSuccessStatusCode();
 
         var first = await t.Manager.Client.TraceAsync(t.LotId);
         var corrected = await t.Manager.Client.TraceAsync(second);
@@ -148,7 +148,7 @@ public class LotTraceQaTests
         Assert.Equal(0, first.GetProperty("corrections").GetArrayLength());
         Assert.All(first.Seedings().Values, s => Assert.Equal(0, s.GetProperty("corrections").GetArrayLength()));
         var mark = Assert.Single(corrected.GetProperty("corrections").EnumerateArray());
-        Assert.Equal(("DEMO cages recounted", t.Owner.Account.Id), (mark.Text("reason"), mark.GetProperty("actorAccountId").GetGuid()));
+        Assert.Equal(("DEMO kg recounted", t.Owner.Account.Id), (mark.Text("reason"), mark.GetProperty("actorAccountId").GetGuid()));
         Assert.All(corrected.Seedings().Values, s => Assert.Equal(0, s.GetProperty("corrections").GetArrayLength()));
     }
 }

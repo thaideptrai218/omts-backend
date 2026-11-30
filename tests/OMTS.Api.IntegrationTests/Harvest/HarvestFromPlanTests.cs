@@ -165,7 +165,7 @@ public class HarvestFromPlanTests(AuthApiFactory factory) : IClassFixture<AuthAp
         var lot = await client.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(1).FromPlanLine(plan.LineId()));
 
         var outside = await factory.SendCorrectionAsync(client, lot.Id(), HarvestFields.OfLanes(1, 2, 3));
-        var inside = await factory.SendCorrectionAsync(client, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "5" });
+        var inside = await factory.SendCorrectionAsync(client, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "350" });
 
         await outside.PlanProblemAsync(HttpStatusCode.Conflict, "MSG-PLAN-01");
         await inside.ReadAsync(HttpStatusCode.OK);

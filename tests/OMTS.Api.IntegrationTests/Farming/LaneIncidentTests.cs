@@ -410,13 +410,13 @@ public class LaneIncidentTests(AuthApiFactory factory) : IClassFixture<AuthApiFa
         var lot = await factory.HarvestLotOfLanesAsync(owner, raft.RaftId, HarvestFields.OfLanes(1, 2));
         await (await ReportAsync(owner, raft.RaftId, 2)).ReadAsync(HttpStatusCode.OK);
 
-        var corrected = await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1", "2"], Cages = "9" });
+        var corrected = await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1", "2"], EstimatedKg = "450" });
 
-        Assert.Equal(9m, corrected.GetProperty("lot").Kg("cageCount"));
-        var addDamaged = await factory.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1", "2", "3"], Cages = "9" });
+        Assert.Equal(450m, corrected.GetProperty("lot").Kg("estimatedKg"));
+        var addDamaged = await factory.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1", "2", "3"], EstimatedKg = "450" });
         Assert.Equal(HttpStatusCode.OK, addDamaged.StatusCode);
         await (await ReportAsync(owner, raft.RaftId, 4)).ReadAsync(HttpStatusCode.OK);
-        var refused = await factory.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1", "2", "3", "4"], Cages = "9" });
+        var refused = await factory.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1", "2", "3", "4"], EstimatedKg = "450" });
         Assert.Equal("Lanes", (await refused.ReadAsync(HttpStatusCode.BadRequest)).Text("field"));
     }
 

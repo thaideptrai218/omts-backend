@@ -42,6 +42,8 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
 
     private static Task<decimal> CagesAsync(HttpClient client, Guid lotId) => client.GetHarvestLotAsync(lotId).ContinueWith(t => t.Result.GetProperty("cageCount").GetDecimal());
 
+    private static Task<decimal> EstimatedKgAsync(HttpClient client, Guid lotId) => client.GetHarvestLotAsync(lotId).ContinueWith(t => t.Result.Kg("estimatedKg"));
+
     private Task<int> AuditRowsAsync(string action, Guid lotId) => factory.QueryAsync(db => db.AuditEvents.CountAsync(e => e.Action == action && e.RecordId == lotId));
 
     // BR-HARVEST-05: "that they recorded". A recorder who moved away has no right left in the zone; nor does the manager who took the zone over; the Owner still does, and the lot stays theirs.
@@ -65,13 +67,13 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         var item = (await successor.Client.HarvestScreenAsync(raft.RaftId)).GetProperty("lots")[0];
         Assert.Equal((false, false), (item.Flag("canCorrect"), item.Flag("canRemove")));
 
-        var byOwner = (await factory.CorrectLotAsync(owner, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "9" })).GetProperty("lot");
+        var byOwner = (await factory.CorrectLotAsync(owner, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "450" })).GetProperty("lot");
         Assert.Equal(recorder.Account.Id, byOwner.GetProperty("recordedByAccountId").GetGuid());
 
         await factory.GrantAsync(recorder.Account, StaffRole.ZoneManager, await factory.ZoneEntityAsync(raft.ZoneId));
         var back = await recorder.Client.GetHarvestLotAsync(lot.Id());
         Assert.Equal((true, true), (back.Flag("canCorrect"), back.Flag("canRemove")));
-        await factory.CorrectLotAsync(recorder.Client, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "7" });
+        await factory.CorrectLotAsync(recorder.Client, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "350" });
     }
 
     [Fact]
@@ -83,15 +85,15 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         var lot = await factory.HarvestLotOfLanesAsync(recorder.Client, raft.RaftId, HarvestFields.OfLanes(1));
 
         await factory.GrantAsync(recorder.Account, StaffRole.Accountant, null);
-        await factory.CorrectLotAsync(recorder.Client, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "6" });
+        await factory.CorrectLotAsync(recorder.Client, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "300" });
 
         await RevokeAsync(factory, recorder.Grant!.Id);
         await factory.GrantAsync(recorder.Account, StaffRole.Accountant, here);
         await AssertRefusedEverywhereAsync(factory, recorder.Client, lot.Id());
 
         await factory.GrantAsync(recorder.Account, StaffRole.ZoneManager, null);
-        await factory.CorrectLotAsync(recorder.Client, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "5" });
-        Assert.Equal(5, await CagesAsync(recorder.Client, lot.Id()));
+        await factory.CorrectLotAsync(recorder.Client, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "250" });
+        Assert.Equal(250m, await EstimatedKgAsync(recorder.Client, lot.Id()));
     }
 
     [Fact]
@@ -109,8 +111,8 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         await AssertRefusedEverywhereAsync(factory, allZones.Client, ofOwner.Id());
         await AssertRefusedEverywhereAsync(factory, manager.Client, ofAllZones.Id());
 
-        await factory.CorrectLotAsync(allZones.Client, ofAllZones.Id(), HarvestFields.OfLanes(2) with { Cages = "9" });
-        await factory.CorrectLotAsync(secondOwner.Client, ofOwner.Id(), HarvestFields.OfLanes(1) with { Cages = "9" });
+        await factory.CorrectLotAsync(allZones.Client, ofAllZones.Id(), HarvestFields.OfLanes(2) with { EstimatedKg = "450" });
+        await factory.CorrectLotAsync(secondOwner.Client, ofOwner.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "450" });
         await factory.RemoveLotAsync(secondOwner.Client, ofAllZones.Id());
     }
 
@@ -153,7 +155,7 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         var version = await api.LotVersionAsync(lot.Id());
         api.Hold.Arm();
 
-        var pending = manager.Client.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Cages = "9", Photos = [Jpeg] }, "Wrong count", version));
+        var pending = manager.Client.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Photos = [Jpeg] }, "Wrong count", version));
         await api.Hold.Reached;
         await RevokeAsync(api, manager.Grant!.Id);
         api.Hold.Release();
@@ -182,7 +184,7 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
 
         foreach (var client in new[] { owner, manager.Client })
         {
-            Assert.Equal("MSG-GEN-09", await (await factory.SendCorrectionAsync(client, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "9" })).ErrorCodeAsync());
+            Assert.Equal("MSG-GEN-09", await (await factory.SendCorrectionAsync(client, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "450" })).ErrorCodeAsync());
             Assert.Equal("MSG-GEN-09", await (await factory.SendRemovalAsync(client, lot.Id())).ErrorCodeAsync());
             var read = await client.GetHarvestLotAsync(lot.Id());
             Assert.Equal((false, false), (read.Flag("canCorrect"), read.Flag("canRemove")));
@@ -229,7 +231,7 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         api.Sales.OnInvoice.Add(lot.Id());
         api.Sales.Figures[lot.Id()] = new LotSalesFigures(350m, 0m, 0m, 0m);
 
-        var corrected = (await api.CorrectLotAsync(owner, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "6" })).GetProperty("lot");
+        var corrected = (await api.CorrectLotAsync(owner, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "300" })).GetProperty("lot");
 
         Assert.Equal(300m, corrected.Kg("estimatedKg"));
         // Awaiting weighing, a lot shows no remaining kg or difference from its estimate (owner decision of 18/11/2026): they come with the weighing.
@@ -275,7 +277,7 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
 
         foreach (var client in new[] { owner, manager.Client })
         {
-            Assert.Equal("MSG-GEN-09", await (await factory.SendCorrectionAsync(client, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "9" })).ErrorCodeAsync());
+            Assert.Equal("MSG-GEN-09", await (await factory.SendCorrectionAsync(client, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "450" })).ErrorCodeAsync());
             Assert.Equal("MSG-GEN-09", await (await factory.SendRemovalAsync(client, lot.Id())).ErrorCodeAsync());
             var read = await client.GetHarvestLotAsync(lot.Id());
             Assert.Equal((false, false), (read.Flag("canCorrect"), read.Flag("canRemove")));
@@ -430,7 +432,7 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         var later = await factory.HarvestLotOfLanesAsync(owner, raft.RaftId, HarvestFields.OfLanes(1).FinishedLanes(1));
 
         // A lane that a later lot holds and finished stays allowed, and other fields can change.
-        await factory.CorrectLotAsync(owner, earlier.Id(), HarvestFields.OfLanes(1) with { Cages = "9" });
+        await factory.CorrectLotAsync(owner, earlier.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "450" });
         var hint = await (await factory.SendCorrectionAsync(owner, earlier.Id(), HarvestFields.OfLanes(1).FinishedLanes(1))).ReadAsync(HttpStatusCode.BadRequest);
         Assert.Equal(("Finished lanes", "Lanes 1 are in a later harvest lot and cannot be marked finished in this one."), (hint.Text("field"), hint.Text("hint")));
 
@@ -476,9 +478,9 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         Assert.Equal(corrections, await AuditRowsAsync(HarvestLotAudit.Corrected, lot.Id()));
     }
 
-    // BR-HARVEST-02: the copy of the lot, not the setting. Cages unchanged: the estimate stays, also by hand. Cages changed with none sent: worked out again. Sent: as sent.
+    // BR-HARVEST-02: the copy of the lot, not the setting. The cages are locked once recorded, so the estimate stays unless one is sent, and another number of cages is refused.
     [Fact]
-    public async Task The_estimate_follows_the_cages_with_the_kg_per_cage_of_the_lot_and_no_setting_reaches_it()
+    public async Task The_estimate_stays_or_is_sent_with_the_kg_per_cage_of_the_lot_and_no_setting_reaches_it()
     {
         using var api = new AuthApiFactory();
         var raft = await api.SeededRaftAsync();
@@ -494,13 +496,14 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         }
 
         Assert.Equal((50m, 450m), await SendAsync(HarvestFields.OfLanes(1, 2)));
-        Assert.Equal((50m, 500m), await SendAsync(new HarvestFields { Lanes = ["1", "2"], Cages = "10" }));
-        Assert.Equal((50m, 512.5m), await SendAsync(new HarvestFields { Lanes = ["1", "2"], Cages = "10", EstimatedKg = "512.5" }));
-        Assert.Equal((50m, 512.5m), await SendAsync(new HarvestFields { Lanes = ["1"], Cages = "10" }));
-        Assert.Equal((50m, 600m), await SendAsync(new HarvestFields { Lanes = ["1"], Cages = "12", EstimatedKg = "600" }));
-        Assert.Equal((50m, 400m), await SendAsync(new HarvestFields { Lanes = ["1"], Cages = "8" }));
+        Assert.Equal((50m, 512.5m), await SendAsync(new HarvestFields { Lanes = ["1", "2"], Cages = "8", EstimatedKg = "512.5" }));
+        Assert.Equal((50m, 512.5m), await SendAsync(new HarvestFields { Lanes = ["1"], Cages = "8" }));
+        Assert.Equal((50m, 600m), await SendAsync(new HarvestFields { Lanes = ["1"], Cages = "8", EstimatedKg = "600" }));
+
+        var locked = await api.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1"], Cages = "10", EstimatedKg = "600" });
+        Assert.Equal("CAGES_LOCKED", (await locked.ReadAsync(HttpStatusCode.Conflict)).Text("reasonCode"));
         var read = await owner.GetHarvestLotAsync(lot.Id());
-        Assert.Equal((50m, 400m), (read.Kg("kgPerCage"), read.Kg("estimatedKg")));
+        Assert.Equal((50m, 600m, 8m), (read.Kg("kgPerCage"), read.Kg("estimatedKg"), read.GetProperty("cageCount").GetDecimal()));
     }
 
     [Theory]
@@ -536,7 +539,7 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
         var raft = await factory.SeededRaftAsync();
         var owner = raft.Owner.Client;
         var lot = await owner.HarvestLotAsync(raft.RaftId);
-        var form = new HarvestCorrection(new HarvestFields { Lanes = lot.Numbers("laneNumbers").Select(n => n.ToString()).ToList(), Cages = "9" }, "Wrong count", await factory.LotVersionAsync(lot.Id()), lot.PhotoKeysOfLot()).ToForm();
+        var form = new HarvestCorrection(new HarvestFields { Lanes = lot.Numbers("laneNumbers").Select(n => n.ToString()).ToList(), EstimatedKg = "450" }, "Wrong count", await factory.LotVersionAsync(lot.Id()), lot.PhotoKeysOfLot()).ToForm();
         form.Add(new StringContent("99"), "kgPerCage");
         form.Add(new StringContent("HACKED"), "lotCode");
         form.Add(new StringContent("2020-01-01"), "harvestDate");
@@ -638,7 +641,7 @@ public class HarvestCorrectionsQaTests(AuthApiFactory factory) : IClassFixture<A
             l.CloseReason = HarvestLotCloseReason.TimeLimitReached;
         });
 
-        var saved = (await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1"], Cages = "2" })).GetProperty("lot");
+        var saved = (await factory.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Lanes = ["1"], EstimatedKg = "100" })).GetProperty("lot");
 
         var figures = saved.GetProperty("figures");
         Assert.Equal((100m, 400m, 400m, 100m, -300m), (saved.Kg("estimatedKg"), saved.Kg("leftoverKg"), figures.Kg("lostKg"), figures.Kg("remainingKg"), figures.Kg("differenceKg")));

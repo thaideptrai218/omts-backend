@@ -42,8 +42,8 @@ public class HarvestLotRemovalTests
         Assert.Equal(0, await api.QueryAsync(db => db.AuditEvents.CountAsync(e => e.Action == "HarvestLot.Removed")));
 
         // BR-HARVEST-05 limits only the removal: all the harvest data can still be corrected.
-        var saved = await api.CorrectLotAsync(manager.Client, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "9" });
-        Assert.Equal(9, saved.GetProperty("lot").GetProperty("cageCount").GetDecimal());
+        var saved = await api.CorrectLotAsync(manager.Client, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "450" });
+        Assert.Equal(450m, saved.GetProperty("lot").Kg("estimatedKg"));
 
         // Off the invoice, it can go.
         api.Sales.OnInvoice.Clear();
