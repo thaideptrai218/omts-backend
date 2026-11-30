@@ -8,6 +8,7 @@ using OMTS.Application.Features.AccessManagement.Dtos;
 using OMTS.Application.Features.WaterQuality.Dtos;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.CashBook;
 using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.ReceivingBankAccounts;
@@ -40,6 +41,7 @@ public sealed class CustomerPaymentService(
     CustomerPaymentCodeService codes,
     IAccountRepository accounts,
     ICurrentUser currentUser,
+    DocumentStampPolicy stamp,
     IStatusCatalog statusCatalog,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -92,8 +94,8 @@ public sealed class CustomerPaymentService(
     /// DEBT-02 steps 2-7 (<paramref name="kind"/> Payment) or DEBT-02.3 (PaidBack). One question at a time, answered by sending its flag with the same request:
     /// MSG-DEBT-04 (payments only), then MSG-DEBT-05. Money paid back above the money owed back is refused (MSG-DEBT-06).
     /// </summary>
-    public Task<Result<CustomerPaymentSaved>> RecordAsync(RecordCustomerPaymentRequest request, CustomerPaymentKind kind, CancellationToken cancellationToken) =>
-        SaveAsync(request, kind, CustomerPaymentMode.Direct, cancellationToken);
+    public async Task<Result<CustomerPaymentSaved>> RecordAsync(RecordCustomerPaymentRequest request, CustomerPaymentKind kind, CancellationToken cancellationToken) =>
+        await SaveAsync(await stamp.ForCallerAsync(request, cancellationToken), kind, CustomerPaymentMode.Direct, cancellationToken);
 
     /// <summary>
     /// A voucher of the cash book with "Tính vào công nợ" (the cash book calls it): a receipt only for a customer who owes (and at most what is owed), money paid back only for a
@@ -107,8 +109,8 @@ public sealed class CustomerPaymentService(
     /// "Tạo QR" and "Tạo phiếu thu &amp; In QR": a payment of kind Payment that waits for the customer's transfer, with the VietQR code that pays its code into the bank account chosen.
     /// It counts in no debt and no fund until the transfer arrives. Without allocations, the unpaid invoices are set oldest first up to the amount and the discount.
     /// </summary>
-    public Task<Result<CustomerPaymentSaved>> CreatePendingTransferAsync(RecordCustomerPaymentRequest request, CancellationToken cancellationToken) =>
-        SaveAsync(request, CustomerPaymentKind.Payment, CustomerPaymentMode.WaitsForTransfer, cancellationToken);
+    public async Task<Result<CustomerPaymentSaved>> CreatePendingTransferAsync(RecordCustomerPaymentRequest request, CancellationToken cancellationToken) =>
+        await SaveAsync(await stamp.ForCallerAsync(request, cancellationToken), CustomerPaymentKind.Payment, CustomerPaymentMode.WaitsForTransfer, cancellationToken);
 
     /// <summary>
     /// The same payment waiting for its transfer, checked and added to the unit of work of the caller with its audit row, but not saved: a trader's Mini App checkout

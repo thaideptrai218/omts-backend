@@ -9,6 +9,7 @@ using OMTS.Application.Common.Results;
 using OMTS.Application.Features.AccessManagement.Dtos;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.CashBook;
 using OMTS.Application.Features.Purchasing.Receipts;
 using OMTS.Application.Features.WaterQuality.Dtos;
@@ -37,6 +38,7 @@ public sealed class SupplierPaymentService(
     IAccountRepository accounts,
     ICashAccountRepository cashAccounts,
     ICurrentUser currentUser,
+    DocumentStampPolicy stamp,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
     AuditLogService audit,
@@ -47,6 +49,7 @@ public sealed class SupplierPaymentService(
 
     public async Task<Result<SupplierPaymentView>> RecordAsync(RecordSupplierPaymentRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var key = SupplierPaymentRules.Trimmed(request.DeduplicationKey);
         if (key is not null && await FirstOfKeyAsync(key, cancellationToken) is { } first)
         {
@@ -166,6 +169,7 @@ public sealed class SupplierPaymentService(
     /// </summary>
     public async Task<Result<SupplierPaymentView>> UpdateAsync(Guid paymentId, UpdateSupplierPaymentRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var payment = await payments.GetForEditAsync(paymentId, cancellationToken);
         if (payment is null)
         {

@@ -121,6 +121,7 @@ public sealed class ProductDisposalService(
     IFarmingZoneRepository zones,
     IAccountRepository accounts,
     ProductDisposalAccess access,
+    DocumentStampPolicy stamp,
     ProductDisposalCodeService codes,
     ProductStockLedger ledger,
     IProductStockRepository stock,
@@ -193,6 +194,7 @@ public sealed class ProductDisposalService(
 
     public async Task<Result<ProductDisposalView>> CreateAsync(SaveProductDisposalRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         if (request.ZoneId is not { } zoneId)
         {
             return AppError.InvalidFields(["Zone"]);
@@ -240,6 +242,7 @@ public sealed class ProductDisposalService(
     /// <summary>Replaces the header and the lines of a Draft (with <c>complete</c> it is completed in the same call) or of a Completed disposal (its kg are written again). A Cancelled disposal is never changed.</summary>
     public async Task<Result<ProductDisposalView>> UpdateAsync(Guid disposalId, SaveProductDisposalRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var disposal = await disposals.GetForEditAsync(disposalId, cancellationToken);
         if (disposal is null || !await access.MayReadAsync(disposal, cancellationToken))
         {

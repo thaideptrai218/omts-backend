@@ -26,6 +26,7 @@ public sealed class HarvestLotWeighingService(
     HarvestLotProductLineService productLines,
     HarvestLotViews views,
     ZoneAccessGuard zoneAccess,
+    DocumentStampPolicy stamp,
     RowVersionGuard rowVersions,
     IStatusCatalog statusCatalog,
     AuditLogService audit,
@@ -39,6 +40,7 @@ public sealed class HarvestLotWeighingService(
 
     public async Task<Result<HarvestLotChanged>> WeighAsync(Guid lotId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var lot = await lots.GetForEditAsync(lotId, cancellationToken);
         if (lot is null)
         {

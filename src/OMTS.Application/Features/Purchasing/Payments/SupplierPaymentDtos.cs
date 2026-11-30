@@ -1,4 +1,6 @@
+using OMTS.Application.Common;
 using OMTS.Application.Features.AccessManagement.Dtos;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.CashBook;
 using OMTS.Application.Features.Purchasing.Receipts;
 using OMTS.Application.Features.WaterQuality.Dtos;
@@ -11,7 +13,7 @@ public sealed record PaymentAllocationInput(Guid? ReceiptId, decimal? Amount);
 
 /// <param name="PaymentDate">The date paid; may be left out when <paramref name="PaidAt"/> is sent, and must then be its date at UTC+7.</param>
 /// <param name="PaidAt">When the money was paid, never later than now. Without it: the payment date at the time now when it is today, or at the start of an earlier day.</param>
-/// <param name="PaidById">Who paid: an Active Owner or staff account; the caller by default.</param>
+/// <param name="PaidById">Who paid: an Active Owner or staff account; the caller by default. Only the Owner may send <paramref name="PaidAt"/>, <paramref name="PaidById"/> and <paramref name="PaymentDate"/>; from any other account they are ignored (the caller, now).</param>
 /// <param name="Allocations">
 /// Kind Payment only: the Completed receipts of the supplier it pays, one part per receipt, each at most what the receipt has left,
 /// together at most the amount plus the discount. Left out: nothing is set against a receipt and the ledger reads the payment as covering the oldest receipts.
@@ -41,7 +43,11 @@ public sealed record RecordSupplierPaymentRequest(
     Guid? PaidById = null,
     IReadOnlyList<PaymentAllocationInput>? Allocations = null,
     string? Code = null,
-    Guid? CashAccountId = null);
+    Guid? CashAccountId = null) : IStampedRequest<RecordSupplierPaymentRequest>
+{
+    /// <summary>What an account other than the Owner sends: no person and no time, so the payment is the caller's at the time now (its date is today).</summary>
+    public RecordSupplierPaymentRequest WithoutStamp(DateTimeOffset now) => this with { PaidAt = null, PaidById = null, PaymentDate = BusinessClock.ToBusinessDate(now) };
+}
 
 /// <summary>
 /// The edit of a Recorded payment's voucher: <see cref="Method"/> is required and, with <see cref="BankReference"/> and
@@ -64,7 +70,11 @@ public sealed record UpdateSupplierPaymentRequest(
     decimal? DiscountAmount = null,
     IReadOnlyList<PaymentAllocationInput>? Allocations = null,
     string? Code = null,
-    Guid? CashAccountId = null);
+    Guid? CashAccountId = null) : IStampedRequest<UpdateSupplierPaymentRequest>
+{
+    /// <summary>What an account other than the Owner sends: no person and no time, so the voucher keeps both.</summary>
+    public UpdateSupplierPaymentRequest WithoutStamp(DateTimeOffset now) => this with { PaidAt = null, PaidById = null };
+}
 
 public sealed record CancelSupplierPaymentRequest(string? Reason, string? RowVersion = null);
 

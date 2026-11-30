@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Authorization;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Labor.Payrolls;
@@ -39,14 +40,22 @@ public sealed record FinalizePayrollRequest(string? ExpenseMonth, decimal? Expec
 public sealed record NotReadyItem(string Kind, Guid? EmployeeId, string? EmployeeName, IReadOnlyList<DateOnly> Dates, string? JobName);
 
 /// <param name="Method">Cash or BankTransfer.</param>
-/// <param name="PaidById">The Active Owner or staff account that handed the money over ("Nhân viên tạo"); the signed-in account when null. 400 "Paid by" for any other.</param>
+/// <param name="PaidById">The Active Owner or staff account that handed the money over ("Nhân viên tạo"); the signed-in account when null. 400 "Paid by" for any other. Only the Owner may send <paramref name="PaidById"/> and <paramref name="PaidAt"/>; from any other account they are ignored (the caller, now).</param>
 /// <param name="Lines">The payslips of the sheet to pay, each from 1 to what is still owed.</param>
 /// <param name="CashAccountId">With BankTransfer, the active Bank account (Sổ quỹ) the money is paid from; optional. 400 "Cash account" with Cash or an account that is not an active Bank one.</param>
-public sealed record PayPayrollRequest(DateTimeOffset? PaidAt, PaymentMethod? Method, string? Note, IReadOnlyList<PayPayrollLine>? Lines, Guid? CashAccountId = null, Guid? PaidById = null);
+public sealed record PayPayrollRequest(DateTimeOffset? PaidAt, PaymentMethod? Method, string? Note, IReadOnlyList<PayPayrollLine>? Lines, Guid? CashAccountId = null, Guid? PaidById = null) : IStampedRequest<PayPayrollRequest>
+{
+    /// <summary>What an account other than the Owner sends: no payer and the time now.</summary>
+    public PayPayrollRequest WithoutStamp(DateTimeOffset now) => this with { PaidAt = now, PaidById = null };
+}
 
 public sealed record PayPayrollLine(Guid? SlipId, decimal? Amount);
 
-public sealed record StandalonePayrollPaymentRequest(Guid? EmployeeId, decimal? Amount, DateTimeOffset? PaidAt, PaymentMethod? Method, string? Note, Guid? CashAccountId = null, Guid? PaidById = null);
+public sealed record StandalonePayrollPaymentRequest(Guid? EmployeeId, decimal? Amount, DateTimeOffset? PaidAt, PaymentMethod? Method, string? Note, Guid? CashAccountId = null, Guid? PaidById = null) : IStampedRequest<StandalonePayrollPaymentRequest>
+{
+    /// <summary>What an account other than the Owner sends: no payer and the time now.</summary>
+    public StandalonePayrollPaymentRequest WithoutStamp(DateTimeOffset now) => this with { PaidAt = now, PaidById = null };
+}
 
 /// <param name="Status">Repeated: <c>status=Creating&amp;status=Provisional</c>; none means every status.</param>
 /// <param name="SortBy">code (default), name, from, total, paid or status.</param>
@@ -151,7 +160,11 @@ public sealed record PayrollPaymentDetail(
 
 /// <summary>The fields a payment voucher may change; its amount, employee and payslip never change. <c>PaidAt</c> null keeps the time.</summary>
 public sealed record UpdatePayrollPaymentRequest(
-    DateTimeOffset? PaidAt, PaymentMethod? Method, Guid? CashAccountId, string? Note, Guid? PaidById, string? RowVersion);
+    DateTimeOffset? PaidAt, PaymentMethod? Method, Guid? CashAccountId, string? Note, Guid? PaidById, string? RowVersion) : IStampedRequest<UpdatePayrollPaymentRequest>
+{
+    /// <summary>What an account other than the Owner sends: no payer and no time, so the voucher keeps both.</summary>
+    public UpdatePayrollPaymentRequest WithoutStamp(DateTimeOffset now) => this with { PaidAt = null, PaidById = null };
+}
 
 public sealed record CancelPayrollPaymentRequest(string? Reason, string? RowVersion);
 

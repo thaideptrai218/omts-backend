@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.WaterQuality.Dtos;
 using OMTS.Domain.Enums;
@@ -67,8 +68,8 @@ public sealed record SalesOrderAdvanceInput(
 /// advance endpoint. An update replaces the lines and needs the row version read.
 /// </summary>
 /// <param name="Source">Required, except that an order made from a purchase request is always App and a Zone Manager's is always AtPort.</param>
-/// <param name="ReceivedById">Who took the order ("Người nhận đặt"); the caller by default.</param>
-/// <param name="OrderedAt">When the order was placed, never later than now; now by default (the stored time on an update).</param>
+/// <param name="ReceivedById">Who took the order ("Người nhận đặt"); the caller by default (the stored one on an update). Only the Owner may name another person.</param>
+/// <param name="OrderedAt">When the order was placed, never later than now; now by default (the stored time on an update). Only the Owner may send it; from any other account it is ignored, as are the collector and the time of the advance.</param>
 /// <param name="PickupAt">When the buyer will collect the goods.</param>
 /// <param name="Discount">Whole VND, 0 or more, at most the subtotal; above 0 needs the Owner (<paramref name="DiscountDecidedByOwner"/>).</param>
 public sealed record SaveSalesOrderRequest(
@@ -86,7 +87,11 @@ public sealed record SaveSalesOrderRequest(
     IReadOnlyList<SalesOrderLineInput?>? Lines,
     SalesOrderAdvanceInput? Advance = null,
     string? DeduplicationKey = null,
-    string? RowVersion = null);
+    string? RowVersion = null) : IStampedRequest<SaveSalesOrderRequest>
+{
+    /// <summary>What an account other than the Owner sends: no taker, no time of the order, and an advance collected by the caller now; an update keeps the taker and the time.</summary>
+    public SaveSalesOrderRequest WithoutStamp(DateTimeOffset now) => this with { ReceivedById = null, OrderedAt = null, Advance = Advance is null ? null : Advance with { CollectedById = null, PaidAt = null } };
+}
 
 public sealed record FinishSalesOrderRequest(string? RowVersion = null);
 

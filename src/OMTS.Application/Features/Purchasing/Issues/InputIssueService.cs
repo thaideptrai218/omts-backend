@@ -80,6 +80,7 @@ public sealed class InputIssueService(
     ICultivationCycleQuery cycleQuery,
     IAccountRepository accounts,
     InputIssueAccess access,
+    DocumentStampPolicy stamp,
     InputIssueCodeService codes,
     InputStockLedger ledger,
     ISpreadsheetWriter spreadsheets,
@@ -166,6 +167,7 @@ public sealed class InputIssueService(
 
     public async Task<Result<InputIssueView>> CreateAsync(SaveInputIssueRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         if (request.Kind is not { } kind || !Enum.IsDefined(kind))
         {
             return AppError.InvalidFields(["Kind"]);
@@ -213,6 +215,7 @@ public sealed class InputIssueService(
     /// <summary>Replaces the header and the lines of a Draft (with <c>complete</c> it is completed in the same call) or of a Completed issue (its quantities are written again). A Cancelled issue is never changed.</summary>
     public async Task<Result<InputIssueView>> UpdateAsync(Guid issueId, SaveInputIssueRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var issue = await issues.GetForEditAsync(issueId, cancellationToken);
         if (issue is null || !await access.MayReadAsync(issue, cancellationToken))
         {

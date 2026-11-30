@@ -6,6 +6,7 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Purchasing.Payments;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Domain.Constants;
@@ -29,6 +30,7 @@ public sealed class CashVoucherService(
     CashBookLookupService lookups,
     CustomerPaymentService customerPayments,
     ICurrentUser currentUser,
+    DocumentStampPolicy stamp,
     RowVersionGuard rowVersions,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -41,6 +43,7 @@ public sealed class CashVoucherService(
 
     public async Task<Result<CashVoucherView>> CreateAsync(SaveCashVoucherRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         if (request.CountInDebt)
         {
             return await CreateCustomerPaymentAsync(request, cancellationToken);
@@ -136,6 +139,12 @@ public sealed class CashVoucherService(
         if (voucher is null)
         {
             return AppError.NotFound;
+        }
+
+        // Anyone but the Owner keeps the time and the collector the voucher has.
+        if (!await stamp.MayChooseAsync(cancellationToken))
+        {
+            request = request.WithoutStamp(timeProvider.GetUtcNow()) with { OccurredAt = voucher.OccurredAt };
         }
 
         if (voucher.CancelledAt is not null)

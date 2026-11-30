@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.WaterQuality.Dtos;
 using OMTS.Domain.Enums;
@@ -95,7 +96,7 @@ public sealed record CreateCashPartyRequest(string? Name, string? PhoneNumber = 
 /// <param name="Code">Empty: the next code of the sequence of the fund and direction; otherwise a code the user types, 1 to 30 letters, digits, "-", "_" or ".".</param>
 /// <param name="CashAccountId">A Bank or EWallet voucher names an active account of that kind; a Cash voucher none.</param>
 /// <param name="TypeId">A type that may be chosen by hand, of the direction of the voucher.</param>
-/// <param name="OccurredAt">When the money moved, never later than now.</param>
+/// <param name="OccurredAt">When the money moved, never later than now. Only the Owner may choose it and <paramref name="CollectorId"/>: from any other account both are ignored (the caller, now on create; what is saved on an edit).</param>
 /// <param name="CollectorId">Who collected or paid: an Active Owner or staff account.</param>
 /// <param name="PartyKind">With <paramref name="PartyId"/>: who paid or received; both empty for no party. The name is read from the record.</param>
 /// <param name="PartyName">Not read: the name is the one of the record named.</param>
@@ -125,7 +126,11 @@ public sealed record SaveCashVoucherRequest(
     string? RowVersion = null,
     bool CountInDebt = false,
     CashDebtMode? DebtMode = null,
-    IReadOnlyList<CustomerPaymentAllocationInput>? DebtAllocations = null);
+    IReadOnlyList<CustomerPaymentAllocationInput>? DebtAllocations = null) : IStampedRequest<SaveCashVoucherRequest>
+{
+    /// <summary>What an account other than the Owner sends: no collector, and the time now (an edit puts the stored time back), so the voucher is the caller's at the time now.</summary>
+    public SaveCashVoucherRequest WithoutStamp(DateTimeOffset now) => this with { CollectorId = null, OccurredAt = now };
+}
 
 public sealed record CancelCashVoucherRequest(string? Reason, string? RowVersion = null);
 

@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Employees;
 using OMTS.Application.Features.Purchasing.SeedLots;
 using OMTS.Application.Features.WaterQuality.Dtos;
@@ -25,7 +26,8 @@ public sealed record ReceiptLineInput(
 /// <see cref="ReceivedAt"/> is when the goods were received, never later than now; the date received is its date at UTC+7.
 /// Without it, the date received is <see cref="ReceiptDate"/> (default today, never later) at the time now, or at the start of
 /// that day when it is an earlier day; an edit of a Completed receipt that sends neither keeps its time. <see cref="ReceivedById"/>
-/// is an active Owner or staff account (default: the caller; kept by an edit of a Completed receipt). <see cref="Discount"/> is
+/// is an active Owner or staff account (default: the caller; kept by an edit of a Completed receipt). Only the Owner may send
+/// <see cref="ReceivedAt"/>, <see cref="ReceiptDate"/> and <see cref="ReceivedById"/>; from any other account they are ignored (the caller at the time now on create, what is saved on an edit). <see cref="Discount"/> is
 /// whole VND, at most the total when completing. <see cref="ZoneId"/> is optional; when given it must be In Use.
 /// <see cref="Code"/> is the code the user types (1–30 ASCII letters, digits, "-", "_" or "."; unique regardless of case); left
 /// empty, a new receipt gets the next PN code and a Draft keeps its own. It may change while the receipt is a Draft; once Completed
@@ -45,7 +47,11 @@ public sealed record SavePurchaseReceiptRequest(
     DateTimeOffset? ReceivedAt = null,
     Guid? ReceivedById = null,
     string? Code = null,
-    PurchaseReceiptKind? Kind = null);
+    PurchaseReceiptKind? Kind = null) : IStampedRequest<SavePurchaseReceiptRequest>
+{
+    /// <summary>What an account other than the Owner sends: no person and no time, so a new receipt is the caller's at the time now and an edit keeps both.</summary>
+    public SavePurchaseReceiptRequest WithoutStamp(DateTimeOffset now) => this with { ReceivedAt = null, ReceivedById = null, ReceiptDate = null };
+}
 
 public sealed record CompleteReceiptRequest(string? RowVersion);
 

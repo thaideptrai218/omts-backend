@@ -1,3 +1,5 @@
+using OMTS.Application.Features.Authorization;
+
 namespace OMTS.Application.Features.Harvest;
 
 /// <summary>
@@ -5,5 +7,9 @@ namespace OMTS.Application.Features.Harvest;
 /// has no lines. The same completes it again after a cage was corrected.
 /// </summary>
 /// <param name="RowVersion">The version of the lot the weighing sheet was read at (NFR-09).</param>
-/// <param name="WeighedAt">When the oysters were weighed; left out it is now. Not before the harvest and not in the future.</param>
-public sealed record WeighHarvestLotRequest(string? RowVersion, DateTimeOffset? WeighedAt);
+/// <param name="WeighedAt">When the oysters were weighed; left out it is now. Not before the harvest and not in the future. Only the Owner may send it; from any other account it is ignored (now).</param>
+public sealed record WeighHarvestLotRequest(string? RowVersion, DateTimeOffset? WeighedAt) : IStampedRequest<WeighHarvestLotRequest>
+{
+    /// <summary>What an account other than the Owner sends: no time, so the lot is weighed at the time now.</summary>
+    public WeighHarvestLotRequest WithoutStamp(DateTimeOffset now) => this with { WeighedAt = null };
+}

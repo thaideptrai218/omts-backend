@@ -7,6 +7,7 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Notifications;
 using OMTS.Application.Features.Purchasing;
@@ -39,6 +40,7 @@ public sealed class SalesOrderService(
     IAccountRepository accounts,
     ICustomerPaymentRepository paymentRows,
     SalesOrderAccess access,
+    DocumentStampPolicy stamp,
     SalesOrderCodeService codes,
     SalesOrderViews views,
     SalesOrderProgress progress,
@@ -58,6 +60,7 @@ public sealed class SalesOrderService(
 
     public async Task<Result<SalesOrderSaved>> CreateAsync(SaveSalesOrderRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var key = string.IsNullOrWhiteSpace(request.DeduplicationKey) ? null : request.DeduplicationKey.Trim();
         if (key?.Length > SalesOrderRules.MaxKeyLength)
         {
@@ -183,6 +186,7 @@ public sealed class SalesOrderService(
     /// <summary>Replaces the header and the lines of an order that is Draft or Delivering, and takes the advance of the request as a new payment in the same save. The lines are matched by product and unit, so a line keeps its id (and what was delivered on it) across edits.</summary>
     public async Task<Result<SalesOrderSaved>> UpdateAsync(Guid orderId, SaveSalesOrderRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var order = await orders.GetForEditAsync(orderId, cancellationToken);
         if (order is null || !await access.MayAsync(PermissionAction.View, cancellationToken))
         {
@@ -466,7 +470,7 @@ public sealed class SalesOrderService(
             }
         }
 
-        var receivedBy = entries.ReceivedById ?? currentUser.AccountId!.Value;
+        var receivedBy = entries.ReceivedById ?? stored?.ReceivedByAccountId ?? currentUser.AccountId!.Value;
         if (entries.ReceivedById is { } named && !(await accounts.ListActiveInternalAsync(cancellationToken)).Any(a => a.Id == named))
         {
             invalid.Add("Received by");

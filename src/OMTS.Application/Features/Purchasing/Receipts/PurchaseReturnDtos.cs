@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Common;
 using OMTS.Application.Features.AccessManagement.Dtos;
 using OMTS.Application.Features.Employees;
@@ -13,10 +14,14 @@ public sealed record ReturnLineInput(Guid? ReceiptLineId, decimal? Quantity, dec
 /// PURCHASE-02.0 from a receipt, recorded at once. <see cref="ReturnedAt"/> is when the goods went back, never later than now
 /// (default: now); the return date is its date at UTC+7. <see cref="OwnerApproved"/> is the Zone Manager's answer to
 /// MSG-PURCHASE-02; the Owner never needs it. <see cref="Code"/> is the code the user types, as on <see cref="SavePurchaseReturnRequest"/>;
-/// left empty the return gets the next TH code.
+/// left empty the return gets the next TH code. Only the Owner may send <see cref="ReturnedAt"/>; from any other account it is ignored (now).
 /// </summary>
 public sealed record CreatePurchaseReturnRequest(
-    string? Reason, IReadOnlyList<ReturnLineInput>? Lines, bool OwnerApproved = false, DateTimeOffset? ReturnedAt = null, string? Code = null);
+    string? Reason, IReadOnlyList<ReturnLineInput>? Lines, bool OwnerApproved = false, DateTimeOffset? ReturnedAt = null, string? Code = null) : IStampedRequest<CreatePurchaseReturnRequest>
+{
+    /// <summary>What an account other than the Owner sends: no time, so the return is made at the time now.</summary>
+    public CreatePurchaseReturnRequest WithoutStamp(DateTimeOffset now) => this with { ReturnedAt = null };
+}
 
 /// <summary>
 /// A line of a return: <see cref="ReceiptLineId"/> on a return from a receipt, or <see cref="ItemId"/> and <see cref="UnitPrice"/>
@@ -33,7 +38,7 @@ public sealed record ReturnRefundInput(decimal? Amount, PaymentMethod? Method, s
 /// Saves a Draft or, with <see cref="Complete"/>, records the return in the same call. With <see cref="ReceiptId"/> the supplier and,
 /// when left out, the zone come from the receipt; without it <see cref="SupplierId"/> is required. <see cref="ReturnedAt"/> is
 /// when the goods went back, never later than now; left out it is now on a Draft save or a completion, and kept by the edit of a
-/// Recorded return. The return date is its date at UTC+7. <see cref="Code"/> is the code the user types (1–30 ASCII letters,
+/// Recorded return. The return date is its date at UTC+7. Only the Owner may send <see cref="ReturnedAt"/>; from any other account it is ignored (now on a new return, what is saved on an edit). <see cref="Code"/> is the code the user types (1–30 ASCII letters,
 /// digits, "-", "_" or "."; unique regardless of case); left empty, a new return gets the next TH code and a Draft keeps its own.
 /// It may change while the return is a Draft; once Recorded only the stored code (or none) may be sent.
 /// </summary>
@@ -49,7 +54,11 @@ public sealed record SavePurchaseReturnRequest(
     IReadOnlyList<PurchaseReturnLineInput>? Lines = null,
     string? RowVersion = null,
     DateTimeOffset? ReturnedAt = null,
-    string? Code = null);
+    string? Code = null) : IStampedRequest<SavePurchaseReturnRequest>
+{
+    /// <summary>What an account other than the Owner sends: no time, so a new return is made at the time now and an edit keeps its time.</summary>
+    public SavePurchaseReturnRequest WithoutStamp(DateTimeOffset now) => this with { ReturnedAt = null };
+}
 
 /// <summary>PURCHASE-02.1: the reason is required.</summary>
 public sealed record CancelPurchaseReturnRequest(string? Reason, string? RowVersion = null);

@@ -5,6 +5,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.CashBook;
 using OMTS.Application.Features.Purchasing.Payments;
@@ -28,6 +29,7 @@ public sealed class WorkDayPlanOutsiderService(
     IAccountRepository people,
     CashVoucherCodeService codes,
     WorkDayPlanAccess access,
+    DocumentStampPolicy stamp,
     WorkDayPlanViews views,
     WorkDayPlanSettler settler,
     RowVersionGuard rowVersions,
@@ -190,6 +192,7 @@ public sealed class WorkDayPlanOutsiderService(
     /// </summary>
     public async Task<Result<WorkDayPlanItem>> PayAsync(Guid planId, Guid hireId, PayOutsiderHireRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var paidAt = request.PaidAt ?? now;
         var invalid = new List<string>();

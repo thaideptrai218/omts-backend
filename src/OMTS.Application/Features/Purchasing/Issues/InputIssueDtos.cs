@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Authorization;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Purchasing.Issues;
@@ -9,7 +10,7 @@ public sealed record InputIssueLineInput(Guid? ItemId, Guid? ItemUnitId, decimal
 /// Saves an issue as a Draft or, with <see cref="Complete"/>, completes it in the same call; a Completed issue stays editable (<see cref="RowVersion"/> required) and its quantities are written again.
 /// A use belongs to one zone and one raft of that zone (both required), needs an issue type to complete, and may name a receiver working in the zone; a disposal needs a reason to complete and has no zone, raft or receiver.
 /// <see cref="Code"/>: 1–30 ASCII letters, digits, "-", "_" or "."; unique regardless of case; empty = the next XD/XH code, or the stored one on an update.
-/// <see cref="IssuedAt"/> is when the items left, never later than now; empty = now, or the stored time on an update.
+/// <see cref="IssuedAt"/> is when the items left, never later than now; empty = now, or the stored time on an update. Only the Owner may send it; from any other account it is ignored.
 /// </summary>
 public sealed record SaveInputIssueRequest(
     InputIssueKind? Kind,
@@ -23,7 +24,11 @@ public sealed record SaveInputIssueRequest(
     string? Notes,
     IReadOnlyList<InputIssueLineInput>? Lines,
     bool Complete = false,
-    string? RowVersion = null);
+    string? RowVersion = null) : IStampedRequest<SaveInputIssueRequest>
+{
+    /// <summary>What an account other than the Owner sends: no time, so a new issue is made at the time now and an edit keeps its time.</summary>
+    public SaveInputIssueRequest WithoutStamp(DateTimeOffset now) => this with { IssuedAt = null };
+}
 
 public sealed record CompleteInputIssueRequest(string? RowVersion = null);
 
