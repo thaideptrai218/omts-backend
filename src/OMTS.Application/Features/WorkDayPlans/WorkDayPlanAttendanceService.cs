@@ -4,6 +4,7 @@ using OMTS.Application.Common.Interfaces.Identity;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
+using OMTS.Application.Features.Labor;
 using OMTS.Application.Features.Labor.Work;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
@@ -84,6 +85,12 @@ public sealed class WorkDayPlanAttendanceService(
         if (await AssignmentOfAsync(member, cancellationToken) is not { } assignment)
         {
             return AppError.Invalid(MemberField, "You are not a confirmed person of this work-day plan.");
+        }
+
+        // A plan with a work shift takes the check-in by its code only inside the check-in window of the shift; a check-out and a time recorded by hand are never refused for it.
+        if (content.IsCheckIn && WorkShiftRules.CheckInRefusal(plan, timeProvider.GetUtcNow()) is { } outside)
+        {
+            return outside;
         }
 
         var recorded = await recording.RecordOnPlanAsync(assignment, content.IsCheckIn, AttendanceMethod.PlanCode, cancellationToken);

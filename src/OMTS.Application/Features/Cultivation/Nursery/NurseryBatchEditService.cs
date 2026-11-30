@@ -14,6 +14,7 @@ using OMTS.Application.Features.Workforce;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Identity;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Cultivation.Nursery;
 
@@ -134,7 +135,7 @@ public sealed class NurseryBatchEditService(
         // A separate step after the save: the edit stays saved whatever the assignment does.
         var assignment = crewAdded.Count == 0
             ? null
-            : await crewAssignments.AssignAsync(batch.StartDate, batch.ZoneId, null, RecordCrewJobs.Nursery, crewAdded, cancellationToken);
+            : await crewAssignments.AssignAsync(batch.StartDate, batch.ZoneId, null, WorkDayPlanKind.Nursery, crewAdded, cancellationToken);
         return new NurseryBatchSaved(view, saved.Text, saved.Code, assignment);
     }
 
@@ -164,7 +165,7 @@ public sealed class NurseryBatchEditService(
         });
         await notifier.CancelledAsync(batch, reason, Actor, cancellationToken);
         // The work assignments the batch's crew got when it was saved go with it, in the same save; anyone already checked in keeps the attendance and is named in the answer.
-        var release = await crewAssignments.ReleaseAsync(batch.StartDate, batch.ZoneId, null, RecordCrewJobs.Nursery, batch.Crew.Select(c => c.Employee).ToList(), cancellationToken);
+        var release = await crewAssignments.ReleaseAsync(batch.StartDate, batch.ZoneId, null, WorkDayPlanKind.Nursery, batch.Crew.Select(c => c.Employee).ToList(), cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         var saved = UserMessages.Saved("Nursery batch");
         return new NurseryBatchSaved(await views.ViewAsync(batch, cancellationToken), saved.Text, saved.Code, null, release);

@@ -69,6 +69,13 @@ public sealed class JobTypesController(JobTypeService jobTypes, PayRateService r
     public async Task<IActionResult> Rename(Guid id, RenameJobTypeRequest request, CancellationToken cancellationToken) =>
         (await jobTypes.RenameAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>The kind of work-day plan (Harvest, Nursery, Seeding) whose people are paid as this job type; empty for none. 409 MSG-GEN-02 naming <c>PlanKind</c> when another job type In Use has the kind.</summary>
+    [HttpPut("{id:guid}/plan-kind")]
+    [RequirePermission(PermissionFunctions.PayRules, PermissionAction.Edit, PermissionScope.AnyZone)]
+    [ProducesResponseType<JobTypeSaved>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetPlanKind(Guid id, SetPlanKindRequest request, CancellationToken cancellationToken) =>
+        (await jobTypes.SetPlanKindAsync(id, request, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>LABOR-11.2. Ask MSG-GEN-04 first.</summary>
     [HttpPost("{id:guid}/discontinue")]
     [RequirePermission(PermissionFunctions.PayRules, PermissionAction.Edit, PermissionScope.AnyZone)]

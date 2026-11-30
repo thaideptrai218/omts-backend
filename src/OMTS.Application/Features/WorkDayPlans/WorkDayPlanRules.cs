@@ -40,21 +40,8 @@ public static class WorkDayPlanRules
 
     public static bool ValidRequiredPeople(int? value) => value is >= MinRequiredPeople and <= MaxRequiredPeople;
 
-    /// <summary>The job type of the kind, by its name in the catalogue (it sets the shift rate). A plan of kind Other names its own job type, so it has no name here.</summary>
-    public static string JobNameOf(WorkDayPlanKind kind) => kind switch
-    {
-        WorkDayPlanKind.Harvest => RecordCrewJobs.Harvest,
-        WorkDayPlanKind.Nursery => RecordCrewJobs.Nursery,
-        WorkDayPlanKind.Seeding => RecordCrewJobs.Seeding,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
-
-    /// <summary>The kind of the work a job type of the catalogue names; null for any other job type.</summary>
-    public static WorkDayPlanKind? KindOfJob(string? jobName) =>
-        string.Equals(jobName, RecordCrewJobs.Harvest, StringComparison.OrdinalIgnoreCase) ? WorkDayPlanKind.Harvest
-        : string.Equals(jobName, RecordCrewJobs.Nursery, StringComparison.OrdinalIgnoreCase) ? WorkDayPlanKind.Nursery
-        : string.Equals(jobName, RecordCrewJobs.Seeding, StringComparison.OrdinalIgnoreCase) ? WorkDayPlanKind.Seeding
-        : null;
+    /// <summary>A job type that is field work: the one of a kind of work-day plan (its <see cref="JobType.PlanKind"/>), whatever its name.</summary>
+    public static bool IsFieldJob(JobType? jobType) => jobType?.PlanKind is not null;
 
     /// <summary>
     /// What a Nursery plan does. A plan made before the action existed reads as Start when it has no batch and Care when it has one (the data move of the same rule); null for any other kind.
@@ -68,8 +55,8 @@ public static class WorkDayPlanRules
     /// </summary>
     public static bool AllowsManualComplete(WorkDayPlan plan) => plan.Kind == WorkDayPlanKind.Other || ActionOf(plan) == NurseryPlanAction.Care || plan.Kind == WorkDayPlanKind.Harvest && plan.HarvestPlanLineId is null;
 
-    /// <summary>The job types a plan of kind Other can use: the ones In Use that are not one of the three field jobs.</summary>
-    public static bool UsableForOther(string jobName) => KindOfJob(jobName) is null;
+    /// <summary>The job types a plan of kind Other can use: the ones that are not one of the three field jobs.</summary>
+    public static bool UsableForOther(JobType job) => !IsFieldJob(job);
 
     /// <summary>The people on the plan who work: the confirmed members and the people hired outside. The person in charge does not count.</summary>
     public static int Present(WorkDayPlan plan) => plan.Members.Count(m => m.IsConfirmed) + plan.OutsiderHires.Sum(h => h.People);

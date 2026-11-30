@@ -123,6 +123,9 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
     public DbSet<PayRate> PayRates => Set<PayRate>();
     public DbSet<ShiftRate> ShiftRates => Set<ShiftRate>();
     public DbSet<AttendanceSettingsVersion> AttendanceSettingsVersions => Set<AttendanceSettingsVersion>();
+    public DbSet<AttendanceTier> AttendanceTiers => Set<AttendanceTier>();
+    public DbSet<WorkShift> WorkShifts => Set<WorkShift>();
+    public DbSet<WorkShiftZone> WorkShiftZones => Set<WorkShiftZone>();
     public DbSet<Payroll> Payrolls => Set<Payroll>();
     public DbSet<PayrollLine> PayrollLines => Set<PayrollLine>();
     public DbSet<PayrollLineJob> PayrollLineJobs => Set<PayrollLineJob>();

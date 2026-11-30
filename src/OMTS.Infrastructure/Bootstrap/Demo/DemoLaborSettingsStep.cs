@@ -32,10 +32,10 @@ internal sealed class DemoLaborSettingsStep : IDemoSeedStep
     {
         var thisMonth = new DateOnly(context.Today.Year, context.Today.Month, 1);
         var created = 0;
-        created += await AddJobTypeAsync(context, Harvesting, 38_000, thisMonth.AddMonths(-6), (40_000, thisMonth.AddMonths(-3)), 300_000, cancellationToken);
-        created += await AddJobTypeAsync(context, HangingSeed, 35_000, thisMonth.AddMonths(-6), (36_000, thisMonth.AddMonths(1)), 270_000, cancellationToken);
+        created += await AddJobTypeAsync(context, Harvesting, 38_000, thisMonth.AddMonths(-6), (40_000, thisMonth.AddMonths(-3)), 300_000, cancellationToken, WorkDayPlanKind.Harvest);
+        created += await AddJobTypeAsync(context, HangingSeed, 35_000, thisMonth.AddMonths(-6), (36_000, thisMonth.AddMonths(1)), 270_000, cancellationToken, WorkDayPlanKind.Seeding);
         // Placeholder rate: the owner or the accountant sets the real one (the Nursery job type is also added by a migration to an existing database).
-        created += await AddJobTypeAsync(context, Nursery, 30_000, thisMonth.AddMonths(-6), null, 240_000, cancellationToken);
+        created += await AddJobTypeAsync(context, Nursery, 30_000, thisMonth.AddMonths(-6), null, 240_000, cancellationToken, WorkDayPlanKind.Nursery);
         created += await AddJobTypeAsync(context, CleaningLines, 30_000, thisMonth.AddMonths(-6), null, 240_000, cancellationToken);
         created += await AddOldJobTypeAsync(context, thisMonth, cancellationToken);
         created += await AddAttendanceSettingsAsync(context, thisMonth, cancellationToken);
@@ -62,14 +62,15 @@ internal sealed class DemoLaborSettingsStep : IDemoSeedStep
         || await context.Db.AuditEvents.AnyAsync(e => e.Action == JobTypeService.CreatedAction && e.RecordCode == name, cancellationToken);
 
     private static async Task<int> AddJobTypeAsync(
-        DemoSeedContext context, string name, decimal rate, DateOnly from, (decimal Rate, DateOnly From)? second, decimal shiftRate, CancellationToken cancellationToken)
+        DemoSeedContext context, string name, decimal rate, DateOnly from, (decimal Rate, DateOnly From)? second, decimal shiftRate, CancellationToken cancellationToken,
+        WorkDayPlanKind? planKind = null)
     {
         if (await AlreadyAddedAsync(context, name, cancellationToken))
         {
             return 0;
         }
 
-        var saved = DemoSeedContext.Ensure(await context.Get<JobTypeService>().AddAsync(new AddJobTypeRequest(name, rate, from, shiftRate), cancellationToken), $"job type {name}");
+        var saved = DemoSeedContext.Ensure(await context.Get<JobTypeService>().AddAsync(new AddJobTypeRequest(name, rate, from, shiftRate, planKind), cancellationToken), $"job type {name}");
         if (second is { } next)
         {
             DemoSeedContext.Ensure(

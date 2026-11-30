@@ -19,6 +19,7 @@ using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Harvest;
 
@@ -191,7 +192,7 @@ public sealed class HarvestLotRecordingService(
                 done.PlanCagesExpected is null ? null : done.Lot.CageCount,
                 HarvestPlanCages.Reached(done.PlanCagesExpected, done.Lot.CageCount),
                 // A separate step after the save: the lot stays saved whatever the assignment does.
-                done.CrewAdded.Count == 0 ? null : await crewAssignments.AssignAsync(done.Lot.HarvestDate, done.Raft.ZoneId, done.Raft.Id, RecordCrewJobs.Harvest, done.CrewAdded, cancellationToken));
+                done.CrewAdded.Count == 0 ? null : await crewAssignments.AssignAsync(done.Lot.HarvestDate, done.Raft.ZoneId, done.Raft.Id, WorkDayPlanKind.Harvest, done.CrewAdded, cancellationToken));
         }
     }
 

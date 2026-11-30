@@ -444,7 +444,7 @@ public sealed class WorkDayPlanStaffingService(
             : Refused($"Kế hoạch {plan.Code} đang ở trạng thái {WorkDayPlanRules.StatusName(plan.Status)} nên không thể chọn hay đổi nhân công.", "PLAN_CLOSED");
     }
 
-    /// <summary>The job type of the plan's kind (the one the plan names for another job), In Use.</summary>
+    /// <summary>The job type the people of the plan are paid as (the one the plan stores), In Use.</summary>
     private async Task<Result<Guid>> JobOfAsync(WorkDayPlan plan, CancellationToken cancellationToken)
     {
         if (plan.Kind == WorkDayPlanKind.Other)
@@ -452,9 +452,15 @@ public sealed class WorkDayPlanStaffingService(
             return plan.JobType is { StatusId: StatusIds.Usage.InUse } own ? own.Id : AppError.Conflict(UserMessages.PlanStaffingJobMissing(plan.JobType?.Name ?? "Việc khác"));
         }
 
-        var name = WorkDayPlanRules.JobNameOf(plan.Kind);
-        var job = await jobTypes.FindByNameAsync(name, null, cancellationToken);
-        return job is { StatusId: StatusIds.Usage.InUse } ? job.Id : AppError.Conflict(UserMessages.PlanStaffingJobMissing(name));
+        // The job type stored with the plan while it is In Use; else the one In Use that holds the kind of the plan now (a plan made before the job type was stored, or after it was replaced).
+        var stored = plan.JobType;
+        if (stored is { StatusId: StatusIds.Usage.InUse })
+        {
+            return stored.Id;
+        }
+
+        var current = await jobTypes.FindInUseByPlanKindAsync(plan.Kind, null, cancellationToken);
+        return current is not null ? current.Id : AppError.Conflict(UserMessages.PlanStaffingJobMissing(stored?.Name ?? WorkDayPlanGateRules.KindName(plan.Kind)));
     }
 
     /// <summary>A person moved onto this plan leaves the other plans of the day: the confirmed row goes, and a plan that is no longer full is Staffing again.</summary>

@@ -48,7 +48,7 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
         }
 
         var found = new Dictionary<Guid, WorkDayPlan?>();
-        foreach (var assignment in current.Where(a => WorkDayPlanGateRules.IsFieldJob(a.JobType?.Name)))
+        foreach (var assignment in current.Where(a => WorkDayPlanGateRules.IsFieldJob(a.JobType)))
         {
             WorkDayPlan? plan = null;
             if (assignment.WorkDayPlanId is { } planId && !found.TryGetValue(planId, out plan))

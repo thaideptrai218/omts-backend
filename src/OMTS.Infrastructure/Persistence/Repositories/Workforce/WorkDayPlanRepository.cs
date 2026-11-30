@@ -18,7 +18,7 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
 
     // The work-day plan with everything the rules and the views read.
     private IQueryable<WorkDayPlan> Full => db.Set<WorkDayPlan>()
-        .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.JobType)
+        .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.JobType).Include(p => p.WorkShift)
         .Include(p => p.NurseryBatch!).ThenInclude(b => b.SeedLotLine).ThenInclude(l => l.Item!).ThenInclude(i => i.Product)
         .Include(p => p.SourceNurseryBatch!).ThenInclude(b => b.SeedLotLine).ThenInclude(l => l.Item!).ThenInclude(i => i.Product)
         .Include(p => p.SourceSeedLotLine!).ThenInclude(l => l.Receipt)

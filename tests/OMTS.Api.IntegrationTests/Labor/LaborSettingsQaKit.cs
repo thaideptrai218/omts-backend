@@ -99,6 +99,10 @@ internal sealed class MomentAttendanceSettings(IAttendanceSettingsRepository inn
     }
 
     public void Add(AttendanceSettingsVersion version) => inner.Add(version);
+
+    public void Add(AttendanceTier tier) => inner.Add(tier);
+
+    public void Remove(AttendanceTier tier) => inner.Remove(tier);
 }
 
 /// <summary>Set-up of the QA tests of PR L2 (OMTS-227). Payrolls and rates date from fixed days; nothing is computed at discovery.</summary>

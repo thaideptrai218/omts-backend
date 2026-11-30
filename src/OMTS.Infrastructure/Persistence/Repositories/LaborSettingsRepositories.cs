@@ -18,6 +18,9 @@ internal sealed class JobTypeRepository(OmtsDbContext db) : IJobTypeRepository
         return db.JobTypes.AsNoTracking().FirstOrDefaultAsync(j => j.Name == name && j.Id != exceptId, cancellationToken);
     }
 
+    public Task<JobType?> FindInUseByPlanKindAsync(WorkDayPlanKind kind, Guid? exceptId, CancellationToken cancellationToken) =>
+        db.JobTypes.FirstOrDefaultAsync(j => j.PlanKind == kind && j.StatusId == StatusIds.Usage.InUse && j.Id != exceptId, cancellationToken);
+
     public async Task<(IReadOnlyList<JobType> Items, int Total)> SearchAsync(
         string? search, int? statusId, JobTypeSort sort, bool descending, DateOnly today, int page, int pageSize, CancellationToken cancellationToken)
     {
@@ -97,9 +100,36 @@ internal sealed class EmployeeSalaryRepository(OmtsDbContext db) : IEmployeeSala
 internal sealed class AttendanceSettingsRepository(OmtsDbContext db) : IAttendanceSettingsRepository
 {
     public async Task<IReadOnlyList<AttendanceSettingsVersion>> ListAsync(CancellationToken cancellationToken) =>
-        await db.AttendanceSettingsVersions.OrderByDescending(v => v.EffectiveFrom).ToListAsync(cancellationToken);
+        await db.AttendanceSettingsVersions.Include(v => v.Tiers).AsSplitQuery().OrderByDescending(v => v.EffectiveFrom).ToListAsync(cancellationToken);
 
     public void Add(AttendanceSettingsVersion version) => db.AttendanceSettingsVersions.Add(version);
+
+    public void Add(AttendanceTier tier) => db.AttendanceTiers.Add(tier);
+
+    public void Remove(AttendanceTier tier) => db.AttendanceTiers.Remove(tier);
+}
+
+internal sealed class WorkShiftRepository(OmtsDbContext db) : IWorkShiftRepository
+{
+    public async Task<IReadOnlyList<WorkShift>> ListAsync(CancellationToken cancellationToken) =>
+        await db.WorkShifts.AsNoTracking().Include(s => s.Zones).AsSplitQuery().OrderBy(s => s.Start).ThenBy(s => s.Name).ToListAsync(cancellationToken);
+
+    public Task<WorkShift?> GetForEditAsync(Guid id, CancellationToken cancellationToken) =>
+        db.WorkShifts.Include(s => s.Zones).AsSplitQuery().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    public Task<WorkShift?> FindByNameAsync(string name, Guid? exceptId, CancellationToken cancellationToken) =>
+        db.WorkShifts.AsNoTracking().FirstOrDefaultAsync(s => s.Name == name && s.Id != exceptId, cancellationToken);
+
+    public Task<bool> IsUsedAsync(Guid id, CancellationToken cancellationToken) =>
+        db.WorkDayPlans.AnyAsync(p => p.WorkShiftId == id, cancellationToken);
+
+    public void Add(WorkShift shift) => db.WorkShifts.Add(shift);
+
+    public void Add(WorkShiftZone zone) => db.WorkShiftZones.Add(zone);
+
+    public void Remove(WorkShiftZone zone) => db.WorkShiftZones.Remove(zone);
+
+    public void Remove(WorkShift shift) => db.WorkShifts.Remove(shift);
 }
 
 internal sealed class PayrollRepository(OmtsDbContext db) : IPayrollRepository

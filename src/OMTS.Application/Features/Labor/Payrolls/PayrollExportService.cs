@@ -21,7 +21,7 @@ public sealed class PayrollExportService(
 
     private static readonly string[] SlipHeaders =
     [
-        "Mã phiếu lương", "Mã nhân viên", "Tên nhân viên", "Loại lương", "Số giờ", "Số ca", "Lương chính", "Tiền ca", "Thưởng", "Khấu trừ", "Trừ tạm ứng", "Tổng thu nhập", "Lương thực nhận", "Đã trả", "Còn cần trả",
+        "Mã phiếu lương", "Mã nhân viên", "Tên nhân viên", "Loại lương", "Số giờ", "Số công", "Lương chính", "Tiền công", "Thưởng", "Khấu trừ", "Trừ tạm ứng", "Tổng thu nhập", "Lương thực nhận", "Đã trả", "Còn cần trả",
     ];
 
     private static readonly string[] SheetHeaders =

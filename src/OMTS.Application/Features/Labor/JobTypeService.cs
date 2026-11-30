@@ -9,6 +9,7 @@ using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Farming;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Labor;
 
@@ -36,6 +37,7 @@ public sealed class JobTypeService(
         var rate = JobTypeFields.HourlyRate(check, request.HourlyRate);
         var from = JobTypeFields.EffectiveDate(check, request.EffectiveFrom);
         var shiftRate = request.ShiftRate is null ? (decimal?)null : JobTypeFields.ShiftRate(check, request.ShiftRate);
+        var planKind = JobTypeFields.PlanKind(check, request.PlanKind);
         if (!check.IsValid)
         {
             return AppError.InvalidFields(check.Invalid);
@@ -46,13 +48,18 @@ public sealed class JobTypeService(
             return AppError.AlreadyExists("Job type", existing.Id);
         }
 
+        if (planKind is { } kind && await jobTypes.FindInUseByPlanKindAsync(kind, null, cancellationToken) is { } holder)
+        {
+            return AppError.AlreadyExists("Job type", holder.Id, "PlanKind");
+        }
+
         if (await payPeriods.CheckAsync(from, cancellationToken) is { } locked)
         {
             return locked;
         }
 
         var enteredBy = currentUser.AccountId ?? throw new InvalidOperationException("Rates are entered by a logged-in user.");
-        var jobType = new JobType { Name = name };
+        var jobType = new JobType { Name = name, PlanKind = planKind };
         jobType.Rates.Add(new PayRate { HourlyRate = rate, EffectiveFrom = from, EnteredByAccountId = enteredBy });
         if (shiftRate is { } firstShiftRate)
         {
@@ -64,7 +71,7 @@ public sealed class JobTypeService(
         {
             RecordId = jobType.Id,
             RecordCode = jobType.Name,
-            After = new { jobType.Name, HourlyRate = rate, ShiftRate = shiftRate, EffectiveFrom = from },
+            After = new { jobType.Name, jobType.PlanKind, HourlyRate = rate, ShiftRate = shiftRate, EffectiveFrom = from },
         });
         return await SaveNamedAsync(jobType, cancellationToken);
     }
@@ -104,6 +111,44 @@ public sealed class JobTypeService(
         return await SaveNamedAsync(jobType, cancellationToken);
     }
 
+    /// <summary>
+    /// The kind of work-day plan whose people are paid as this job type. Only one job type In Use holds a kind (409 MSG-GEN-02 naming <c>PlanKind</c> with the one that does); a discontinued one may hold it
+    /// while another is In Use. Renaming the job type changes nothing here.
+    /// </summary>
+    public async Task<Result<JobTypeSaved>> SetPlanKindAsync(Guid id, SetPlanKindRequest request, CancellationToken cancellationToken)
+    {
+        if (await jobTypes.GetForEditAsync(id, cancellationToken) is not { } jobType)
+        {
+            return AppError.NotFound;
+        }
+
+        var check = new FieldCheck();
+        var kind = JobTypeFields.PlanKind(check, request.PlanKind);
+        if (!check.IsValid)
+        {
+            return AppError.InvalidFields(check.Invalid);
+        }
+
+        if (await rowVersions.CheckAsync(jobType, request.RowVersion, cancellationToken) is { } conflict)
+        {
+            return conflict;
+        }
+
+        if (jobType.PlanKind == kind)
+        {
+            return queries.Saved(jobType);
+        }
+
+        if (kind is { } wanted && jobType.StatusId == StatusIds.Usage.InUse && await jobTypes.FindInUseByPlanKindAsync(wanted, id, cancellationToken) is { } holder)
+        {
+            return AppError.AlreadyExists("Job type", holder.Id, "PlanKind");
+        }
+
+        audit.Record(new AuditEntry("JobType.PlanKindChanged", nameof(JobType)) { RecordId = id, RecordCode = jobType.Name, Before = new { jobType.PlanKind }, After = new { PlanKind = kind } });
+        jobType.PlanKind = kind;
+        return await SaveNamedAsync(jobType, cancellationToken);
+    }
+
     public Task<Result<JobTypeSaved>> DiscontinueAsync(Guid id, JobTypeStatusRequest request, CancellationToken cancellationToken) =>
         ChangeStatusAsync(id, request, StatusIds.Usage.InUse, StatusIds.Usage.Discontinued, cancellationToken);
 
@@ -126,6 +171,11 @@ public sealed class JobTypeService(
         if (await rowVersions.CheckAsync(jobType, request.RowVersion, cancellationToken) is { } conflict)
         {
             return conflict;
+        }
+
+        if (to == StatusIds.Usage.InUse && jobType.PlanKind is { } kind && await jobTypes.FindInUseByPlanKindAsync(kind, id, cancellationToken) is { } holder)
+        {
+            return AppError.AlreadyExists("Job type", holder.Id, "PlanKind");
         }
 
         jobType.StatusId = to;

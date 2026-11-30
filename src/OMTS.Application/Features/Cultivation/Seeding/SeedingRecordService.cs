@@ -301,7 +301,7 @@ public sealed class SeedingRecordService(
         result = result with { CycleStarted = cycleIsNew };
         return crewAdded.Count == 0 || planned is not null
             ? result
-            : result with { CrewAssignment = await crewAssignments.AssignAsync(record.SeedingDate, cycle.Raft.ZoneId, cycle.RaftId, RecordCrewJobs.Seeding, crewAdded, cancellationToken) };
+            : result with { CrewAssignment = await crewAssignments.AssignAsync(record.SeedingDate, cycle.Raft.ZoneId, cycle.RaftId, WorkDayPlanKind.Seeding, crewAdded, cancellationToken) };
     }
 
     /// <summary>

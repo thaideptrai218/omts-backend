@@ -38,7 +38,7 @@ public static class PayslipDocumentBuilder
     {
         ReportColumn[] columns =
         [
-            new("Khoản mục", 34), new("Số giờ", 12, ReportAlign.Right), new("Số ca", 10, ReportAlign.Right), new("Đơn giá", 14, ReportAlign.Right, ReportCellFormat.Integer),
+            new("Khoản mục", 34), new("Số giờ", 12, ReportAlign.Right), new("Số công", 10, ReportAlign.Right), new("Đơn giá", 14, ReportAlign.Right, ReportCellFormat.Integer),
             new("Thành tiền", 16, ReportAlign.Right, ReportCellFormat.Integer),
         ];
         var rows = new List<ReportRow> { ReportRow.Group("Thu nhập", null, null, null, slip.Income) };
@@ -51,7 +51,7 @@ public static class PayslipDocumentBuilder
         {
             PayLineKind.Hourly => ReportRow.Detail(l.JobName, PayrollRules.HoursText(l.Hours), null, l.HourlyRate, l.Amount),
             PayLineKind.FieldShift => ReportRow.Detail($"{l.JobName} (tiền ca)", PayrollRules.HoursText(l.Hours), l.Shifts, l.ShiftRate, l.Amount),
-            _ => ReportRow.Detail($"{l.JobName} (theo ca)", PayrollRules.HoursText(l.Hours), l.Shifts, l.ShiftRate, l.Amount),
+            _ => ReportRow.Detail($"{l.JobName} (theo công)", PayrollRules.HoursText(l.Hours), l.Shifts, l.ShiftRate, l.Amount),
         }));
         rows.Add(ReportRow.Detail("Thưởng", null, null, null, slip.Bonus));
         rows.Add(ReportRow.Detail("Khấu trừ", null, null, null, slip.ManualDeduction));
@@ -80,7 +80,7 @@ public static class PayslipDocumentBuilder
         ReportColumn[] columns =
         [
             new("Ngày", 12), new("Bè", 14), new("Loại việc", 20), new("Vào", 8, ReportAlign.Center), new("Ra", 8, ReportAlign.Center),
-            new("Số giờ", 10, ReportAlign.Right), new("Số ca", 8, ReportAlign.Right), new("Đơn giá", 12, ReportAlign.Right, ReportCellFormat.Integer),
+            new("Số giờ", 10, ReportAlign.Right), new("Số công", 8, ReportAlign.Right), new("Đơn giá", 12, ReportAlign.Right, ReportCellFormat.Integer),
             new("Thành tiền", 14, ReportAlign.Right, ReportCellFormat.Integer),
         ];
         var rows = new List<ReportRow> { ReportRow.Group("Tổng cộng", null, null, null, null, PayrollRules.HoursText(slip.Attendance.Sum(a => a.Hours)), slip.Attendance.Sum(a => a.Shifts), null, slip.Attendance.Sum(a => a.Amount)) };

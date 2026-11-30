@@ -4,6 +4,7 @@ using OMTS.Application.Features.Labor.Work;
 using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
+using OMTS.Domain.Constants;
 
 namespace OMTS.Application.Features.Labor.Costs;
 
@@ -42,9 +43,7 @@ public static class LaborCostCalculator
         hires.Where(h => h.Plan.Status != WorkDayPlanStatus.Cancelled && h.Amount > 0)
             .Select(h => new LaborCostPiece(
                 h.Plan.RaftId, h.Plan.ZoneId, h.Plan.WorkDate, OutsiderEmployeeId,
-                h.Plan.Kind == WorkDayPlanKind.Other
-                    ? h.Plan.JobTypeId ?? Guid.Empty
-                    : jobTypes.Values.FirstOrDefault(j => string.Equals(j.Name, WorkDayPlanRules.JobNameOf(h.Plan.Kind), StringComparison.OrdinalIgnoreCase))?.Id ?? Guid.Empty,
+                h.Plan.JobTypeId ?? jobTypes.Values.FirstOrDefault(j => h.Plan.Kind != WorkDayPlanKind.Other && j.PlanKind == h.Plan.Kind && j.StatusId == StatusIds.Usage.InUse)?.Id ?? Guid.Empty,
                 0, h.Amount, PayLineKind.Shift, h.People, EmployeeType.SeasonalWorker)).ToList();
 
     public static IReadOnlyList<LaborCostPiece> CalculatePieces(DateOnly from, DateOnly to, PayrollWorkData data)

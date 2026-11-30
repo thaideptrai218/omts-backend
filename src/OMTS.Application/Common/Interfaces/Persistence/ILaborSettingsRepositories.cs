@@ -22,6 +22,9 @@ public interface IJobTypeRepository
     /// <summary>Another job type with the name, whatever its letter case (BR-LABOR-12).</summary>
     Task<JobType?> FindByNameAsync(string name, Guid? exceptId, CancellationToken cancellationToken);
 
+    /// <summary>The job type In Use that holds a kind of work-day plan, tracked; <paramref name="exceptId"/> leaves one job type out (the one being changed).</summary>
+    Task<JobType?> FindInUseByPlanKindAsync(WorkDayPlanKind kind, Guid? exceptId, CancellationToken cancellationToken);
+
     /// <summary>One page of the job types by name or status, or by the rate in force on <paramref name="today"/> or the date it applies from (the job types with no rate in force first when ascending); always ending by id.</summary>
     Task<(IReadOnlyList<JobType> Items, int Total)> SearchAsync(
         string? search, int? statusId, JobTypeSort sort, bool descending, DateOnly today, int page, int pageSize, CancellationToken cancellationToken);
@@ -51,10 +54,38 @@ public interface IEmployeeSalaryRepository
 /// <summary>LABOR-15: the history of the attendance settings.</summary>
 public interface IAttendanceSettingsRepository
 {
-    /// <summary>Every version, the latest date first, tracked.</summary>
+    /// <summary>Every version with its hours to công rows, the latest date first, tracked.</summary>
     Task<IReadOnlyList<AttendanceSettingsVersion>> ListAsync(CancellationToken cancellationToken);
 
     void Add(AttendanceSettingsVersion version);
+
+    void Add(AttendanceTier tier);
+
+    void Remove(AttendanceTier tier);
+}
+
+/// <summary>The named work shifts of the farm.</summary>
+public interface IWorkShiftRepository
+{
+    /// <summary>Every shift with its zones, by start time, untracked.</summary>
+    Task<IReadOnlyList<WorkShift>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>The shift with its zones, tracked.</summary>
+    Task<WorkShift?> GetForEditAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Another shift with the name, whatever its letter case.</summary>
+    Task<WorkShift?> FindByNameAsync(string name, Guid? exceptId, CancellationToken cancellationToken);
+
+    /// <summary>A work-day plan names the shift.</summary>
+    Task<bool> IsUsedAsync(Guid id, CancellationToken cancellationToken);
+
+    void Add(WorkShift shift);
+
+    void Add(WorkShiftZone zone);
+
+    void Remove(WorkShiftZone zone);
+
+    void Remove(WorkShift shift);
 }
 
 /// <summary>The payroll headers the pay period lock and the calendar read (BR-LABOR-13).</summary>

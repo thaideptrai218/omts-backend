@@ -181,20 +181,25 @@ public sealed class WorkDayPlanRulesTests
     }
 
     [Theory]
-    [InlineData("Thu hoạch", WorkDayPlanKind.Harvest)]
-    [InlineData("Ươm", WorkDayPlanKind.Nursery)]
-    [InlineData("treo giống", WorkDayPlanKind.Seeding)]
-    public void The_kind_decides_the_job_type_and_the_job_type_the_kind(string job, WorkDayPlanKind kind)
+    [InlineData(WorkDayPlanKind.Harvest)]
+    [InlineData(WorkDayPlanKind.Nursery)]
+    [InlineData(WorkDayPlanKind.Seeding)]
+    public void A_job_type_that_holds_a_plan_kind_is_field_work_whatever_its_name(WorkDayPlanKind kind)
     {
-        Assert.Equal(kind, WorkDayPlanRules.KindOfJob(job));
-        Assert.Equal(job, WorkDayPlanRules.JobNameOf(kind), ignoreCase: true);
+        var renamed = new JobType { Name = "Tên mới", PlanKind = kind };
+
+        Assert.True(WorkDayPlanRules.IsFieldJob(renamed));
+        Assert.False(WorkDayPlanRules.UsableForOther(renamed));
     }
 
     [Fact]
-    public void A_job_type_that_is_not_field_work_has_no_kind()
+    public void A_job_type_with_no_plan_kind_is_not_field_work_even_when_it_is_named_like_one()
     {
-        Assert.Null(WorkDayPlanRules.KindOfJob("Bón phân"));
-        Assert.Null(WorkDayPlanRules.KindOfJob(null));
+        var named = new JobType { Name = "Thu hoạch" };
+
+        Assert.False(WorkDayPlanRules.IsFieldJob(named));
+        Assert.True(WorkDayPlanRules.UsableForOther(named));
+        Assert.False(WorkDayPlanRules.IsFieldJob(null));
     }
 
     [Theory]

@@ -20,9 +20,9 @@ public static class PayrollSheetDocumentBuilder
             new("Tên nhân viên", 26),
             new("Loại lương", 14),
             new("Giờ công", 10, ReportAlign.Right),
-            new("Số ca", 8, ReportAlign.Right),
+            new("Số công", 8, ReportAlign.Right),
             new("Lương chính", 14, ReportAlign.Right, ReportCellFormat.Integer),
-            new("Tiền ca", 13, ReportAlign.Right, ReportCellFormat.Integer),
+            new("Tiền công", 13, ReportAlign.Right, ReportCellFormat.Integer),
             new("Thưởng", 13, ReportAlign.Right, ReportCellFormat.Integer),
             new("Khấu trừ", 13, ReportAlign.Right, ReportCellFormat.Integer),
             new("Tổng thu nhập", 14, ReportAlign.Right, ReportCellFormat.Integer),
@@ -58,7 +58,7 @@ public static class PayrollSheetDocumentBuilder
     internal static string SalaryTypeText(SalaryType? type) => type switch
     {
         SalaryType.FixedMonthly => "Cố định tháng",
-        SalaryType.PerShift => "Theo ca",
+        SalaryType.PerShift => "Theo công",
         SalaryType.Hourly => "Theo giờ",
         _ => "Chưa thiết lập lương",
     };

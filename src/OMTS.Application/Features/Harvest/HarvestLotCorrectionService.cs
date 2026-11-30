@@ -10,6 +10,7 @@ using OMTS.Application.Features.Files;
 using OMTS.Application.Features.Workforce;
 using OMTS.Domain.Entities.Farming;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Harvest;
 
@@ -76,7 +77,7 @@ public sealed class HarvestLotCorrectionService(
 
         var saved = UserMessages.Saved("Harvest lot");
         return new HarvestLotSaved(await views.ViewAsync(done.Lot, done.Raft, cancellationToken), done.EveryHarvested, RowVersionGuard.Encode(done.Lot.Cycle.RowVersion), saved.Text, saved.Code, HarvestQuantityRules.KgWarnings(done.Lot.CageCount, done.Lot.KgPerCage, done.Lot.EstimatedKg),
-            CrewAssignment: done.CrewAdded.Count == 0 ? null : await crewAssignments.AssignAsync(done.Lot.HarvestDate, done.Raft.ZoneId, done.Raft.Id, RecordCrewJobs.Harvest, done.CrewAdded, cancellationToken));
+            CrewAssignment: done.CrewAdded.Count == 0 ? null : await crewAssignments.AssignAsync(done.Lot.HarvestDate, done.Raft.ZoneId, done.Raft.Id, WorkDayPlanKind.Harvest, done.CrewAdded, cancellationToken));
     }
 
     /// <summary>

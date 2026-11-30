@@ -15,20 +15,25 @@ using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Labor;
 
-/// <param name="BreakStart"><c>HH:mm</c>; both times, or neither for no break.</param>
+/// <summary>One row of the hours to công table as it is sent: from the minutes (inclusive) to below <paramref name="ToMinutes"/>, which is empty on the last row.</summary>
+public sealed record AttendanceTierInput(int? FromMinutes, int? ToMinutes, decimal? Shifts);
+
+/// <param name="BreakStart"><c>HH:mm</c>; both times, or neither for no break. The break of a work-day plan that has no work shift.</param>
 /// <param name="BreakEnd"><c>HH:mm</c>, after the start.</param>
 /// <param name="EffectiveFrom">After the last day of every pay period whose payroll is Finalized.</param>
 /// <param name="RowVersion">The version the screen was read from.</param>
-/// <param name="ShiftMinutes">Minutes of actual work in one shift, 30 to 720. Left out keeps the value in force on <paramref name="EffectiveFrom"/> (180 before any version).</param>
-/// <param name="ShiftToleranceMinutes">Minutes added to the worked minutes before they are divided into shifts, 0 up to half of the shift length. Left out keeps the value in force (15 before any version).</param>
+/// <param name="HoursCounted">Actual hours or the hours inside the work shift. Left out keeps the value in force on <paramref name="EffectiveFrom"/> (Actual before any version).</param>
+/// <param name="Tiers">The hours to công table, in order, each row starting where the one before ends, the last one open ended, công in steps of 0.5 and growing. Left out keeps the table in force.</param>
 public sealed record SaveAttendanceSettingsRequest(
     string? BreakStart, string? BreakEnd, AttendanceRoundingUnit? RoundingUnit, DateOnly? EffectiveFrom, string? RowVersion,
-    int? ShiftMinutes = null, int? ShiftToleranceMinutes = null);
+    HoursCountedMode? HoursCounted = null, IReadOnlyList<AttendanceTierInput>? Tiers = null);
 
-/// <param name="EffectiveFrom">Null only for the settings when OMTS is set up: no break and no rounding, and the default shift of 180 minutes with a tolerance of 15.</param>
+public sealed record AttendanceTierView(int FromMinutes, int? ToMinutes, decimal Shifts);
+
+/// <param name="EffectiveFrom">Null only for the settings when OMTS is set up: no break, no rounding, actual hours and the default table.</param>
+/// <param name="Tiers">The hours to công table.</param>
 public sealed record AttendanceSettingsView(
-    TimeOnly? BreakStart, TimeOnly? BreakEnd, AttendanceRoundingUnit RoundingUnit, DateOnly? EffectiveFrom,
-    int ShiftMinutes = AttendanceSettingsVersion.DefaultShiftMinutes, int ShiftToleranceMinutes = AttendanceSettingsVersion.DefaultShiftToleranceMinutes);
+    TimeOnly? BreakStart, TimeOnly? BreakEnd, AttendanceRoundingUnit RoundingUnit, DateOnly? EffectiveFrom, HoursCountedMode HoursCounted, IReadOnlyList<AttendanceTierView> Tiers);
 
 /// <param name="Current">The settings in force today.</param>
 /// <param name="Versions">Every saved version, the latest date first, also one still to come.</param>
@@ -39,7 +44,7 @@ public sealed record AttendanceSettingsOverview(AttendanceSettingsView Current, 
 public sealed record AttendanceSettingsSaved(AttendanceSettingsOverview Settings, string Message, string MessageCode);
 
 /// <summary>
-/// LABOR-15: the Cooperative Owner sets the break, the rounding unit and the length of a shift with its tolerance from a date; the earlier settings stay. The history has
+/// LABOR-15: the Cooperative Owner sets the break, the rounding unit, which hours are counted and the table of hours to công from a date; the earlier settings stay. The history has
 /// no one row to version, so the settings go by the row of the cooperative they belong to (§I.3.2): each save moves it, and
 /// parallel saves answer MSG06. The client asks MSG-LABOR-35 before it sends.
 /// </summary>
@@ -53,8 +58,9 @@ public sealed class AttendanceSettingsService(
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider)
 {
-    private static readonly AttendanceSettingsView SetUp = new(null, null, AttendanceRoundingUnit.None, null);
     private static readonly string[] TimeFormats = ["HH:mm", "HH:mm:ss"];
+
+    private static readonly AttendanceSettingsView SetUp = new(null, null, AttendanceRoundingUnit.None, null, HoursCountedMode.Actual, TiersOf(AttendanceTierRules.Default));
 
     public async Task<Result<AttendanceSettingsOverview>> GetAsync(CancellationToken cancellationToken) =>
         await cooperatives.GetCurrentAsync(cancellationToken) is { } cooperative
@@ -81,12 +87,11 @@ public sealed class AttendanceSettingsService(
         }
 
         check.Check(request.RoundingUnit is { } unit && Enum.IsDefined(unit), "Rounding unit");
+        check.Check(request.HoursCounted is null || Enum.IsDefined(request.HoursCounted.Value), "Hours counted");
         var from = JobTypeFields.EffectiveDate(check, request.EffectiveFrom);
         var inForce = request.EffectiveFrom is { } day ? AttendanceSettingsVersion.EffectiveOn(all, day) : null;
-        var shiftMinutes = request.ShiftMinutes ?? inForce?.ShiftMinutes ?? AttendanceSettingsVersion.DefaultShiftMinutes;
-        var tolerance = request.ShiftToleranceMinutes ?? inForce?.ShiftToleranceMinutes ?? AttendanceSettingsVersion.DefaultShiftToleranceMinutes;
-        check.Check(shiftMinutes is >= AttendanceSettingsVersion.MinShiftMinutes and <= AttendanceSettingsVersion.MaxShiftMinutes, "Shift minutes");
-        check.Check(tolerance >= 0 && tolerance * 2 <= shiftMinutes, "Shift tolerance");
+        var hoursCounted = request.HoursCounted ?? inForce?.HoursCounted ?? HoursCountedMode.Actual;
+        var tiers = TiersFrom(check, request.Tiers) ?? TiersOf(inForce is { Tiers.Count: > 0 } ? inForce.Tiers : AttendanceTierRules.Default);
         if (!check.IsValid)
         {
             return AppError.InvalidFields(check.Invalid);
@@ -104,7 +109,7 @@ public sealed class AttendanceSettingsService(
 
         var sameDate = all.FirstOrDefault(v => v.EffectiveFrom == from);
         if (sameDate is not null && sameDate.BreakStart == breakStart && sameDate.BreakEnd == breakEnd && sameDate.RoundingUnit == request.RoundingUnit
-            && sameDate.ShiftMinutes == shiftMinutes && sameDate.ShiftToleranceMinutes == tolerance)
+            && sameDate.HoursCounted == hoursCounted && TiersOf(sameDate.Tiers).SequenceEqual(tiers))
         {
             return Saved(all, cooperative);
         }
@@ -114,12 +119,35 @@ public sealed class AttendanceSettingsService(
         version.BreakStart = breakStart;
         version.BreakEnd = breakEnd;
         version.RoundingUnit = request.RoundingUnit!.Value;
-        version.ShiftMinutes = shiftMinutes;
-        version.ShiftToleranceMinutes = tolerance;
+        version.HoursCounted = hoursCounted;
         version.EnteredByAccountId = currentUser.AccountId ?? throw new InvalidOperationException("Attendance settings are saved by a logged-in Owner.");
+        // The rows of a saved version are replaced one by one (a row added to a tracked parent by its collection would be read as already saved); a new version brings its rows with it.
+        foreach (var old in version.Tiers.ToList())
+        {
+            versions.Remove(old);
+        }
+
+        foreach (var row in tiers)
+        {
+            var tier = new AttendanceTier { FromMinutes = row.FromMinutes, ToMinutes = row.ToMinutes, Shifts = row.Shifts };
+            if (sameDate is null)
+            {
+                version.Tiers.Add(tier);
+            }
+            else
+            {
+                tier.VersionId = version.Id;
+                versions.Add(tier);
+            }
+        }
+
         if (sameDate is null)
         {
             versions.Add(version);
+        }
+        else
+        {
+            unitOfWork.MarkChanged(version);
         }
 
         audit.Record(new AuditEntry("AttendanceSettings.Changed", nameof(AttendanceSettingsVersion)) { RecordId = version.Id, Before = before, After = Snapshot(version) });
@@ -162,7 +190,35 @@ public sealed class AttendanceSettingsService(
         return readable ? time : null;
     }
 
-    private static AttendanceSettingsView View(AttendanceSettingsVersion v) => new(v.BreakStart, v.BreakEnd, v.RoundingUnit, v.EffectiveFrom, v.ShiftMinutes, v.ShiftToleranceMinutes);
+    /// <summary>The rows sent, checked (<see cref="AttendanceTierRules.Invalid"/>); null when none were sent or a row is wrong (the field goes on the check).</summary>
+    private static List<AttendanceTierView>? TiersFrom(FieldCheck check, IReadOnlyList<AttendanceTierInput>? input)
+    {
+        if (input is null)
+        {
+            return null;
+        }
 
-    private static object Snapshot(AttendanceSettingsVersion v) => new { v.BreakStart, v.BreakEnd, v.RoundingUnit, v.EffectiveFrom, v.ShiftMinutes, v.ShiftToleranceMinutes };
+        if (input.Any(t => t.FromMinutes is null || t.Shifts is null))
+        {
+            check.Check(false, "Tiers");
+            return null;
+        }
+
+        var rows = input.Select(t => (From: t.FromMinutes!.Value, To: t.ToMinutes, Shifts: t.Shifts!.Value)).ToList();
+        if (AttendanceTierRules.Invalid(rows) is { } field)
+        {
+            check.Check(false, field);
+            return null;
+        }
+
+        return rows.Select(r => new AttendanceTierView(r.From, r.To, r.Shifts)).ToList();
+    }
+
+    private static List<AttendanceTierView> TiersOf(IEnumerable<AttendanceTier> tiers) =>
+        tiers.OrderBy(t => t.FromMinutes).Select(t => new AttendanceTierView(t.FromMinutes, t.ToMinutes, t.Shifts)).ToList();
+
+    private static AttendanceSettingsView View(AttendanceSettingsVersion v) =>
+        new(v.BreakStart, v.BreakEnd, v.RoundingUnit, v.EffectiveFrom, v.HoursCounted, TiersOf(v.Tiers.Count > 0 ? v.Tiers : AttendanceTierRules.Default));
+
+    private static object Snapshot(AttendanceSettingsVersion v) => new { v.BreakStart, v.BreakEnd, v.RoundingUnit, v.EffectiveFrom, v.HoursCounted, Tiers = TiersOf(v.Tiers) };
 }

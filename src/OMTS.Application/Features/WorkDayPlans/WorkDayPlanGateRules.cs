@@ -31,8 +31,8 @@ public static class WorkDayPlanGateRules
     /// <summary>The record is made before the work date of its plan.</summary>
     public const string PlanNotRunning = "PLAN_NOT_RUNNING";
 
-    /// <summary>A job type that is field work: the three jobs a work-day plan is made for.</summary>
-    public static bool IsFieldJob(string? jobName) => WorkDayPlanRules.KindOfJob(jobName) is not null;
+    /// <summary>A job type that is field work: the one of each kind of work-day plan (<see cref="JobType.PlanKind"/>).</summary>
+    public static bool IsFieldJob(JobType? jobType) => WorkDayPlanRules.IsFieldJob(jobType);
 
     /// <summary>
     /// The check-in of the person of <paramref name="current"/> (their latest job period of the day). Work that is not a field job is never refused. <paramref name="plan"/> is the plan the assignment belongs to
@@ -40,7 +40,7 @@ public static class WorkDayPlanGateRules
     /// </summary>
     public static AppError? CheckIn(WorkAssignment current, WorkDayPlan? plan)
     {
-        if (!IsFieldJob(current.JobType?.Name))
+        if (!IsFieldJob(current.JobType))
         {
             return null;
         }

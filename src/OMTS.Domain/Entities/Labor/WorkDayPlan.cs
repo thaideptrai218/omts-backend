@@ -26,6 +26,10 @@ public class WorkDayPlan : AuditableEntity
     public DateTimeOffset? StartsAt { get; set; }
     public DateTimeOffset? ExpectedEndAt { get; set; }
 
+    /// <summary>The work shift of the plan; when set the start and end default from it, its break is deducted from the worked time and a check-in by the plan code is accepted only in its check-in window.</summary>
+    public Guid? WorkShiftId { get; set; }
+    public WorkShift? WorkShift { get; set; }
+
     /// <summary>The zone of the work: the zone of the raft, or the zone chosen for a nursery plan.</summary>
     public Guid ZoneId { get; set; }
     public FarmingZone Zone { get; set; } = null!;
@@ -80,7 +84,7 @@ public class WorkDayPlan : AuditableEntity
 
     // The two fields below belong to the older plan made for a purchase request (the staffing of a request for cages); they stay while that staffing is still in use.
 
-    /// <summary>The job type of a plan of kind Other (required there, and never one of the three field jobs); the plan of an older purchase request keeps the one chosen on its form. The other kinds take their job type from <see cref="Kind"/>.</summary>
+    /// <summary>The job type the people of the plan are paid as. A plan of kind Other chooses it (never one of the three field jobs); the other kinds store the job type In Use with their <see cref="JobType.PlanKind"/> when the plan is made.</summary>
     public Guid? JobTypeId { get; set; }
     public JobType? JobType { get; set; }
     public Guid? PurchaseRequestId { get; set; }

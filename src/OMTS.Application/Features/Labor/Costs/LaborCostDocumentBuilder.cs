@@ -38,7 +38,7 @@ public static class LaborCostDocumentBuilder
 
         ReportColumn[] payColumns =
         [
-            new("Bè", 18), new("Nhóm", 30), new("Giờ công", 12, ReportAlign.Right), new("Số ca", 10, ReportAlign.Right), new("Chi phí nhân công", 18, ReportAlign.Right, ReportCellFormat.Integer),
+            new("Bè", 18), new("Nhóm", 30), new("Giờ công", 12, ReportAlign.Right), new("Số công", 10, ReportAlign.Right), new("Chi phí nhân công", 18, ReportAlign.Right, ReportCellFormat.Integer),
         ];
         var payRows = new List<ReportRow>();
         foreach (var item in costs.Items.Where(i => i.ByType is { Count: > 0 } || i.ByKind is { Count: > 0 }))
@@ -61,8 +61,8 @@ public static class LaborCostDocumentBuilder
 
     public static string KindText(PayLineKind kind) => kind switch
     {
-        PayLineKind.Shift => "Trả theo ca",
-        PayLineKind.FieldShift => "Ca ngoài đồng của lương cố định",
+        PayLineKind.Shift => "Trả theo công",
+        PayLineKind.FieldShift => "Công ngoài đồng của lương cố định",
         _ => "Trả theo giờ",
     };
 

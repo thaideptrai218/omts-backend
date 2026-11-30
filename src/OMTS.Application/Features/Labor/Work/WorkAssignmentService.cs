@@ -164,7 +164,7 @@ public sealed class WorkAssignmentService(
     /// A field job (Thu hoạch, Ươm, Treo giống) is assigned on its own only while the work-day plans are not required: with them required the person must be on a plan to check in (409 PLAN_REQUIRED).
     /// </summary>
     private AppError? NeedsPlan(JobType jobType) =>
-        planGates.Required && WorkDayPlanGateRules.IsFieldJob(jobType.Name) ? WorkDayPlanGateRules.AssignmentNeedsPlan(jobType.Name) : null;
+        planGates.Required && WorkDayPlanGateRules.IsFieldJob(jobType) ? WorkDayPlanGateRules.AssignmentNeedsPlan(jobType.Name) : null;
 
     /// <summary>An assignment made for a work-day plan is changed through the plan (409, <c>reasonCode</c> ASSIGNMENT_ON_PLAN).</summary>
     private static AppError OnPlan(WorkAssignment assignment) => AppError.Conflict(

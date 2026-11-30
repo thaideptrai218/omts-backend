@@ -110,6 +110,13 @@ public sealed class WorkDayPlanManagementController(
     public async Task<IActionResult> OtherJobOptions(CancellationToken cancellationToken) =>
         (await plans.OtherJobOptionsAsync(cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>The job type that pays each kind of field plan (Thu hoạch, Ươm, Thả giống) and, for a caller who may read pay rates, its pay of one công today.</summary>
+    [HttpGet("field-job-options")]
+    [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
+    [ProducesResponseType<IReadOnlyList<WorkDayFieldJobOption>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> FieldJobOptions(CancellationToken cancellationToken) =>
+        (await plans.FieldJobOptionsAsync(cancellationToken)).ToActionResult(Ok);
+
     /// <summary>Warnings for the picker of employees on a day (approved leave, work elsewhere, already checked in); never a block.</summary>
     [HttpGet("availability")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]

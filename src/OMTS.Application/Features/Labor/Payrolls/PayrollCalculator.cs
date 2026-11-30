@@ -59,20 +59,20 @@ public sealed record SlipFigures(
     /// <summary>The employee has a payslip on a sheet: something is paid, or the missing setup must be shown.</summary>
     public bool OnSheet => Jobs.Count > 0 || FixedPay > 0 || MissingSetup;
 
-    /// <summary>The rates in force as the screen writes them, e.g. "30.000 / 300.000 đ/ca"; null with nothing paid by a rate.</summary>
+    /// <summary>The rates in force as the screen writes them, e.g. "30.000 / 300.000 đ/công"; null with nothing paid by a rate.</summary>
     public string? RateNote => Jobs.Count == 0
         ? null
         : string.Join(
             " / ",
             Jobs.Where(j => j.Kind == PayLineKind.Hourly).Select(j => j.Rate).Distinct().Order().Select(PayrollCalculator.FormatRate)
-                .Concat(Jobs.Where(j => j.Kind != PayLineKind.Hourly).Select(j => j.Rate).Distinct().Order().Select(r => $"{PayrollCalculator.FormatRate(r)} đ/ca")));
+                .Concat(Jobs.Where(j => j.Kind != PayLineKind.Hourly).Select(j => j.Rate).Distinct().Order().Select(r => $"{PayrollCalculator.FormatRate(r)} đ/công")));
 }
 
 /// <summary>
 /// The pay of the level of payroll the Owner chose, for each employee and each day with a complete attendance record, by the salary setup in force on that day
 /// (<see cref="SalaryPlan.TypeOn"/>, the default of the employee type when there is none):
 /// <list type="bullet">
-/// <item><b>PerShift</b>: the shifts of each job type (<see cref="ShiftCounter"/>) times the shift rate in force on that day; the pay is the main pay.</item>
+/// <item><b>PerShift</b>: the shifts of each job type (the hours to công table of <see cref="AttendanceSettingsVersion"/>) times the shift rate in force on that day; the pay is the main pay.</item>
 /// <item><b>Hourly</b>: the hours of each job type (BR-LABOR-05, <see cref="WorkHoursCalculator"/>) times the hourly rate in force on that day (BR-LABOR-12).</item>
 /// <item><b>FixedMonthly</b>: the monthly amount in full once on every sheet, Monthly or Custom (no pro rata, from the setup in force on its last day).
 /// With <see cref="EmployeeSalarySetup.PayFieldShifts"/> the shifts of the days that have a work assignment are paid at the shift rate as the shift pay; ordinary attendance with no assignment earns nothing.</item>
@@ -158,7 +158,7 @@ public static class PayrollCalculator
                     continue;
                 }
 
-                var shifts = ShiftCounter.ShiftsOf(job.Minutes, settings);
+                var shifts = AttendanceSettingsVersion.ShiftsOf(settings, job.Minutes);
                 if (shifts <= 0)
                 {
                     continue;

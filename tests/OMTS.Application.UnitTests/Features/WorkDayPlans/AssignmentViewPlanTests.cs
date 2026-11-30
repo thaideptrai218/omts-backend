@@ -27,7 +27,7 @@ public sealed class AssignmentViewPlanTests
     {
         var plan = new WorkDayPlan { Code = "KNL000007" };
 
-        var row = Row(Period(RecordCrewJobs.Seeding, plan, null));
+        var row = Row(Period("Treo giống", plan, null));
 
         Assert.Equal(plan.Id, row.WorkDayPlanId);
         Assert.Equal("KNL000007", row.PlanCode);
@@ -46,7 +46,7 @@ public sealed class AssignmentViewPlanTests
     public void The_plan_is_the_one_of_the_latest_job_period_of_the_day()
     {
         var plan = new WorkDayPlan { Code = "KNL000007" };
-        var first = Period(RecordCrewJobs.Seeding, plan, null);
+        var first = Period("Treo giống", plan, null);
         var later = Period("Vệ sinh", null, new DateTimeOffset(2026, 11, 30, 13, 0, 0, TimeSpan.FromHours(7)));
 
         var row = Row(first, later);

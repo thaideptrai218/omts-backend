@@ -96,7 +96,8 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             p.Kind == WorkDayPlanKind.Other && p.JobType is { } job ? new WorkDayPlanJobTypeRef(job.Id, job.Name) : null,
             p.PurchaseRequest is { } r && p.JobTypeId is null
                 ? new WorkDayPlanPurchaseRef(r.Id, r.Code, r.Customer.Name, r.ProductName, PurchaseRequestRules.AgreedCages(r), r.AgreedPickupDate ?? r.PickupDate)
-                : null);
+                : null,
+            p.WorkShift is { } shift ? new WorkDayPlanShiftRef(shift.Id, shift.Name, shift.Start, shift.End, shift.BreakMinutes, shift.CheckInFrom, shift.CheckInTo) : null);
     }
 
     /// <summary>The kind of oyster of the plan: the one of its source batch (Seeding), of its source seed lot (nursery Start) or of the batch it works on (nursery Care and Complete); null when it has none.</summary>
