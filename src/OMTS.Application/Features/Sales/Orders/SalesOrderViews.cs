@@ -105,7 +105,7 @@ public sealed class SalesOrderViews(
         var catalogue = (await products.GetByIdsAsync(lines.Select(l => l.ProductId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
         return lines.Select(l => l with
         {
-            KgPerCage = catalogue.TryGetValue(l.ProductId, out var product) && average is { } kg ? HarvestLotProductLineService.CageKg(product, kg) : null,
+            KgPerCage = catalogue.TryGetValue(l.ProductId, out var product) ? (average is { } kg ? SalesOrderRequestLine.KgPerCage(product, kg) : HarvestLotProductLineService.CageFactor(product)) : null,
         }).ToList();
     }
 

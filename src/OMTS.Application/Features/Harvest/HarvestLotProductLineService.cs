@@ -83,11 +83,10 @@ public sealed class HarvestLotProductLineService(
     }
 
     /// <summary>The kg of one cage of a product: the factor of its lồng unit, else the kg per cage of the lot.</summary>
-    internal static decimal CageKg(Product product, decimal kgPerCage)
-    {
-        var cage = product.Units.FirstOrDefault(u => !u.IsBase && IsCageUnit(u.Unit?.Name));
-        return cage?.Factor ?? kgPerCage;
-    }
+    internal static decimal CageKg(Product product, decimal kgPerCage) => CageFactor(product) ?? kgPerCage;
+
+    /// <summary>The factor of the product's Lồng unit; null when it has none.</summary>
+    internal static decimal? CageFactor(Product product) => product.Units.FirstOrDefault(u => !u.IsBase && IsCageUnit(u.Unit?.Name))?.Factor;
 
     /// <summary>"Lồng" in any letter case and with or without the accents.</summary>
     internal static bool IsCageUnit(string? name) =>

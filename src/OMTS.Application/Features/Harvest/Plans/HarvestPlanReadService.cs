@@ -209,5 +209,5 @@ public sealed class HarvestPlanReadService(
         return CagesToHundredth(line.Quantity * line.Factor / cage.Factor);
     }
 
-    private static decimal? CagesToHundredth(decimal value) => value > 0 && value <= HarvestQuantityRules.MaxCages ? decimal.Round(value, 2, MidpointRounding.AwayFromZero) : null;
+    private static decimal? CagesToHundredth(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero) is var cages && HarvestQuantityRules.CagesAreValid(cages) ? cages : null;
 }

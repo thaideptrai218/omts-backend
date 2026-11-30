@@ -372,6 +372,13 @@ public sealed class HarvestLotRecordingService(
     private async Task<(IReadOnlyList<ResolvedProductLine>? Resolved, RecordHarvestRequest Request, AppError? Error)> WithProductLinesAsync(
         RecordHarvestRequest request, decimal kgPerCage, Guid? cycleProductId, CancellationToken cancellationToken)
     {
+        // The form's cages become the one line of the lot: a part of a cage is named on the cages field the user sees, not on a line they never saw.
+        if (cycleProductId is not null && request.ProductLines is null && request.CageCount is { } formCages && HarvestQuantityRules.CagesAreValid(formCages)
+            && !HarvestQuantityRules.CagesAreWhole(formCages))
+        {
+            return (null, request, AppError.Invalid(HarvestLotFieldReader.CagesField, HarvestQuantityRules.WholeCagesHint));
+        }
+
         var inputs = cycleProductId is { } productId
             ? request.ProductLines?.Select(l => l is { ProductId: null } ? l with { ProductId = productId } : l).ToList() ?? WholeLot(request, productId)
             : request.ProductLines;
