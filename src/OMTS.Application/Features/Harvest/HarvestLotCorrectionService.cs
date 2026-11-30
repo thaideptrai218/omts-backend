@@ -37,6 +37,9 @@ public sealed class HarvestLotCorrectionService(
     ICurrentUser currentUser,
     TimeProvider timeProvider)
 {
+    /// <summary>The reason of the MSG-GEN-09 that refuses another number of cages for a recorded lot.</summary>
+    public const string CagesLockedReason = "CAGES_LOCKED";
+
     private sealed record Checked(
         HarvestLot Lot, Raft Raft, HarvestLotFields Fields, HarvestLotLaneFacts Facts, List<HarvestLotPhoto> Kept, IReadOnlyList<ValidatedFile> Files, IReadOnlyList<ResolvedProductLine>? Lines,
         IReadOnlyList<Domain.Entities.Identity.Employee>? Crew, IReadOnlyDictionary<Guid, decimal?> Shares);
@@ -131,6 +134,15 @@ public sealed class HarvestLotCorrectionService(
         {
             var (cages, kg) = HarvestLotProductLineService.Totals(lines);
             fields = fields with { CageCount = cages, EstimatedKg = kg, EstimatedKgIsUnreadable = false };
+        }
+
+        // The cages counted at the harvest are the cages weighed at the port and are locked once recorded (owner decision of 30/11/2026); a miscount is fixed by removing the lot and recording it again.
+        if (fields.CageCount is { } cagesSent && cagesSent != lot.CageCount)
+        {
+            return new AppError(
+                ErrorKind.Conflict,
+                UserMessages.HarvestRefused($"Số lồng của lô {lot.LotCode} đã khóa sau khi ghi thu hoạch ({lot.CageCount:0.##} lồng). Nếu đếm nhầm, hãy xóa lô rồi ghi thu hoạch lại."),
+                new Dictionary<string, object?> { ["reasonCode"] = CagesLockedReason, ["lotCode"] = lot.LotCode });
         }
 
         var correction = new HarvestLotCorrectionInput(request.Reason, facts.FinishedHint(request.FinishedLaneNumbers), null, lot.CageCount, lot.EstimatedKg, lot.Lanes.Select(l => l.LaneId).ToHashSet());

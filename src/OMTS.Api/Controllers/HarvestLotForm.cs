@@ -16,7 +16,7 @@ public class HarvestLotForm
     /// <summary>One field per lane marked finished; none is fine.</summary>
     public string?[]? FinishedLaneNumbers { get; set; }
 
-    /// <summary>Cages, a number with a dot and at most 2 decimals (0.5 is half a cage).</summary>
+    /// <summary>Cages, a whole number on a new harvest (a half-full cage counts as one); a correction cannot change them.</summary>
     public string? CageCount { get; set; }
 
     /// <summary>When recording: the line of a harvest plan (KHT) the lot is recorded from. The raft and lanes then come from the plan and <c>laneNumbers</c> is ignored. Not used by a correction.</summary>

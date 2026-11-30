@@ -3,15 +3,15 @@ using OMTS.Domain.Common;
 namespace OMTS.Domain.Entities.Harvest;
 
 /// <summary>
-/// One cage as the trader of the lot weighed it on their own phone, beside the cooperative (owner decision of 24/11/2026): both weigh every cage, the two lists are compared in the order weighed
-/// (the i-th cage of each side), and the cooperative's cages stay the official weighing. The trader's cages change no kg of the lot and nothing on the ledger; they only show where the two sides differ.
+/// One cage as the trader of the lot weighed it on their own phone, beside the cooperative (owner decision of 24/11/2026): both weigh every cage, the two lists are compared cage number by cage number
+/// (owner decision of 30/11/2026), and the cooperative's cages stay the official weighing. The trader's cages change no kg of the lot and nothing on the ledger; they only show where the two sides differ.
 /// </summary>
 public class HarvestLotTraderCage : Entity
 {
     public Guid LotId { get; set; }
     public HarvestLot Lot { get; set; } = null!;
 
-    /// <summary>1, 2, … in the order weighed; a removed cage leaves its number unused.</summary>
+    /// <summary>The cage on the scale, 1 … the cages counted at the harvest (owner decision of 30/11/2026); a removed cage frees its number.</summary>
     public int Number { get; set; }
 
     /// <summary>Above 0, at most 3 decimals.</summary>

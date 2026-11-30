@@ -375,7 +375,7 @@ public sealed class HarvestLotRecordingService(
         var inputs = cycleProductId is { } productId
             ? request.ProductLines?.Select(l => l is { ProductId: null } ? l with { ProductId = productId } : l).ToList() ?? WholeLot(request, productId)
             : request.ProductLines;
-        var (resolved, error) = await productLines.ResolveAsync(inputs, request.ProductLinesAreUnreadable, kgPerCage, new HashSet<Guid>(), cancellationToken);
+        var (resolved, error) = await productLines.ResolveAsync(inputs, request.ProductLinesAreUnreadable, kgPerCage, new HashSet<Guid>(), cancellationToken, wholeCages: true);
         if (error is not null || resolved is null)
         {
             return (null, request, error);

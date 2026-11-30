@@ -97,6 +97,10 @@ public sealed record SalesOrderCustomerView(Guid Id, string Code, string Name, s
 /// <summary>The request an order was made from.</summary>
 public sealed record SalesOrderRequestView(Guid Id, DateTimeOffset SentAt, int StatusId, string Status);
 
+/// <param name="KgPerCage">
+/// On one order (not the list): the kg of one cage of the product, the factor of its Lồng unit, else the cooperative's average kg per cage (owner decision of 30/11/2026), the same figure the order of a
+/// purchase request turned its cages into kg with, so a plan gets the cages back without rounding. Null when neither is known.
+/// </param>
 public sealed record SalesOrderLineView(
     Guid Id,
     int LineNumber,
@@ -118,7 +122,8 @@ public sealed record SalesOrderLineView(
     Guid? VatRateId = null,
     string? VatRateName = null,
     decimal? VatPercent = null,
-    decimal VatAmount = 0m);
+    decimal VatAmount = 0m,
+    decimal? KgPerCage = null);
 
 /// <summary>What is delivered of what was ordered in one unit: "60/100 kg".</summary>
 public sealed record SalesOrderProgressView(Guid UnitId, string UnitCode, string UnitName, decimal Ordered, decimal Delivered);

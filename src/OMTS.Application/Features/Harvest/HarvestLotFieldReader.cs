@@ -50,7 +50,8 @@ internal static class HarvestLotFieldReader
         check.Check(lanes is not null && laneHint is null, LanesField);
         var finished = Finished(request, lanes);
         check.Check(finished is not null && correction?.FinishedHint is null, FinishedLanesField);
-        var cagesAreValid = HarvestQuantityRules.CagesAreValid(request.CageCount);
+        // A correction cannot change the cages (they are locked), so only a new harvest is held to whole cages.
+        var cagesAreValid = correction is null ? HarvestQuantityRules.CagesAreWhole(request.CageCount) : HarvestQuantityRules.CagesAreValid(request.CageCount);
         check.Check(cagesAreValid, CagesField);
         var worked = cagesAreValid ? HarvestQuantityRules.KgOf(request.CageCount!.Value, kgPerCage) : (decimal?)null;
         var estimated = request.EstimatedKg ?? worked;
@@ -74,7 +75,9 @@ internal static class HarvestLotFieldReader
                 [LanesField] when laneHint is not null => AppError.Invalid(LanesField, laneHint),
                 [FinishedLanesField] when correction?.FinishedHint is { } finishedHint => AppError.Invalid(FinishedLanesField, finishedHint),
                 [PhotosField] => AppError.Invalid(PhotosField, photoHint),
-                [CagesField] => AppError.Invalid(CagesField, $"Enter more than 0 and at most {HarvestQuantityRules.MaxCages:0} cages, with at most 2 decimals (0.5 is half a cage)."),
+                [CagesField] => AppError.Invalid(CagesField, correction is null
+                    ? HarvestQuantityRules.WholeCagesHint
+                    : $"Enter more than 0 and at most {HarvestQuantityRules.MaxCages:0} cages, with at most 2 decimals."),
                 [EstimatedKgField] when estimatedIsValid && !kgIsSane => AppError.Invalid(EstimatedKgField, HarvestQuantityRules.KgCeilingHint(request.CageCount!.Value, kgPerCage)),
                 var invalid => AppError.InvalidFields(invalid),
             };

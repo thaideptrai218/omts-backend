@@ -30,7 +30,7 @@ public sealed class HarvestLotCageService(
     public const string KgField = "Kg";
     public const string ProductField = "Product";
 
-    /// <summary>Two cages weighed at the same time on one lot take the same number; the loser reads the lot again and takes the next one.</summary>
+    /// <summary>Two cages weighed at the same time on one lot take the same number; the loser reads the lot again and takes the next free one.</summary>
     private const int MaxNumberAttempts = 3;
 
     /// <summary>The MSG-GEN-01 field of a cage whose product is not, or no longer, a product of the lot.</summary>
@@ -49,7 +49,7 @@ public sealed class HarvestLotCageService(
             : AppError.Forbidden;
     }
 
-    /// <summary>Weighs one more cage: the next number, the product and the kg. A <c>clientOperationId</c> already saved on the lot answers the sheet as it is.</summary>
+    /// <summary>Weighs one cage of the lot: the number asked for or the lowest not weighed yet (<see cref="LotCageSlots"/>), the product and the kg. A <c>clientOperationId</c> already saved on the lot answers the sheet as it is.</summary>
     public async Task<Result<LotWeighingSheet>> AddAsync(Guid lotId, AddLotCageRequest request, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
@@ -71,16 +71,21 @@ public sealed class HarvestLotCageService(
             var productId = ProductOf(lot, request.ProductId);
             var check = new FieldCheck();
             ReadCage(lot, productId, request.Kg, check);
-            check.Check(lot.Cages.Count < HarvestLotCage.MaxCages, HarvestLotWeighingService.CagesField);
             if (!check.IsValid)
             {
                 return check.ToError();
             }
 
+            var number = LotCageSlots.Next(lot.Cages.Select(c => c.Number), LotCageSlots.Of(lot), request.Number);
+            if (!number.IsSuccess)
+            {
+                return number.Error!;
+            }
+
             var cage = new HarvestLotCage
             {
                 LotId = lot.Id,
-                Number = lot.Cages.Select(c => c.Number).DefaultIfEmpty(0).Max() + 1,
+                Number = number.Value,
                 ProductId = productId,
                 Kg = request.Kg!.Value,
                 WeighedAt = timeProvider.GetUtcNow(),
@@ -137,7 +142,7 @@ public sealed class HarvestLotCageService(
         return await SheetOfAsync(lot, cancellationToken);
     }
 
-    /// <summary>Takes a cage off the sheet (weighed by mistake, or twice); its number is not given again.</summary>
+    /// <summary>Takes a cage off the sheet (weighed by mistake); its slot can be weighed again.</summary>
     public async Task<Result<LotWeighingSheet>> RemoveAsync(Guid lotId, Guid cageId, CancellationToken cancellationToken)
     {
         var editable = await EditableAsync(lotId, cancellationToken);
