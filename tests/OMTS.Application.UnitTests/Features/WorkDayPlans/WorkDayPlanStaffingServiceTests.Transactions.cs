@@ -226,6 +226,7 @@ public sealed partial class WorkDayPlanStaffingServiceTests
     {
         var f = new Fixture(required: 2);
         f.ZnsSettings.WorkOrderTemplateId = "654321";
+        f.ZnsSettings.MiniAppUrl = "https://zalo.me/s/APP/";
         f.Plan.ResponsibleAccount.PhoneNumber = "0911222333";
         f.Plan.StartsAt = At(6);
         f.Invited(f.Lan).State = WorkDayMemberState.Accepted;
@@ -243,6 +244,7 @@ public sealed partial class WorkDayPlanStaffingServiceTests
         Assert.Contains("mở điểm danh", f.Bodies[order.index]);
         var message = Assert.Single(f.Zns);
         Assert.Equal(("84911222333", "654321", "2"), (message.PhoneNumber, message.TemplateId, message.Data["crew_count"]));
+        Assert.Equal($"https://zalo.me/s/APP/manage/work-plans?plan={f.Plan.Id}", message.Data["link"]);
     }
 
     [Fact]
