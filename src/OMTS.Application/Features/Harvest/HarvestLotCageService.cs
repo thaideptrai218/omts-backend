@@ -15,12 +15,14 @@ namespace OMTS.Application.Features.Harvest;
 /// <summary>
 /// The weighing sheet of a lot (owner decision of 24/11/2026): every harvest trip of an order is weighed at the port cage by cage, each cage saved as soon as it is weighed, then
 /// <see cref="HarvestLotWeighingService"/> completes the weighing from the cages. Weighing, correcting or removing a cage is for a Zone Manager of the lot's zone or the Cooperative Owner
-/// (HarvestLots Edit, as the weighing) while the lot is not Closed; it changes neither the lot's kg nor the ledger until the weighing is completed again. Reading the sheet is Harvests View.
+/// (HarvestLots Edit, as the weighing) while the lot is not Closed; it changes neither the lot's kg nor the ledger until the weighing is completed again. Reading the sheet is Harvests View. A cage is
+/// weighed or corrected only once every purchase request behind the lot's orders is accepted (<see cref="HarvestLotRequestGuard"/>); removing one weighed by mistake stays open.
 /// </summary>
 public sealed class HarvestLotCageService(
     IHarvestLotRepository lots,
     HarvestLotViews views,
     LotWeighingSheetBuilder sheets,
+    HarvestLotRequestGuard requests,
     ZoneAccessGuard zoneAccess,
     IStatusCatalog statusCatalog,
     IUnitOfWork unitOfWork,
@@ -56,7 +58,7 @@ public sealed class HarvestLotCageService(
         {
             // Forgets the rows of a lost attempt, so the next one reads the numbers taken meanwhile.
             unitOfWork.DiscardChanges();
-            var editable = await EditableAsync(lotId, cancellationToken);
+            var editable = await EditableAsync(lotId, weighing: true, cancellationToken);
             if (!editable.IsSuccess)
             {
                 return editable.Error!;
@@ -114,7 +116,7 @@ public sealed class HarvestLotCageService(
     /// <summary>Weighs a cage again, or puts it under another product of the lot; it keeps its number.</summary>
     public async Task<Result<LotWeighingSheet>> UpdateAsync(Guid lotId, Guid cageId, UpdateLotCageRequest request, CancellationToken cancellationToken)
     {
-        var editable = await EditableAsync(lotId, cancellationToken);
+        var editable = await EditableAsync(lotId, weighing: true, cancellationToken);
         if (!editable.IsSuccess)
         {
             return editable.Error!;
@@ -145,7 +147,7 @@ public sealed class HarvestLotCageService(
     /// <summary>Takes a cage off the sheet (weighed by mistake); its slot can be weighed again.</summary>
     public async Task<Result<LotWeighingSheet>> RemoveAsync(Guid lotId, Guid cageId, CancellationToken cancellationToken)
     {
-        var editable = await EditableAsync(lotId, cancellationToken);
+        var editable = await EditableAsync(lotId, weighing: false, cancellationToken);
         if (!editable.IsSuccess)
         {
             return editable.Error!;
@@ -163,8 +165,11 @@ public sealed class HarvestLotCageService(
         return await SheetOfAsync(lot, cancellationToken);
     }
 
-    /// <summary>The lot tracked for editing its cages: the caller may weigh it (HarvestLots Edit on its zone) and it is not Closed (MSG-GEN-09).</summary>
-    private async Task<Result<HarvestLot>> EditableAsync(Guid lotId, CancellationToken cancellationToken)
+    /// <summary>
+    /// The lot tracked for editing its cages: the caller may weigh it (HarvestLots Edit on its zone) and it is not Closed (MSG-GEN-09); to weigh or correct a cage (<paramref name="weighing"/>), every
+    /// purchase request behind its orders is accepted (409 <see cref="HarvestLotRequestGuard.ReasonCode"/>).
+    /// </summary>
+    private async Task<Result<HarvestLot>> EditableAsync(Guid lotId, bool weighing, CancellationToken cancellationToken)
     {
         var lot = await lots.GetForEditAsync(lotId, cancellationToken);
         if (lot is null)
@@ -180,6 +185,11 @@ public sealed class HarvestLotCageService(
         if (lot.StatusId is not (StatusIds.HarvestLot.AwaitingWeighing or StatusIds.HarvestLot.Open or StatusIds.HarvestLot.Reopened))
         {
             return AppError.Conflict(UserMessages.WrongStatus($"Harvest lot {lot.LotCode}", statusCatalog.DisplayNameOf(lot.StatusId)));
+        }
+
+        if (weighing && await requests.EnsureAcceptedAsync(lot, cancellationToken) is { } notAccepted)
+        {
+            return notAccepted;
         }
 
         return lot;

@@ -25,8 +25,12 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="NeedsAgreement">The lot has a trader and no agreement to its weighing now: it cannot be invoiced yet.</param>
 /// <param name="CanAgree">On the trader's sheet only: the weighing is completed, no cage waits for completing again, the trader has not agreed to it yet and the lot is not Closed.</param>
 /// <param name="CageSlots">The cages to weigh, Lồng 1 … this number on each side (<see cref="LotCageSlots"/>).</param>
+/// <param name="AwaitingRequestCode">
+/// A purchase request behind the lot's orders that the Owner has not accepted yet (owner decision of 02/12/2026): the cooperative does not weigh the lot until it is, so its sheet has
+/// <c>CanEdit</c> false; null when nothing waits. The trader's own cages are not held back.
+/// </param>
 public sealed record LotWeighingSheet(
     Guid LotId, string LotCode, int StatusId, string Status, string RowVersion, decimal HarvestedCages, decimal EstimatedKg, IReadOnlyList<LotCageView> Cages,
     IReadOnlyList<LotCageProductTotal> Products, decimal CagesKg, decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool CanEdit,
     IReadOnlyList<string> OrderCodes, string? TraderName, IReadOnlyList<LotTraderCageView> TraderCages, decimal TraderCagesKg, LotWeighingAgreement? Agreement, bool NeedsAgreement,
-    bool CanAgree, int CageSlots);
+    bool CanAgree, int CageSlots, string? AwaitingRequestCode);

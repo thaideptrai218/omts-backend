@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using OMTS.Api.IntegrationTests.Farming;
 using OMTS.Api.IntegrationTests.Infrastructure;
+using OMTS.Domain.Constants;
+using OMTS.Domain.Entities.Sales;
 using static OMTS.Api.IntegrationTests.Harvest.HarvestPlanTestKit;
 using static OMTS.Api.IntegrationTests.Sales.SalesInvoiceTestKit;
 using static OMTS.Api.IntegrationTests.Sales.SalesOrderTestKit;
@@ -168,5 +170,32 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal((JsonValueKind.Null, false, 2), (staff.GetProperty("traderName").ValueKind, staff.GetProperty("needsAgreement").GetBoolean(), staff.GetProperty("orderCodes").GetArrayLength()));
         Assert.Equal(HttpStatusCode.NotFound, (await buyer.Client.GetAsync(Mine(lotId))).StatusCode);
         await (await SellLotAsync(sale, buyer.Profile.Id, lotId)).ReadAsync(HttpStatusCode.Created);
+    }
+
+    // Owner decision of 02/12/2026: the harvest of a purchase request is planned and locked, the Owner accepts the request, and only then are its cages weighed.
+    [Fact]
+    public async Task The_lot_of_a_purchase_request_is_weighed_only_once_the_owner_accepted_the_request()
+    {
+        var sale = await factory.SaleSetupAsync();
+        var owner = sale.Owner.Client;
+        var buyer = await Sales.PurchaseRequestTestKit.TraderAsync(factory);
+        var request = await Sales.PurchaseRequestTestKit.PlaceAsync(buyer.Client, sale.ProductId, 10);
+        var orderId = (await Sales.PurchaseRequestTestKit.ViewedByStaffAsync(owner, request.Id())).GetProperty("salesOrderId").GetGuid();
+        var plan = await owner.AssignedPlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", new[] { orderId }));
+        var lotId = (await owner.HarvestLotAsync(sale.RaftId, HarvestFields.OfLanes(3).FromPlanLine(plan.LineId()))).Id();
+
+        // The sheet says why the cooperative cannot weigh yet; the trader still weighs their own cages.
+        var sheet = await SheetAsync(owner, $"/api/harvest-lots/{lotId}/cages");
+        Assert.Equal((request.Text("code"), false), (sheet.Text("awaitingRequestCode"), sheet.GetProperty("canEdit").GetBoolean()));
+        Assert.True((await SheetAsync(buyer.Client, Mine(lotId))).GetProperty("canEdit").GetBoolean());
+
+        var refused = await (await owner.PostCageAsync(lotId.ToString(), null, 12.5m)).ReadAsync(HttpStatusCode.Conflict);
+        Assert.Equal(("MSG-GEN-09", "REQUEST_NOT_ACCEPTED", request.Text("code")), (refused.Text("code"), refused.Text("reasonCode"), refused.Text("requestCode")));
+        var completing = await owner.PostAsJsonAsync($"/api/harvest-lots/{lotId}/weigh", new { rowVersion = sheet.Text("rowVersion") });
+        Assert.Equal("REQUEST_NOT_ACCEPTED", (await completing.ReadAsync(HttpStatusCode.Conflict)).Text("reasonCode"));
+
+        await factory.UpdateAsync<PurchaseRequest>(request.Id(), r => r.StatusId = StatusIds.PurchaseRequest.Accepted);
+        var weighed = await (await owner.PostCageAsync(lotId.ToString(), null, 12.5m)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal((JsonValueKind.Null, true, 1), (weighed.GetProperty("awaitingRequestCode").ValueKind, weighed.GetProperty("canEdit").GetBoolean(), weighed.GetProperty("cages").GetArrayLength()));
     }
 }

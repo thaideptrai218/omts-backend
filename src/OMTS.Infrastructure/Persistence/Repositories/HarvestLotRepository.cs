@@ -266,6 +266,12 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
                     o.Order.Code,
                     AccountId = o.Order.Customer == null ? null : o.Order.Customer.AccountId,
                     Name = o.Order.Customer == null ? null : o.Order.Customer.Name,
+                    UnacceptedRequestCode = o.Order.PurchaseRequest != null
+                        && (o.Order.PurchaseRequest.StatusId == StatusIds.PurchaseRequest.AwaitingResponse
+                            || o.Order.PurchaseRequest.StatusId == StatusIds.PurchaseRequest.AwaitingStaff
+                            || o.Order.PurchaseRequest.StatusId == StatusIds.PurchaseRequest.AwaitingTraderAgreement)
+                        ? o.Order.PurchaseRequest.Code
+                        : null,
                 }))
             .ToListAsync(cancellationToken);
 
@@ -277,7 +283,8 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
                 : new HarvestLotOrders(
                     id,
                     [.. mine.Select(r => r.Code).Distinct().Order(StringComparer.Ordinal)],
-                    [.. mine.Where(r => r.AccountId is not null).GroupBy(r => r.AccountId!.Value).Select(g => new HarvestLotTrader(g.Key, g.First().Name ?? string.Empty))]);
+                    [.. mine.Where(r => r.AccountId is not null).GroupBy(r => r.AccountId!.Value).Select(g => new HarvestLotTrader(g.Key, g.First().Name ?? string.Empty))],
+                    [.. mine.Select(r => r.UnacceptedRequestCode).OfType<string>().Distinct().Order(StringComparer.Ordinal)]);
         });
     }
 
