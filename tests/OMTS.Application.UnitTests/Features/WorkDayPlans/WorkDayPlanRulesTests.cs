@@ -153,35 +153,21 @@ public sealed class WorkDayPlanRulesTests
     }
 
     [Fact]
-    public void A_harvest_plan_cannot_be_handed_out_until_the_plan_of_each_line_is_locked_and_the_answer_lists_the_ones_not()
+    public void The_plans_short_of_people_of_a_harvest_plan_are_named_for_the_answer()
     {
         var raftA = new OMTS.Domain.Entities.Farming.Raft { Code = "B01" };
         var raftB = new OMTS.Domain.Entities.Farming.Raft { Code = "B02" };
-        var locked = Plan(1, WorkDayPlanStatus.Locked);
-        var open = Plan(4);
+        var full = Plan(1, WorkDayPlanStatus.Locked);
+        Member(full, WorkDayMemberState.Accepted);
+        var open = Plan(4, WorkDayPlanStatus.Locked);
         Member(open, WorkDayMemberState.Accepted);
         var harvest = new HarvestPlan
         {
             Code = "KHT000007",
-            Lines = [new HarvestPlanLine { LineNumber = 1, Raft = raftA, WorkDayPlan = locked }, new HarvestPlanLine { LineNumber = 2, Raft = raftB, WorkDayPlan = open }],
+            Lines = [new HarvestPlanLine { LineNumber = 1, Raft = raftA, WorkDayPlan = full }, new HarvestPlanLine { LineNumber = 2, Raft = raftB, WorkDayPlan = open }],
         };
 
-        var refused = WorkDayPlanHarvestLink.GateAssign(harvest);
-
-        Assert.NotNull(refused);
-        Assert.Equal(OMTS.Application.Common.Results.ErrorKind.Conflict, refused!.Kind);
-        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, refused.Details!["reasonCode"]);
-        Assert.Contains("B02", refused.Message.Text);
-        Assert.DoesNotContain("B01", refused.Message.Text);
-        var listed = Assert.IsType<List<ShortWorkDayPlan>>(refused.Details["plans"]);
-        Assert.Equal([new ShortWorkDayPlan(open.Id, "KNL000001", "B02", 4, 1)], listed);
-
-        // Locking is enough, short of people or not; a plan that is running or done is past the gate.
-        open.Status = WorkDayPlanStatus.Locked;
-        Assert.Null(WorkDayPlanHarvestLink.GateAssign(harvest));
-        Assert.Equal(["Bè B01 (KNL000001) còn thiếu 1 người.", "Bè B02 (KNL000001) còn thiếu 3 người."], WorkDayPlanHarvestLink.ShortWarnings(harvest));
-        open.Status = WorkDayPlanStatus.InProgress;
-        Assert.Null(WorkDayPlanHarvestLink.GateAssign(harvest));
+        Assert.Equal(["Bè B02 (KNL000001) còn thiếu 3 người."], WorkDayPlanHarvestLink.ShortWarnings(harvest));
     }
 
     [Theory]

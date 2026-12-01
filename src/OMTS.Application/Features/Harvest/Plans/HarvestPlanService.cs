@@ -225,8 +225,27 @@ public sealed class HarvestPlanService(
         return await SavedAsync(plan.Id, cancellationToken);
     }
 
-    /// <summary>"Giao QLV": the Draft is handed to the Zone Managers of its zone, who are told. Every raft needs an Open cycle, and no lane may wait in another open plan.</summary>
+    /// <summary>
+    /// "Chốt kế hoạch": the Draft is confirmed and handed to the Zone Managers of its zone, who are told, and the crews are locked with it: every work-day plan of its lines that is Staffing or Ready is locked in the same
+    /// transaction (<see cref="WorkDayPlanHarvestLink.LockForConfirmAsync"/>); a plan short of people answers 409 CONFIRM_SHORT unless <c>confirmShort</c>. Every raft needs an Open cycle, and no lane may wait in another open plan.
+    /// </summary>
     public async Task<Result<HarvestPlanSaved>> ConfirmAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken)
+    {
+        var locked = new List<OMTS.Domain.Entities.Labor.WorkDayPlan>();
+        var result = await unitOfWork.ExecuteInTransactionAsync(() => ConfirmCoreAsync(planId, request, locked, cancellationToken), saved => saved.IsSuccess, cancellationToken);
+        if (result.IsSuccess)
+        {
+            // After the commit, so a message is never queued for a confirmation that did not stay.
+            foreach (var crew in locked)
+            {
+                workPlans.QueueWorkOrder(crew);
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<Result<HarvestPlanSaved>> ConfirmCoreAsync(Guid planId, HarvestPlanActionRequest request, List<OMTS.Domain.Entities.Labor.WorkDayPlan> locked, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
         if (plan is null || !await access.MayReadAsync(plan, cancellationToken))
@@ -268,13 +287,15 @@ public sealed class HarvestPlanService(
             return clash;
         }
 
-        // A plan is handed out once the work-day plan of every raft is locked ("Đã chốt"); a raft short of people is only a warning.
+        // Confirming locks the crews of the lines (one transaction with the confirmation): a raft short of people is asked about first.
         await workPlans.EnsurePlansAsync(plan, new Dictionary<int, HarvestLineStaffing>(), cancellationToken);
-        if (WorkDayPlanHarvestLink.GateAssign(plan) is { } notLocked)
+        var (crews, lockError) = await workPlans.LockForConfirmAsync(plan, request.ConfirmShort, cancellationToken);
+        if (lockError is not null)
         {
-            return notLocked;
+            return lockError;
         }
 
+        locked.AddRange(crews);
         var shortWarnings = WorkDayPlanHarvestLink.ShortWarnings(plan);
 
         var me = currentUser.AccountId!.Value;
@@ -283,7 +304,6 @@ public sealed class HarvestPlanService(
         progress.Move(plan, StatusIds.HarvestPlan.Assigned);
         audit.Record(new AuditEntry("HarvestPlan.Confirmed", RecordType) { RecordId = plan.Id, RecordCode = plan.Code });
         await notifier.AssignedAsync(plan, HarvestPlanAccess.ZoneIdsOf(plan), me, cancellationToken);
-        await workPlans.NotifyShortAsync(plan, me, cancellationToken);
 
         if (await SaveAsync(plan, cancellationToken) is { } error)
         {

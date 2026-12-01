@@ -1,4 +1,5 @@
 using OMTS.Application.Common.Exceptions;
+using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Harvest.Plans;
 using OMTS.Application.Features.Notifications;
 using OMTS.Application.Features.WorkDayPlans;
@@ -266,5 +267,106 @@ public sealed partial class WorkDayPlanStaffingServiceTests
         await Build(g, Owner()).Staffing.LockAsync(g.Plan.Id, new LockWorkDayPlanRequest(), default);
         Assert.Contains(NotificationTypes.WorkDayPlanOrder, g.NoticeTypes);
         Assert.Empty(g.Zns);
+    }
+
+    // ---- "Chốt kế hoạch" of a harvest plan locks the crews ----
+
+    private (HarvestPlan Harvest, WorkDayPlan Second) Harvest(Fixture f, int secondRequired, int secondPresent)
+    {
+        var second = OtherPlan(f, "KNL000002", At(6), At(10));
+        second.RequiredPeople = secondRequired;
+        second.ResponsibleAccountId = Guid.NewGuid();
+        second.ResponsibleAccount = new Account { DisplayName = "Quản lý 2" };
+        for (var i = 0; i < secondPresent; i++)
+        {
+            second.OutsiderHires.Add(new PlanOutsiderHire { People = 1 });
+        }
+
+        var harvest = new HarvestPlan
+        {
+            Code = "KHT000001",
+            Lines = [new HarvestPlanLine { LineNumber = 1, Raft = f.Raft, RaftId = f.Raft.Id, WorkDayPlan = f.Plan }, new HarvestPlanLine { LineNumber = 2, Raft = f.OtherRaft, RaftId = f.OtherRaft.Id, WorkDayPlan = second }],
+        };
+        return (harvest, second);
+    }
+
+    [Fact]
+    public async Task Confirming_with_every_raft_full_locks_every_open_plan_and_hands_each_person_in_charge_the_work_order()
+    {
+        var f = new Fixture(required: 1);
+        f.Invited(f.Lan).State = WorkDayMemberState.Accepted;
+        f.Plan.Status = WorkDayPlanStatus.Ready;
+        var (harvest, second) = Harvest(f, secondRequired: 1, secondPresent: 1);
+        var link = Build(f, Owner()).Link;
+
+        var (locked, error) = await link.LockForConfirmAsync(harvest, confirmShort: false, default);
+
+        Assert.Null(error);
+        Assert.Equal([f.Plan, second], locked);
+        Assert.All(locked, p => Assert.Equal(WorkDayPlanStatus.Locked, p.Status));
+        Assert.Equal(2, f.NoticeTypes.Count(t => t == NotificationTypes.WorkDayPlanOrder));
+    }
+
+    [Fact]
+    public async Task A_short_raft_answers_the_question_with_the_list_and_nothing_is_locked()
+    {
+        var f = new Fixture(required: 1);
+        f.Invited(f.Lan).State = WorkDayMemberState.Accepted;
+        f.Plan.Status = WorkDayPlanStatus.Ready;
+        var (harvest, second) = Harvest(f, secondRequired: 3, secondPresent: 2);
+
+        var (locked, error) = await Build(f, Owner()).Link.LockForConfirmAsync(harvest, confirmShort: false, default);
+
+        Assert.Empty(locked);
+        Assert.Equal(("CONFIRM_SHORT", ErrorKind.Conflict), (error!.Details!["reasonCode"], error.Kind));
+        Assert.Contains("Bè B02 còn thiếu 1 người", error.Message.Text);
+        var listed = Assert.Single(Assert.IsType<List<ShortWorkDayPlan>>(error.Details["plans"]));
+        Assert.Equal(new ShortWorkDayPlan(second.Id, "KNL000002", "B02", 3, 2, 1), listed);
+        Assert.Equal((WorkDayPlanStatus.Ready, WorkDayPlanStatus.Ready), (f.Plan.Status, second.Status));
+        Assert.DoesNotContain(NotificationTypes.WorkDayPlanOrder, f.NoticeTypes);
+    }
+
+    [Fact]
+    public async Task With_confirm_short_every_open_plan_is_locked_and_the_plans_already_locked_or_running_stay()
+    {
+        var f = new Fixture(required: 1);
+        f.ZnsSettings.WorkOrderTemplateId = "654321";
+        var (harvest, second) = Harvest(f, secondRequired: 3, secondPresent: 2);
+        second.ResponsibleAccount.PhoneNumber = "0911222333";
+        var third = OtherPlan(f, "KNL000003", At(11), At(12));
+        third.Status = WorkDayPlanStatus.InProgress;
+        harvest.Lines.Add(new HarvestPlanLine { LineNumber = 3, Raft = f.Raft, RaftId = f.Raft.Id, WorkDayPlan = third });
+        harvest.Lines.Add(new HarvestPlanLine { LineNumber = 4, Raft = f.Raft, RaftId = f.Raft.Id });
+        var link = Build(f, Owner()).Link;
+
+        var (locked, error) = await link.LockForConfirmAsync(harvest, confirmShort: true, default);
+        foreach (var plan in locked)
+        {
+            link.QueueWorkOrder(plan);
+        }
+
+        Assert.Null(error);
+        Assert.Equal([f.Plan, second], locked);
+        Assert.Equal((WorkDayPlanStatus.Locked, WorkDayPlanStatus.Locked, WorkDayPlanStatus.InProgress), (f.Plan.Status, second.Status, third.Status));
+        Assert.Equal(2, f.NoticeTypes.Count(t => t == NotificationTypes.WorkDayPlanOrder));
+        Assert.Equal("654321", Assert.Single(f.Zns).TemplateId);
+    }
+
+    [Fact]
+    public async Task A_plan_that_cannot_be_locked_refuses_the_whole_confirmation_before_any_plan_is_touched()
+    {
+        var f = new Fixture(required: 1);
+        f.Invited(f.Lan).State = WorkDayMemberState.Accepted;
+        f.Plan.Status = WorkDayPlanStatus.Ready;
+        var (harvest, second) = Harvest(f, secondRequired: 1, secondPresent: 1);
+        second.WorkDate = Today.AddDays(-1);
+
+        var (locked, error) = await Build(f, Owner()).Link.LockForConfirmAsync(harvest, confirmShort: true, default);
+
+        Assert.Empty(locked);
+        Assert.Equal("PAST_DAY", error!.Details!["reasonCode"]);
+        Assert.Equal((WorkDayPlanStatus.Ready, WorkDayPlanStatus.Ready), (f.Plan.Status, second.Status));
+        Assert.DoesNotContain(NotificationTypes.WorkDayPlanOrder, f.NoticeTypes);
+        Assert.DoesNotContain(NotificationTypes.WorkDayPlanChanged, f.NoticeTypes);
     }
 }

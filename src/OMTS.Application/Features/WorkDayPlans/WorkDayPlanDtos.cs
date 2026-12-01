@@ -199,8 +199,8 @@ public sealed record WorkDayPlanResponsible(Guid AccountId, string Name, bool Is
 /// <summary>What a day looks like for the employees asked about, for the warnings of the picker (never a block).</summary>
 public sealed record WorkDayAvailabilityRow(Guid EmployeeId, bool OnLeave, bool CheckedIn, Guid? PlanId, string? Place);
 
-/// <summary>The plans of a harvest plan that still lack people (the answer of "Giao" with status 409).</summary>
-public sealed record ShortWorkDayPlan(Guid PlanId, string Code, string? RaftCode, int Required, int Present);
+/// <summary>A plan of a harvest plan that is short of people (the answer CONFIRM_SHORT of "Chốt kế hoạch"): <c>missing</c> is <c>required</c> less <c>present</c>.</summary>
+public sealed record ShortWorkDayPlan(Guid PlanId, string PlanCode, string? RaftCode, int Required, int Present, int Missing);
 
 /// <summary>
 /// One raft of the zone for a Seeding plan: <c>canSeed</c>, and when it cannot, <c>reasonCode</c> (NO_SEED_LOT or NO_FREE_LANE) with the sentence the screen shows. <c>cycleProductId</c> and <c>cycleProductName</c> are the

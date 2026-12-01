@@ -629,6 +629,30 @@ public sealed class WorkDayPlanStaffingService(
                 });
         }
 
+        await StageLockAsync(plan, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        zns.QueueWorkOrder(plan, user.AccountId);
+        return await views.DetailAsync(plan, cancellationToken);
+    }
+
+    /// <summary>The refusal of locking a plan that is not Staffing or Ready, or whose day has passed (never the short-of-people question); null when it can be locked now.</summary>
+    public AppError? LockRefusal(WorkDayPlan plan)
+    {
+        if (!WorkDayPlanRules.CanLock(plan.Status))
+        {
+            return Refused($"Kế hoạch {plan.Code} đang ở trạng thái {WorkDayPlanRules.StatusName(plan.Status)} nên không thể chốt lịch.", plan.Status == WorkDayPlanStatus.InProgress ? "PLAN_STARTED" : "PLAN_CLOSED");
+        }
+
+        return plan.WorkDate < timeProvider.Today() ? PastDay(plan) : null;
+    }
+
+    /// <summary>
+    /// Locks the plan (already checked with <see cref="LockRefusal"/> and, when short, confirmed): the waiting invitations end, the team is told, the person in charge gets the work order and the Owner or manager who
+    /// locked is not told of their own act. Nothing is saved; the caller saves and then queues the work-order message (<see cref="QueueWorkOrder"/>).
+    /// </summary>
+    public async Task StageLockAsync(WorkDayPlan plan, CancellationToken cancellationToken)
+    {
+        var missing = WorkDayPlanRules.Missing(plan);
         var from = plan.Status;
         var ended = WorkDayPlanRules.Lock(plan, timeProvider.GetUtcNow());
         unitOfWork.MarkChanged(plan);
@@ -650,10 +674,10 @@ public sealed class WorkDayPlanStaffingService(
         // Locking hands the work order to the person in charge when someone else locked it: a notice and, with a template, a message to their phone.
         await notifier.WorkOrderAsync(plan, user.AccountId, cancellationToken);
         await notifier.WorkingShortAsync(plan, "đã chốt lịch", user.AccountId, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-        zns.QueueWorkOrder(plan, user.AccountId);
-        return await views.DetailAsync(plan, cancellationToken);
     }
+
+    /// <summary>Queues the ZNS work order of a plan that was just locked and saved (when a template is set and someone else locked it).</summary>
+    public void QueueWorkOrder(WorkDayPlan plan) => zns.QueueWorkOrder(plan, user.AccountId);
 
     /// <summary>
     /// "Mở lại lịch": a locked plan that has not started goes back to Ready (full) or Staffing, so people can be invited, confirmed and taken off again; the people on it are told. 409 PLAN_NOT_LOCKED for a plan that

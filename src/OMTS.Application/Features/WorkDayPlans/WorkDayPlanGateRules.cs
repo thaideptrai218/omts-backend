@@ -20,7 +20,7 @@ public static class WorkDayPlanGateRules
     /// <summary>The plan is not of the kind or the place of the record (or is a care day, which makes no batch).</summary>
     public const string PlanMismatch = "PLAN_MISMATCH";
 
-    /// <summary>The plan is not locked yet ("Đã chốt"): the attendance code and the hand-out ("Giao") of a harvest plan need a locked or running plan. A plan short of people is never refused for that alone.</summary>
+    /// <summary>The plan is not locked yet ("Đã chốt"): the attendance code and the scan need a locked or running plan. A plan short of people is never refused for that alone.</summary>
     public const string PlanNotLocked = "PLAN_NOT_LOCKED";
 
     /// <summary>The plan is Completed or Cancelled.</summary>
