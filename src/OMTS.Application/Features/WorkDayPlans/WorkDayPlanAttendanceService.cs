@@ -287,7 +287,7 @@ public sealed partial class WorkDayPlanAttendanceService(
             return new LocationRefusal(
                 AttendanceScanReasons.TooFar,
                 WorkDayPlanStaffingService.Refused(
-                    $"Bạn đang cách điểm điểm danh {distance} m (cho phép {allowed} m). Hãy lại gần hơn hoặc gửi yêu cầu chấm công.", AttendanceScanReasons.TooFar,
+                    $"Bạn đang cách nơi điểm danh {distance} m (cho phép {allowed} m). Hãy lại gần hơn hoặc gửi yêu cầu chấm công.", AttendanceScanReasons.TooFar,
                     new Dictionary<string, object?> { ["allowedMeters"] = allowed }));
         }
 
@@ -323,7 +323,7 @@ public sealed partial class WorkDayPlanAttendanceService(
 
     private static AttendanceRequestDraft DraftOf(AttendanceScanAttempt attempt, WorkDayPlan plan, string reason)
     {
-        var where = attempt.DistanceMeters is { } distance ? $" (cách điểm điểm danh {distance} m)" : string.Empty;
+        var where = attempt.DistanceMeters is { } distance ? $" (cách nơi điểm danh {distance} m)" : string.Empty;
         return new AttendanceRequestDraft(
             attempt.IsCheckIn ? nameof(EmployeeRequestType.MissedCheckIn) : nameof(EmployeeRequestType.MissedCheckOut), BusinessClock.ToBusinessDate(attempt.At),
             BusinessClock.Format(attempt.At)[..5], attempt.Id, plan.Id, plan.Code, reason,

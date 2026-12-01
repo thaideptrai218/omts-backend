@@ -247,9 +247,14 @@ public sealed partial class WorkDayPlanAttendanceService
     {
         attempts ??= await sessions.ListOfSessionAsync(session.Id, cancellationToken);
         var names = await accounts.GetDisplayNamesAsync([session.OpenedByAccountId], cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var minutes = (await cooperatives.GetCurrentAsync(cancellationToken))?.AttendanceSessionMinutes;
+        var isOpen = session.IsOpenAt(now);
+        var canExtend = isOpen && minutes is { } m && session.ExpiresAt.AddMinutes(m) <= session.OpenedAt + MaxSessionLength;
         return new AttendanceSessionView(
-            session.Id, plan.Id, plan.Code, ActionName(session.IsCheckIn), session.OpenedAt, session.ExpiresAt, session.ClosedAt, session.IsOpenAt(timeProvider.GetUtcNow()),
+            session.Id, plan.Id, plan.Code, ActionName(session.IsCheckIn), session.OpenedAt, session.ExpiresAt, session.ClosedAt, isOpen,
             names.GetValueOrDefault(session.OpenedByAccountId), session.LocationSource?.ToString(), session.AccuracyMeters, session.RadiusMeters, session.GpsAllowanceMeters, session.RequireLocation,
-            plan.Members.Count(m => m.IsConfirmed), attempts.Count(a => a.Outcome == AttendanceScanOutcome.Accepted));
+            plan.Members.Count(m => m.IsConfirmed), attempts.Count(a => a.Outcome == AttendanceScanOutcome.Accepted), canExtend,
+            AttendanceLocationRules.AllowedMeters(session.RadiusMeters, session.AccuracyMeters, session.GpsAllowanceMeters));
     }
 }

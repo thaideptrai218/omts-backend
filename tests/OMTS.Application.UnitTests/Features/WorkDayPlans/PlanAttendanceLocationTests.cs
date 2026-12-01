@@ -147,7 +147,7 @@ public sealed partial class PlanAttendanceSessionTests
         var error = result.Error!;
         Assert.Equal((ErrorKind.Conflict, AttendanceScanReasons.TooFar), (error.Kind, Reason(error)));
         Assert.InRange((int)error.Details!["distanceMeters"]!, 819, 821);
-        Assert.Contains("Bạn đang cách điểm điểm danh", error.Message.Text);
+        Assert.Contains("Bạn đang cách nơi điểm danh", error.Message.Text);
         Assert.Empty(w.Store.Attendance);
         var attempt = Assert.Single(w.Sessions.Attempts);
         Assert.Equal((AttendanceScanOutcome.Refused, AttendanceScanReasons.TooFar), (attempt.Outcome, attempt.ReasonCode));
@@ -576,6 +576,33 @@ public sealed partial class PlanAttendanceSessionTests
     }
 
     [Fact]
+    public async Task The_session_says_whether_it_can_be_extended_and_how_far_a_scan_may_be()
+    {
+        var w = new World();
+        var service = Build(w);
+        var opened = (await OpenAsync(service, w.Morning, "CheckIn", NorthOfOrigin(0))).Value!.Session;
+
+        Assert.Equal((true, 200), (opened.CanExtend, opened.AllowedMeters));
+
+        // Extend up to 4 hours: after the last extension that fits, no further one does; an ended or closed session cannot be extended either.
+        var last = opened;
+        for (var i = 0; i < 15; i++)
+        {
+            last = (await service.ExtendSessionAsync(w.Morning.Id, opened.Id, default)).Value!;
+        }
+
+        Assert.Equal((Start.AddHours(4), false), (last.ExpiresAt, last.CanExtend));
+        var live = (await service.GetSessionAsync(w.Morning.Id, "CheckIn", default)).Value!.Session;
+        Assert.False(live.CanExtend);
+
+        var other = new World();
+        var browser = (await Build(other).OpenSessionAsync(other.Morning.Id, new OpenAttendanceSessionRequest("CheckIn", BrowserLocation: new BrowserLocation(10m, 106m, 80m)), default)).Value!.Session;
+        Assert.Equal((230, true), (browser.AllowedMeters, browser.CanExtend));
+        var closed = (await Build(other).CloseSessionAsync(other.Morning.Id, browser.Id, default)).Value!;
+        Assert.False(closed.CanExtend);
+    }
+
+    [Fact]
     public async Task Closing_a_session_kills_its_codes_and_closing_twice_changes_nothing()
     {
         var w = new World();
@@ -640,7 +667,7 @@ public sealed partial class PlanAttendanceSessionTests
         Assert.InRange(scanned.DistanceMeters!.Value, 39, 41);
         var refused = Assert.Single(live.Refused);
         Assert.Equal(("Bảo", "0912345678", AttendanceScanReasons.TooFar), (refused.Name, refused.PhoneNumber, refused.ReasonCode));
-        Assert.Equal("Quá xa điểm điểm danh", refused.Reason);
+        Assert.Equal("Quá xa nơi điểm danh", refused.Reason);
         Assert.Equal(ErrorKind.NotFound, (await service.GetSessionAsync(w.Morning.Id, "CheckOut", default)).Error!.Kind);
     }
 

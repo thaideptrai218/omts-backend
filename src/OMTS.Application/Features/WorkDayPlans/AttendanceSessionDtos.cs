@@ -11,11 +11,12 @@ public sealed record OpenAttendanceSessionRequest(string? Action, string? ZaloAc
 
 /// <summary>
 /// An attendance session as the screen of the person in charge reads it. <c>isOpen</c> is false once it ended or was closed. <c>locationSource</c> is <c>Zalo</c> or <c>Browser</c> (null when no position
-/// was asked for); <c>memberCount</c> the confirmed people of the plan, <c>scannedCount</c> those whose time the session recorded.
+/// was asked for); <c>memberCount</c> the confirmed people of the plan, <c>scannedCount</c> those whose time the session recorded. <c>canExtend</c>: the session is open and another extension of the session
+/// minutes keeps it within 4 hours of its opening. <c>allowedMeters</c>: how far from the point of the session a scan may be (the radius plus the accuracy of the position, or the GPS allowance when it has none).
 /// </summary>
 public sealed record AttendanceSessionView(
     Guid Id, Guid PlanId, string PlanCode, string Action, DateTimeOffset OpenedAt, DateTimeOffset ExpiresAt, DateTimeOffset? ClosedAt, bool IsOpen, string? OpenedBy, string? LocationSource,
-    int? AccuracyMeters, int RadiusMeters, int GpsAllowanceMeters, bool RequireLocation, int MemberCount, int ScannedCount);
+    int? AccuracyMeters, int RadiusMeters, int GpsAllowanceMeters, bool RequireLocation, int MemberCount, int ScannedCount, bool CanExtend, int AllowedMeters);
 
 /// <summary>A new session with its first code.</summary>
 public sealed record AttendanceSessionOpened(AttendanceSessionView Session, PlanAttendanceCodeView Code);

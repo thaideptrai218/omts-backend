@@ -28,7 +28,7 @@ public static class AttendanceScanReasons
     public static string Label(string? reasonCode) => reasonCode switch
     {
         LocationRequired => "Không lấy được vị trí",
-        TooFar => "Quá xa điểm điểm danh",
+        TooFar => "Quá xa nơi điểm danh",
         DeviceUsed => "Điện thoại đã quét cho người khác",
         SessionClosed => "Phiên điểm danh đã đóng",
         CodeExpired => "Mã đã hết hạn",
