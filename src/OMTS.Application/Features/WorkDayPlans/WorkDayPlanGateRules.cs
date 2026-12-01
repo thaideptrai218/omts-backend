@@ -153,6 +153,13 @@ public static class WorkDayPlanGateRules
             ? Refused($"Giống của bản ghi phải là giống của kế hoạch {plan.Code}, không chọn giống khác.", PlanMismatch, new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id })
             : null;
 
+    /// <summary>
+    /// 409 PLAN_NOT_LOCKED: the plan is not locked ("Đã chốt") yet, so nothing may start it (a check-in, a crew start, a time on the attendance sheet, a scan) and its attendance code stays shut. <c>planId</c>
+    /// and <c>planCode</c> let the screen offer "Chốt lịch ngay".
+    /// </summary>
+    public static AppError NotLocked(WorkDayPlan plan) => Refused(
+        $"Kế hoạch {plan.Code} chưa chốt lịch. Hãy chốt lịch trước.", PlanNotLocked, new Dictionary<string, object?> { ["planId"] = plan.Id, ["planCode"] = plan.Code });
+
     /// <summary>The refusal of a manual "complete": 409 PLAN_RECORD_REQUIRED for every plan but the care of a nursery batch; null when the plan may be completed by hand.</summary>
     public static AppError? ManualCompleteRefusal(WorkDayPlan plan) => WorkDayPlanRules.AllowsManualComplete(plan) ? null : RecordRequired(plan);
 

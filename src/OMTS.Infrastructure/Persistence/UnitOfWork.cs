@@ -41,6 +41,43 @@ internal sealed class UnitOfWork(OmtsDbContext db, PushOutbox outbox) : IUnitOfW
         }
     }
 
+    public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> work, Func<T, bool>? commitWhen = null, CancellationToken cancellationToken = default)
+    {
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null)
+        {
+            return await work();
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var result = await work();
+        if (commitWhen is not null && !commitWhen(result))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return result;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task LockAsync(string resource, CancellationToken cancellationToken = default)
+    {
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is null)
+        {
+            return;
+        }
+
+        // sp_getapplock owned by the transaction: released at commit or rollback. A wait of 15 seconds, then the request fails as a conflict and is read again.
+        var result = new SqlParameter("@result", System.Data.SqlDbType.Int) { Direction = System.Data.ParameterDirection.Output };
+        await db.Database.ExecuteSqlRawAsync(
+            "EXEC @result = sp_getapplock @Resource = @resource, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000",
+            [result, new SqlParameter("@resource", resource)], cancellationToken);
+        if (result.Value is int code and < 0)
+        {
+            throw new ConcurrencyConflictException(new InvalidOperationException($"The lock {resource} was not given ({code})."));
+        }
+    }
+
     public Task ReloadAsync(object entity, CancellationToken cancellationToken = default) =>
         db.Entry(entity).ReloadAsync(cancellationToken);
 

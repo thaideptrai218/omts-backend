@@ -146,8 +146,8 @@ public sealed class WorkDayPlanStaffingService(
         await notifier.InvitedAsync(plan, invited.Select(m => m.Employee.AccountId).OfType<Guid>().ToList(), deadline, cancellationToken);
         await settler.SettleAsync(plan, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        // After the save, so a message is never sent for an invitation that was not kept; a message that fails never undoes it.
-        await zns.SendAsync(plan, invited, deadline, cancellationToken);
+        // After the save, so a message is never queued for an invitation that was not kept; the background sender delivers it and a failure never undoes the invitation.
+        zns.Queue(plan, invited, deadline);
         return await views.DetailAsync(plan, cancellationToken);
     }
 
@@ -177,7 +177,7 @@ public sealed class WorkDayPlanStaffingService(
             return AppError.NotFound;
         }
 
-        return await ConfirmMemberAsync(plan, member, reason, request.MoveExisting, cancellationToken);
+        return await ConfirmMemberAsync(plan, member, reason, request.MoveExisting, isNew: false, cancellationToken);
     }
 
     /// <summary>
@@ -211,6 +211,7 @@ public sealed class WorkDayPlanStaffingService(
 
         var plan = loaded.Value!;
         var member = plan.Members.FirstOrDefault(m => m.EmployeeId == request.EmployeeId);
+        var isNew = false;
         if (member is null)
         {
             var employee = await employees.GetForEditAsync(request.EmployeeId!.Value, cancellationToken);
@@ -220,21 +221,23 @@ public sealed class WorkDayPlanStaffingService(
                 return AppError.InvalidFields(["Employee"]);
             }
 
+            // Not added to the plan yet: it joins only once the assignment is placed, so no save in between can keep a member with no assignment.
             member = new WorkDayPlanMember
             {
                 Plan = plan, PlanId = plan.Id, Employee = employee, EmployeeId = employee.Id, State = WorkDayMemberState.Invited, InvitedAt = timeProvider.GetUtcNow(), AddedByAccountId = user.AccountId,
             };
-            plans.AddMember(member);
-            if (!plan.Members.Contains(member))
-            {
-                plan.Members.Add(member);
-            }
+            isNew = true;
         }
 
-        return await ConfirmMemberAsync(plan, member, reason!, request.MoveExisting, cancellationToken);
+        return await ConfirmMemberAsync(plan, member, reason!, request.MoveExisting, isNew, cancellationToken);
     }
 
-    private async Task<Result<WorkDayPlanItem>> ConfirmMemberAsync(WorkDayPlan plan, WorkDayPlanMember member, string reason, bool moveExisting, CancellationToken cancellationToken)
+    private Task<Result<WorkDayPlanItem>> ConfirmMemberAsync(
+        WorkDayPlan plan, WorkDayPlanMember member, string reason, bool moveExisting, bool isNew, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => ConfirmMemberCoreAsync(plan, member, reason, moveExisting, isNew, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<WorkDayPlanItem>> ConfirmMemberCoreAsync(
+        WorkDayPlan plan, WorkDayPlanMember member, string reason, bool moveExisting, bool isNew, CancellationToken cancellationToken)
     {
         if (!WorkDayPlanRules.CanConfirmOnBehalf(member.State))
         {
@@ -263,6 +266,15 @@ public sealed class WorkDayPlanStaffingService(
             return staged.Error!;
         }
 
+        if (isNew)
+        {
+            plans.AddMember(member);
+            if (!plan.Members.Contains(member))
+            {
+                plan.Members.Add(member);
+            }
+        }
+
         var before = member.State;
         member.State = WorkDayMemberState.ConfirmedOnBehalf;
         member.Reason = reason;
@@ -287,7 +299,10 @@ public sealed class WorkDayPlanStaffingService(
     /// <summary>
     /// Takes a person off the plan, in any state; a confirmed person loses the assignment of the day, unless they checked in (409 MSG-LABOR-07). A plan that is no longer full goes back to Staffing, unless the work started.
     /// </summary>
-    public async Task<Result<WorkDayPlanItem>> RemoveMemberAsync(Guid planId, Guid memberId, RemoveWorkDayMemberRequest? request, CancellationToken cancellationToken)
+    public Task<Result<WorkDayPlanItem>> RemoveMemberAsync(Guid planId, Guid memberId, RemoveWorkDayMemberRequest? request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => RemoveMemberCoreAsync(planId, memberId, request, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<WorkDayPlanItem>> RemoveMemberCoreAsync(Guid planId, Guid memberId, RemoveWorkDayMemberRequest? request, CancellationToken cancellationToken)
     {
         var reason = request?.Reason?.Trim();
         if (reason is { Length: > WorkDayPlanRules.MaxReasonLength })
@@ -308,12 +323,16 @@ public sealed class WorkDayPlanStaffingService(
             return AppError.NotFound;
         }
 
+        (Guid EmployeeId, DateOnly Date)? promote = null;
         if (member.WorkAssignmentId is { } assignmentId && await assignments.GetAsync(assignmentId, cancellationToken) is { } assignment && assignment.WorkDayPlanId == plan.Id)
         {
             if (await work.StageRemovePlanAssignmentAsync(assignment, cancellationToken) is { } refused)
             {
                 return refused;
             }
+
+            // The person's day had this as its first assignment: the next one of the day takes its place.
+            promote = (assignment.EmployeeId, assignment.Date);
         }
 
         plan.Members.Remove(member);
@@ -335,7 +354,12 @@ public sealed class WorkDayPlanStaffingService(
         // A locked or running plan stays as it is when a person goes: the person in charge is told it is short now, and nothing is blocked.
         if (plan.Status is WorkDayPlanStatus.Locked or WorkDayPlanStatus.InProgress)
         {
-            await notifier.WorkingShortAsync(plan, "đang làm", user.AccountId, cancellationToken);
+            await notifier.WorkingShortAsync(plan, WorkDayPlanRules.StatusName(plan.Status).ToLowerInvariant(), user.AccountId, cancellationToken);
+        }
+
+        if (promote is { } day)
+        {
+            await work.NormalizeFirstAsync([day], cancellationToken);
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -433,7 +457,8 @@ public sealed class WorkDayPlanStaffingService(
         {
             try
             {
-                return await AnswerOnceAsync(planId, accept, string.IsNullOrEmpty(reason) ? null : reason, cancellationToken);
+                return await unitOfWork.ExecuteInTransactionAsync(
+                    () => AnswerOnceAsync(planId, accept, string.IsNullOrEmpty(reason) ? null : reason, cancellationToken), result => result.IsSuccess, cancellationToken);
             }
             catch (Exception exception) when (exception is ConcurrencyConflictException or DuplicateRecordException && attempt < MaxAnswerAttempts)
             {
@@ -622,8 +647,11 @@ public sealed class WorkDayPlanStaffingService(
 
         await notifier.UnsuccessfulAsync(plan, ended.Select(m => m.Employee.AccountId).OfType<Guid>().ToList(), cancellationToken);
         await notifier.LockedAsync(plan, AccountsOfTeam(plan), cancellationToken);
+        // Locking hands the work order to the person in charge when someone else locked it: a notice and, with a template, a message to their phone.
+        await notifier.WorkOrderAsync(plan, user.AccountId, cancellationToken);
         await notifier.WorkingShortAsync(plan, "đã chốt lịch", user.AccountId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        zns.QueueWorkOrder(plan, user.AccountId);
         return await views.DetailAsync(plan, cancellationToken);
     }
 
@@ -723,15 +751,20 @@ public sealed class WorkDayPlanStaffingService(
     // ---- Following the plan ----
 
     /// <summary>
-    /// The assignments of the plan follow its new day and place: they move to <paramref name="newDate"/>, <paramref name="newZoneId"/> and <paramref name="newRaftId"/>. Everything is checked before anything changes: nobody on the
-    /// plan has checked in, the new day is today or later, the pay periods of both days are open, and nobody has other work or a check-in on the new day. A refusal is the answer and leaves the assignments as they are.
-    /// Nothing is saved: the caller saves with its own change.
+    /// The assignments of the plan follow its new day, time and place: they move to <paramref name="newDate"/>, <paramref name="newZoneId"/> and <paramref name="newRaftId"/>, and the assignment a person has for a
+    /// second plan of the day starts at the new start. Everything is checked before anything changes: nobody on the plan has checked in, the new day is today or later, the pay periods of both days are open, nobody has
+    /// other work outside the plans or a check-in on the new day, and nobody who is on the plan has another plan of the day whose times overlap the new ones (409 BUSY_ELSEWHERE naming them). A refusal is the answer
+    /// and leaves the assignments as they are. The earliest assignment of each person's days (the old day and the new) becomes the first, which saves what is pending, so it belongs in a transaction. A plan that is
+    /// running keeps its times and assignments: its people are at work. The plan gets the new day and times here; the caller saves the rest.
     /// </summary>
-    public async Task<AppError?> FollowPlaceAsync(WorkDayPlan plan, DateOnly newDate, Guid newZoneId, Guid? newRaftId, CancellationToken cancellationToken)
+    public async Task<AppError?> FollowPlaceAsync(
+        WorkDayPlan plan, DateOnly newDate, DateTimeOffset? newStartsAt, DateTimeOffset? newEndsAt, Guid newZoneId, Guid? newRaftId, CancellationToken cancellationToken)
     {
         var linked = (await assignments.ListOfPlansAsync([plan.Id], cancellationToken)).Where(a => a.WorkDayPlanId == plan.Id).ToList();
         var moving = linked.Where(a => a.Date != newDate || a.ZoneId != newZoneId || a.RaftId != newRaftId).ToList();
-        if (moving.Count == 0)
+        var timeChanged = plan.StartsAt != newStartsAt || plan.ExpectedEndAt != newEndsAt;
+        var running = plan.Status == WorkDayPlanStatus.InProgress;
+        if (linked.Count == 0 || moving.Count == 0 && (!timeChanged || running))
         {
             return null;
         }
@@ -765,7 +798,7 @@ public sealed class WorkDayPlanStaffingService(
             }
 
             var ids = moving.Select(a => a.EmployeeId).ToList();
-            var taken = (await assignments.ListOfEmployeesAsync(ids, newDate, cancellationToken)).FirstOrDefault(a => a.StartsAt is null);
+            var taken = (await assignments.ListOfEmployeesAsync(ids, newDate, cancellationToken)).FirstOrDefault(a => a.StartsAt is null && a.WorkDayPlanId is null);
             var attendedNew = (await attendances.ListOfEmployeesAsync(ids, newDate, cancellationToken)).FirstOrDefault(a => a.CheckInAt is not null);
             if (taken is not null || attendedNew is not null)
             {
@@ -774,17 +807,73 @@ public sealed class WorkDayPlanStaffingService(
             }
         }
 
-        foreach (var assignment in moving)
+        // The people of the plan must not meet another plan of theirs at the new time (a running plan keeps its times, so it is not asked).
+        if (!running)
         {
-            var from = Snapshot(assignment, plan);
-            (assignment.Date, assignment.ZoneId, assignment.RaftId) = (newDate, newZoneId, newRaftId);
-            audit.Record(new AuditEntry("WorkAssignment.Updated", nameof(WorkAssignment))
+            var asked = new WorkDayPlan { Code = plan.Code, WorkDate = newDate, StartsAt = newStartsAt, ExpectedEndAt = newEndsAt };
+            var everyone = linked.Select(a => a.EmployeeId).Distinct().ToList();
+            var meeting = (await assignments.ListOfEmployeesAsync(everyone, newDate, cancellationToken))
+                .Where(a => a.WorkDayPlanId is { } other && other != plan.Id && (a.WorkDayPlan is null || WorkDayPlanRules.Overlaps(asked, a.WorkDayPlan))).ToList();
+            if (meeting.Count > 0)
             {
-                RecordId = assignment.Id, RecordCode = assignment.Employee.Code, ZoneId = newZoneId, Before = from, After = Snapshot(assignment, plan),
-                Reason = $"Kế hoạch ngày làm {plan.Code} đổi ngày hoặc nơi làm.",
-            });
+                var names = string.Join(", ", meeting.Select(a => a.Employee.FullName).Distinct());
+                var others = string.Join(", ", meeting.Select(a => a.WorkDayPlan?.Code).OfType<string>().Distinct());
+                return AppError.Conflict(
+                    UserMessages.WorkPlanRefused($"Không thể đổi ngày hoặc giờ của kế hoạch {plan.Code}: {names} đã có kế hoạch {(others.Length > 0 ? others + " " : string.Empty)}trùng giờ. Hãy bỏ người này khỏi một trong hai kế hoạch hoặc chọn giờ khác."),
+                    new Dictionary<string, object?>
+                    {
+                        ["reasonCode"] = "BUSY_ELSEWHERE", ["employeeIds"] = meeting.Select(a => a.EmployeeId).Distinct().ToList(), ["otherPlanCodes"] = meeting.Select(a => a.WorkDayPlan?.Code).OfType<string>().Distinct().ToList(),
+                    });
+            }
         }
 
+        var oldDay = plan.WorkDate;
+        var affected = new List<(Guid EmployeeId, DateOnly Date)>();
+        foreach (var assignment in linked)
+        {
+            var from = Snapshot(assignment, plan);
+            var wasFirst = assignment.StartsAt is null;
+            var moved = assignment.Date != newDate || assignment.ZoneId != newZoneId || assignment.RaftId != newRaftId;
+            if (moved)
+            {
+                affected.Add((assignment.EmployeeId, assignment.Date));
+                (assignment.Date, assignment.ZoneId, assignment.RaftId) = (newDate, newZoneId, newRaftId);
+            }
+
+            if (!running && newStartsAt is { } start)
+            {
+                // A second plan's assignment starts at the plan's start; the first of a day has none and is picked again below.
+                if (assignment.StartsAt is not null || moved && wasFirst)
+                {
+                    assignment.StartsAt = start;
+                }
+            }
+            else if (moved && wasFirst)
+            {
+                assignment.StartsAt = plan.StartsAt ?? new DateTimeOffset(newDate.ToDateTime(TimeOnly.MinValue), BusinessClock.UtcOffset);
+            }
+
+            affected.Add((assignment.EmployeeId, newDate));
+            if (moved)
+            {
+                audit.Record(new AuditEntry("WorkAssignment.Updated", nameof(WorkAssignment))
+                {
+                    RecordId = assignment.Id, RecordCode = assignment.Employee.Code, ZoneId = newZoneId, Before = from, After = Snapshot(assignment, plan),
+                    Reason = $"Kế hoạch ngày làm {plan.Code} đổi ngày hoặc nơi làm.",
+                });
+            }
+        }
+
+        if (!running)
+        {
+            (plan.WorkDate, plan.StartsAt, plan.ExpectedEndAt) = (newDate, newStartsAt, newEndsAt);
+        }
+        else
+        {
+            plan.WorkDate = newDate;
+        }
+
+        await work.NormalizeFirstAsync(affected.Select(a => a).Concat(linked.Select(a => (a.EmployeeId, oldDay))), cancellationToken);
         return null;
     }
 
@@ -799,13 +888,15 @@ public sealed class WorkDayPlanStaffingService(
         .Select(m => m.Employee.AccountId).OfType<Guid>().Distinct().ToList();
 
     /// <summary>
-    /// The plan is cancelled: the assignments of today or later with no check-in are removed, the others stay as the record of the work (without the link), and the people on the plan are told. Nothing is saved.
+    /// The plan is cancelled: the assignments of today or later with no check-in are removed, the others stay as the record of the work (without the link), the earliest assignment left of each person's day becomes
+    /// its first (this saves what is pending, so it belongs in a transaction), and the people on the plan are told.
     /// </summary>
     public async Task ReleaseAssignmentsAsync(WorkDayPlan plan, CancellationToken cancellationToken)
     {
         await notifier.CancelledForMembersAsync(plan, AccountsOnPlan(plan), cancellationToken);
         var linked = (await assignments.ListOfPlansAsync([plan.Id], cancellationToken)).Where(a => a.WorkDayPlanId == plan.Id).ToList();
         var today = timeProvider.Today();
+        var promote = new List<(Guid EmployeeId, DateOnly Date)>();
         foreach (var assignment in linked)
         {
             var checkedIn = (await attendances.GetAsync(assignment.EmployeeId, assignment.Date, cancellationToken)) is { CheckInAt: not null };
@@ -816,6 +907,7 @@ public sealed class WorkDayPlanStaffingService(
             }
 
             assignments.Remove(assignment);
+            promote.Add((assignment.EmployeeId, assignment.Date));
             audit.Record(new AuditEntry("WorkAssignment.Removed", nameof(WorkAssignment))
             {
                 RecordId = assignment.Id, RecordCode = assignment.Employee.Code, ZoneId = assignment.ZoneId, Before = Snapshot(assignment, plan), Reason = $"Kế hoạch ngày làm {plan.Code} đã hủy.",
@@ -826,6 +918,8 @@ public sealed class WorkDayPlanStaffingService(
         {
             member.WorkAssignmentId = null;
         }
+
+        await work.NormalizeFirstAsync(promote, cancellationToken);
     }
 
     // ---- Building ----

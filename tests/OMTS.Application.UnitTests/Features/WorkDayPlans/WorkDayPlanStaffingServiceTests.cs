@@ -68,7 +68,12 @@ public sealed partial class WorkDayPlanStaffingServiceTests
         public FakeAuditEventRepository Audit { get; } = new();
         public int Saves { get; private set; }
         /// <summary>Saves that fail, in order (a conflict with another writer); the rest succeed.</summary>
-        public Queue<Exception> SaveFailures { get; } = [];
+        public Queue<Exception?> SaveFailures { get; } = [];
+        /// <summary>Transactions that committed and that rolled back, and the resources locked inside them.</summary>
+        public int Commits { get; private set; }
+        public int Rollbacks { get; private set; }
+        public List<string> Locks { get; } = [];
+        public List<string> Bodies { get; } = [];
         /// <summary>What the database holds again once the failed attempt is forgotten: the test puts the other writer's change here.</summary>
         public Action? OnDiscard { get; set; }
         public int Discards { get; private set; }
@@ -104,26 +109,109 @@ public sealed partial class WorkDayPlanStaffingServiceTests
             return member;
         }
 
-        public IUnitOfWork Uow() => StubProxy.Create<IUnitOfWork>(h =>
+        public IUnitOfWork Uow() => new TransactionalUnitOfWork(this);
+
+        /// <summary>What a rollback gives back: the assignments, the members and the plan as they were when the transaction began.</summary>
+        private Action Snapshot()
         {
-            h["SaveChangesAsync"] = _ => SaveFailures.TryDequeue(out var failure) ? throw failure : ++Saves;
-            h["MarkChanged"] = _ => null;
-            h["DiscardChanges"] = _ =>
+            var rows = Store.Rows.Select(r => (Row: r, r.StartsAt, r.Date, r.RaftId, r.WorkDayPlanId)).ToList();
+            var members = Plan.Members.Select(m => (Member: m, m.State, m.WorkAssignmentId, m.Deadline, m.RespondedAt, m.Reason)).ToList();
+            var status = Plan.Status;
+            return () =>
             {
-                Discards++;
-                OnDiscard?.Invoke();
-                return null;
+                Store.Rows.Clear();
+                foreach (var (row, startsAt, date, raftId, planId) in rows)
+                {
+                    (row.StartsAt, row.Date, row.RaftId, row.WorkDayPlanId) = (startsAt, date, raftId, planId);
+                    Store.Rows.Add(row);
+                }
+
+                Plan.Members.Clear();
+                foreach (var (member, state, assignmentId, deadline, respondedAt, reason) in members)
+                {
+                    (member.State, member.WorkAssignmentId, member.Deadline, member.RespondedAt, member.Reason) = (state, assignmentId, deadline, respondedAt, reason);
+                    Plan.Members.Add(member);
+                }
+
+                Plan.Status = status;
             };
-        });
+        }
+
+        /// <summary>A unit of work with transactions: a save inside one only counts when it commits, and a failure or a refusal gives the snapshot back.</summary>
+        private sealed class TransactionalUnitOfWork(Fixture f) : IUnitOfWork
+        {
+            private bool _inTransaction;
+
+            public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
+                f.SaveFailures.TryDequeue(out var failure) && failure is not null ? throw failure : Task.FromResult(++f.Saves);
+
+            public Task ReloadAsync(object entity, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+            public void DiscardChanges()
+            {
+                f.Discards++;
+                f.OnDiscard?.Invoke();
+            }
+
+            public void ExpectRowVersion(OMTS.Domain.Common.AuditableEntity entity, byte[] rowVersion)
+            {
+            }
+
+            public void MarkChanged(OMTS.Domain.Common.AuditableEntity entity)
+            {
+            }
+
+            public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> work, Func<T, bool>? commitWhen = null, CancellationToken cancellationToken = default)
+            {
+                if (_inTransaction)
+                {
+                    return await work();
+                }
+
+                _inTransaction = true;
+                var restore = f.Snapshot();
+                try
+                {
+                    var result = await work();
+                    if (commitWhen is not null && !commitWhen(result))
+                    {
+                        f.Rollbacks++;
+                        restore();
+                    }
+                    else
+                    {
+                        f.Commits++;
+                    }
+
+                    return result;
+                }
+                catch
+                {
+                    f.Rollbacks++;
+                    restore();
+                    throw;
+                }
+                finally
+                {
+                    _inTransaction = false;
+                }
+            }
+
+            public Task LockAsync(string resource, CancellationToken cancellationToken = default)
+            {
+                if (_inTransaction)
+                {
+                    f.Locks.Add(resource);
+                }
+
+                return Task.CompletedTask;
+            }
+        }
     }
 
-    private sealed class FakeZnsSender(List<ZnsMessage> sent) : IZnsSender
+    private sealed class FakeZnsOutbox(List<ZnsMessage> queued) : IZnsOutbox
     {
-        public Task<OMTS.Application.Common.Models.DeliveryResult> SendAsync(ZnsMessage message, CancellationToken cancellationToken = default)
-        {
-            sent.Add(message);
-            return Task.FromResult(OMTS.Application.Common.Models.DeliveryResult.Sent("zns"));
-        }
+        public void Enqueue(ZnsMessage message) => queued.Add(message);
     }
 
     private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
@@ -199,8 +287,8 @@ public sealed partial class WorkDayPlanStaffingServiceTests
         var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accountsStub, StubProxy.Create<IZoneRecipientQuery>(h => h["GetCooperativeOwnersAsync"] = _ => (IReadOnlyList<Guid>)f.Owners));
         var views = new WorkDayPlanViews(accountsStub, plansStub, access, clock);
         var notifier = new WorkDayPlanNotifier(StubProxy.Create<INotificationDispatcher>(h =>
-            h["NotifyAsync"] = a => { f.Notices.Add(((NotificationContent)a[1]!).Title); f.NoticeTypes.Add(((NotificationContent)a[1]!).Type); return null; }));
-        var zns = new WorkInvitationZns(Microsoft.Extensions.Options.Options.Create(f.ZnsSettings), new FakeZnsSender(f.Zns), Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkInvitationZns>.Instance);
+            h["NotifyAsync"] = a => { var content = (NotificationContent)a[1]!; f.Notices.Add(content.Title); f.NoticeTypes.Add(content.Type); f.Bodies.Add(content.Message.Text); return null; }));
+        var zns = new WorkInvitationZns(Microsoft.Extensions.Options.Options.Create(f.ZnsSettings), new FakeZnsOutbox(f.Zns));
         var settler = new WorkDayPlanSettler(notifier, audit, uow, user, clock);
         var staffing = new WorkDayPlanStaffingService(
             plansStub, f.Store, f.Store,

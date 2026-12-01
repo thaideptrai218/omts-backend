@@ -413,7 +413,10 @@ public sealed class WorkDayPlanCrudService(
     /// Changes a plan that is not over. A nursery or seeding plan changes its code, day, times, place, person in charge, number of people and note; the people on it follow the new day and place (409 when one checked in, has other
     /// work that day or the day is locked). A harvest plan changes only <c>expectedEndAt</c>, the person in charge, <c>requiredPeople</c> and <c>note</c>, and only for the Owner: its day and raft follow its line.
     /// </summary>
-    public async Task<Result<WorkDayPlanItem>> UpdateAsync(Guid id, SaveWorkDayPlanRequest request, CancellationToken cancellationToken)
+    public Task<Result<WorkDayPlanItem>> UpdateAsync(Guid id, SaveWorkDayPlanRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => UpdateCoreAsync(id, request, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<WorkDayPlanItem>> UpdateCoreAsync(Guid id, SaveWorkDayPlanRequest request, CancellationToken cancellationToken)
     {
         var who = await access.CurrentAsync(cancellationToken);
         var plan = who is null ? null : await plans.GetForEditAsync(id, cancellationToken);
@@ -582,7 +585,10 @@ public sealed class WorkDayPlanCrudService(
                 return WorkDayPlanStaffingService.Refused($"Kế hoạch {plan.Code} đang làm nên không thể đổi ngày hoặc nơi làm.", "PLAN_STARTED");
             }
 
-            if (moved && await staffing.FollowPlaceAsync(plan, newDate, target.ZoneId, target.Raft?.Id, cancellationToken) is { } refused)
+            // The people on the plan follow the new day, time and place, and must not meet another plan of theirs at the new time.
+            var newStart = request.StartsAt?.ToOffset(BusinessClock.UtcOffset) ?? WorkShiftRules.StartOf(shiftChoice.Shift, newDate);
+            var newEnd = request.ExpectedEndAt?.ToOffset(BusinessClock.UtcOffset) ?? WorkShiftRules.EndOf(shiftChoice.Shift, newDate);
+            if (await staffing.FollowPlaceAsync(plan, newDate, newStart, newEnd, target.ZoneId, target.Raft?.Id, cancellationToken) is { } refused)
             {
                 return refused;
             }
@@ -639,7 +645,10 @@ public sealed class WorkDayPlanCrudService(
     }
 
     /// <summary>Cancels a nursery or seeding plan that is not over: the assignments of its people are removed unless they checked in. 409 for a harvest plan (it is cancelled with its line).</summary>
-    public async Task<Result<WorkDayPlanItem>> CancelAsync(Guid id, CancelWorkDayPlanRequest request, CancellationToken cancellationToken)
+    public Task<Result<WorkDayPlanItem>> CancelAsync(Guid id, CancelWorkDayPlanRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => CancelCoreAsync(id, request, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<WorkDayPlanItem>> CancelCoreAsync(Guid id, CancelWorkDayPlanRequest request, CancellationToken cancellationToken)
     {
         var who = await access.CurrentAsync(cancellationToken);
         var plan = who is null ? null : await plans.GetForEditAsync(id, cancellationToken);

@@ -296,6 +296,12 @@ public sealed class WorkAssignmentService(
             return locked;
         }
 
+        // Two requests that place the same person on the same day (two accepts, an accept and a confirmation) run one after the other, so the second sees the first's assignment and its overlap check holds.
+        foreach (var id in people.Select(e => e.Id).Order())
+        {
+            await unitOfWork.LockAsync($"work-day:{id:N}:{date:yyyyMMdd}", cancellationToken);
+        }
+
         var ids = people.Select(e => e.Id).ToList();
         var existing = (await assignments.ListOfEmployeesAsync(ids, date, cancellationToken)).ToLookup(w => w.EmployeeId);
         var attended = (await attendances.ListOfEmployeesAsync(ids, date, cancellationToken)).ToDictionary(a => a.EmployeeId);
@@ -407,6 +413,49 @@ public sealed class WorkAssignmentService(
 
         return null;
     }
+
+    /// <summary>
+    /// Keeps the rule "the earliest assignment of an employee's day has no start time and the others have one" after assignments were removed or moved: the earliest by planned start (work assigned outside the plans,
+    /// which has no plan, always first) becomes the first, and a first that is no longer the earliest gets its planned start. Saves what is pending first (a removed row has to be gone before another takes its place:
+    /// the unique index of the first assignment is checked statement by statement) and once more between the two steps of a swap, so it belongs in a transaction (<see cref="IUnitOfWork.ExecuteInTransactionAsync{T}"/>).
+    /// The last change is left to the caller's save.
+    /// </summary>
+    public async Task NormalizeFirstAsync(IEnumerable<(Guid EmployeeId, DateOnly Date)> days, CancellationToken cancellationToken)
+    {
+        var distinct = days.Distinct().ToList();
+        if (distinct.Count == 0)
+        {
+            return;
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        foreach (var (employeeId, date) in distinct)
+        {
+            var rows = (await assignments.ListOfEmployeesAsync([employeeId], date, cancellationToken)).ToList();
+            if (rows.Count == 0)
+            {
+                continue;
+            }
+
+            var target = rows.OrderBy(StartKey).ThenBy(r => r.Id).First();
+            var current = rows.FirstOrDefault(r => r.StartsAt is null);
+            if (ReferenceEquals(current, target))
+            {
+                continue;
+            }
+
+            if (current is not null)
+            {
+                current.StartsAt = current.WorkDayPlan?.StartsAt ?? new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), BusinessClock.UtcOffset);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
+            target.StartsAt = null;
+        }
+    }
+
+    private static DateTimeOffset StartKey(WorkAssignment a) =>
+        a.StartsAt is null && a.WorkDayPlanId is null ? DateTimeOffset.MinValue : a.StartsAt ?? a.WorkDayPlan?.StartsAt ?? DateTimeOffset.MaxValue;
 
     /// <summary>409 MSG-GEN-09 <c>BUSY_ELSEWHERE</c>: the person is already on another plan of the day whose planned times overlap this one.</summary>
     private static AppError BusyElsewhere(Employee employee, WorkDayPlan plan, WorkDayPlan? other, bool forEmployee)

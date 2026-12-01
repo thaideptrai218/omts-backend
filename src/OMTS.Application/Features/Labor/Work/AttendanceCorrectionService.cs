@@ -255,6 +255,8 @@ public sealed class AttendanceCorrectionService(
         {
             (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) =
                 (request.CheckInAt, request.CheckInAt is null ? null : AttendanceMethod.Correction, account, reason);
+            // The Owner corrected the day's times: which plan the session was checked in on is read again from the job periods.
+            record.SessionPlanId = null;
         }
 
         if (record.CheckOutAt != request.CheckOutAt)

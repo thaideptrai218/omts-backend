@@ -357,6 +357,12 @@ public sealed class AttendanceRecordingService(
             return AppError.Invalid(isCheckIn ? "Check-in" : "Check-out");
         }
 
+        // Nothing starts a plan that is not locked: not this check-in, not a crew start, whoever records it.
+        if (isCheckIn && await NotLockedPlanAsync(planId is { } startedPlan ? [startedPlan] : await PlanOfLatestPeriodAsync(employee.Id, day, cancellationToken), cancellationToken) is { } notLocked)
+        {
+            return notLocked;
+        }
+
         var before = record is null ? null : Snapshot(record);
         if (record is null)
         {
@@ -402,12 +408,26 @@ public sealed class AttendanceRecordingService(
         return periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).LastOrDefault()?.WorkDayPlanId is { } planId ? [planId] : [];
     }
 
-    /// <summary>The first check-in of a person on a work-day plan starts the plan: Staffing, Ready or Locked becomes InProgress. Nothing is saved.</summary>
+    /// <summary>409 PLAN_NOT_LOCKED for the first of these plans that is still Staffing or Ready (a check-in would start it); null when none is.</summary>
+    private async Task<AppError?> NotLockedPlanAsync(IReadOnlyList<Guid> planIds, CancellationToken cancellationToken)
+    {
+        foreach (var planId in planIds)
+        {
+            if (await workPlans.GetForEditAsync(planId, cancellationToken) is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } plan)
+            {
+                return WorkDayPlanGateRules.NotLocked(plan);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The first check-in of a person on a locked work-day plan starts the plan: Locked becomes InProgress. Nothing is saved.</summary>
     private async Task StartPlansAsync(IReadOnlyList<Guid> planIds, CancellationToken cancellationToken)
     {
         foreach (var planId in planIds)
         {
-            if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked } plan)
+            if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Locked } plan)
             {
                 continue;
             }

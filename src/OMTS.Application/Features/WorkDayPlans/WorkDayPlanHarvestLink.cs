@@ -106,10 +106,21 @@ public sealed class WorkDayPlanHarvestLink(
     public async Task<AppError?> FollowAsync(HarvestPlan harvest, DateTimeOffset newPlannedAt, DateOnly newDate, IReadOnlyDictionary<Guid, Raft> keptLines, CancellationToken cancellationToken)
     {
         var open = harvest.Lines.Where(l => l.WorkDayPlan is { } w && WorkDayPlanRules.Open(w.Status)).ToList();
+        var changedLines = new HashSet<Guid>();
         foreach (var line in open)
         {
             var plan = line.WorkDayPlan!;
-            if (keptLines.TryGetValue(line.Id, out var raft) && await staffing.FollowPlaceAsync(plan, newDate, raft.ZoneId, raft.Id, cancellationToken) is { } refused)
+            if (!keptLines.TryGetValue(line.Id, out var raft))
+            {
+                continue;
+            }
+
+            if (plan.WorkDate != newDate || plan.StartsAt != newPlannedAt || plan.RaftId != raft.Id)
+            {
+                changedLines.Add(line.Id);
+            }
+
+            if (await staffing.FollowPlaceAsync(plan, newDate, newPlannedAt, plan.ExpectedEndAt, raft.ZoneId, raft.Id, cancellationToken) is { } refused)
             {
                 return refused;
             }
@@ -120,7 +131,7 @@ public sealed class WorkDayPlanHarvestLink(
             var plan = line.WorkDayPlan!;
             if (keptLines.TryGetValue(line.Id, out var raft))
             {
-                var changed = plan.WorkDate != newDate || plan.StartsAt != newPlannedAt || plan.RaftId != raft.Id;
+                var changed = changedLines.Contains(line.Id);
                 plan.WorkDate = newDate;
                 plan.StartsAt = newPlannedAt;
                 (plan.ZoneId, plan.Zone, plan.RaftId, plan.Raft) = (raft.ZoneId, raft.Zone, raft.Id, raft);

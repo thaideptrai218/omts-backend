@@ -18,8 +18,8 @@ public sealed class WorkPlanOptions
     public const string SectionName = "WorkPlans";
 
     /// <summary>
-    /// On (the default): a field job is checked in only on a plan with its people, and a harvest lot, seeding session or nursery batch is recorded only from such a plan. Off: both gates are open and work goes the old way;
-    /// a plan id that a record still names is used for its crew and its completion, but 
+    /// On (the default): a field job is checked in only on a plan that is not cancelled, and a harvest lot, seeding session or nursery batch is recorded only from a plan of its kind and place. A plan short of people never stops either.
+    /// Off: both gates are open and work goes the old way; a plan id that a record still names is used for its crew and its completion. (Nothing starts a plan that is not locked, whatever this says.)
     /// </summary>
     public bool RequirePlan { get; set; } = true;
 }

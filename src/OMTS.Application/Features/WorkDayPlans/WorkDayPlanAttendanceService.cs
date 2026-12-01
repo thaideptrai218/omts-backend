@@ -173,7 +173,7 @@ public sealed class WorkDayPlanAttendanceService(
         plan.WorkDate != timeProvider.Today() ? AppError.Invalid("Date (today only)")
         : WorkDayPlanAccess.TakesAttendance(plan.Status) ? null
         : WorkDayPlanRules.AcceptsPeople(plan.Status)
-            ? WorkDayPlanStaffingService.Refused($"Kế hoạch {plan.Code} chưa chốt lịch nên chưa chấm công được. Người phụ trách cần bấm Chốt lịch trước.", WorkDayPlanGateRules.PlanNotLocked)
+            ? WorkDayPlanGateRules.NotLocked(plan)
             : AppError.Conflict(UserMessages.WrongStatus("Work day plan", plan.Status.ToString()));
 
     private async Task<WorkAssignment?> AssignmentOfAsync(WorkDayPlanMember? member, CancellationToken cancellationToken) =>

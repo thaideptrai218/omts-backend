@@ -85,7 +85,9 @@ public sealed class PlanAttendanceSessionTests
         });
     }
 
-    private static WorkDayPlanAttendanceService Build(World w)
+    private static WorkDayPlanAttendanceService Build(World w) => Build(w, out _);
+
+    private static WorkDayPlanAttendanceService Build(World w, out AttendanceRecordingService recording)
     {
         var plans = new[] { w.Morning, w.Afternoon };
         var plansStub = StubProxy.Create<IWorkDayPlanRepository>(h => h["GetForEditAsync"] = a => plans.FirstOrDefault(p => p.Id == (Guid)a[0]!));
@@ -95,7 +97,7 @@ public sealed class PlanAttendanceSessionTests
         var audit = new AuditLogService(w.Audit, user, catalog, w.Clock);
         var payPeriods = new PayPeriodLock(StubProxy.Create<IPayrollRepository>(h => h["ListEndingOnOrAfterAsync"] = _ => (IReadOnlyList<Payroll>)new List<Payroll>()), catalog, uow);
         var gates = new WorkDayPlanGates(Options.Create(new WorkPlanOptions()), plansStub, audit, uow, w.Clock);
-        var recording = new AttendanceRecordingService(
+        recording = new AttendanceRecordingService(
             w.Store, w.Store, StubProxy.Create<IWorkEmployeeReader>(h => h["GetForWorkAsync"] = _ => (IReadOnlyList<Employee>)new List<Employee> { w.Lan }),
             StubProxy.Create<IEmployeeRequestRepository>(_ => { }), plansStub, gates, null!, payPeriods, null!, catalog, user, audit, uow, w.Clock);
         var codes = StubProxy.Create<IPlanAttendanceCodes>(h => h["Read"] = a => w.Codes.GetValueOrDefault((string)a[0]!));
@@ -126,6 +128,26 @@ public sealed class PlanAttendanceSessionTests
 
         Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(result.Error));
         Assert.Empty(w.Store.Attendance);
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing)]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    public async Task No_check_in_starts_a_plan_that_is_not_locked_whoever_records_it_and_the_refusal_names_the_plan(WorkDayPlanStatus status)
+    {
+        var w = new World();
+        var row = w.AddMember(w.Morning, null);
+        w.Morning.Status = status;
+        Build(w, out var recording);
+
+        var result = await recording.RecordOnPlanAsync(row, true, AttendanceMethod.Manual, default);
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(result.Error));
+        Assert.Equal((w.Morning.Id, "KNL000001"), (result.Error!.Details!["planId"], result.Error.Details["planCode"]));
+        Assert.Contains("Kế hoạch KNL000001 chưa chốt lịch. Hãy chốt lịch trước.", result.Error.Message.Text);
+        Assert.Equal(status, w.Morning.Status);
+        Assert.Empty(w.Store.Attendance);
+        Assert.Equal(0, w.Saves);
     }
 
     [Fact]

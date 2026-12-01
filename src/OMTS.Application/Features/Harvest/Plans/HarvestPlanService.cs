@@ -112,7 +112,11 @@ public sealed class HarvestPlanService(
     // ---- Changing ----
 
     /// <summary>Replaces the header, the orders and the lines of a plan that is not over. Once confirmed, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03).</summary>
-    public async Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken)
+    // The work-day plans of the lines move with the plan, which saves twice when a person's first assignment of a day changes hands: all in one transaction.
+    public Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => UpdateCoreAsync(planId, request, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<HarvestPlanSaved>> UpdateCoreAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
         if (plan is null || !await access.MayReadAsync(plan, cancellationToken))
@@ -295,7 +299,10 @@ public sealed class HarvestPlanService(
         Task.FromResult<Result<HarvestPlanSaved>>(HarvestPlanHandoverService.Finish());
 
     /// <summary>Cancels a plan that is not over and has no lot (Draft, Đã chốt, or Đang thu with only lanes left out), with a reason (MSG-PLAN-04 once a lot exists).</summary>
-    public async Task<Result<HarvestPlanSaved>> CancelAsync(Guid planId, CancelHarvestPlanRequest request, CancellationToken cancellationToken)
+    public Task<Result<HarvestPlanSaved>> CancelAsync(Guid planId, CancelHarvestPlanRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => CancelCoreAsync(planId, request, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<HarvestPlanSaved>> CancelCoreAsync(Guid planId, CancelHarvestPlanRequest request, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
         if (plan is null || !await access.MayReadAsync(plan, cancellationToken))

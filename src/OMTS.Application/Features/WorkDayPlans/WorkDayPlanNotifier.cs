@@ -58,6 +58,19 @@ public sealed class WorkDayPlanNotifier(INotificationDispatcher notifications)
     public Task LockedAsync(WorkDayPlan plan, IReadOnlyCollection<Guid> employeeAccountIds, CancellationToken cancellationToken) =>
         Send(employeeAccountIds, NotificationTypes.WorkDayPlanChanged, "Lịch đã chốt", plan, $"{Head(plan)} đã chốt lịch{StartOf(plan)}.", cancellationToken);
 
+    /// <summary>
+    /// The plan was locked by someone else than its person in charge: the person in charge gets the work order, with the job, the place, the day and start, the crew and what to do on arrival. Not sent to the person who locked it.
+    /// </summary>
+    public Task WorkOrderAsync(WorkDayPlan plan, Guid? actor, CancellationToken cancellationToken)
+    {
+        var crew = plan.Members.Where(m => m.IsConfirmed).Select(m => m.Employee.FullName).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        var people = crew.Count == 0 ? "chưa có người" : $"{crew.Count} người: {string.Join(", ", crew)}";
+        return plan.ResponsibleAccountId == actor
+            ? Task.CompletedTask
+            : Send([plan.ResponsibleAccountId], NotificationTypes.WorkDayPlanOrder, $"Lệnh làm việc {plan.Code}", plan,
+                $"Việc {WorkOf(plan)}, {PlaceOf(plan)}, ngày {DayOf(plan)}{StartOf(plan)}. Đội ({people}). Tới nơi thì mở điểm danh vào ca.", cancellationToken);
+    }
+
     /// <summary>A locked plan is open again (to add people).</summary>
     public Task UnlockedAsync(WorkDayPlan plan, IReadOnlyCollection<Guid> employeeAccountIds, CancellationToken cancellationToken) =>
         Send(employeeAccountIds, NotificationTypes.WorkDayPlanChanged, "Lịch được mở lại", plan, $"{Head(plan)} được mở lại để thêm người; lịch có thể thay đổi.", cancellationToken);
