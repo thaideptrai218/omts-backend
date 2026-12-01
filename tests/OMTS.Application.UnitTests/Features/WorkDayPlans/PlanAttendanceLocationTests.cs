@@ -400,6 +400,27 @@ public sealed partial class PlanAttendanceSessionTests
     }
 
     [Fact]
+    public async Task A_session_is_never_extended_past_four_hours_from_its_opening()
+    {
+        var w = new World();
+        var service = Build(w);
+        var opened = (await OpenAsync(service, w.Morning, "CheckIn", NorthOfOrigin(0))).Value!.Session;
+
+        // Open for 15 minutes, then 15 more each time: the extension that ends exactly 4 h after opening is allowed, the next is not.
+        Result<AttendanceSessionView> last = null!;
+        for (var i = 0; i < 15; i++)
+        {
+            last = await service.ExtendSessionAsync(w.Morning.Id, opened.Id, default);
+            Assert.True(last.IsSuccess);
+        }
+
+        Assert.Equal(Start.AddHours(4), last.Value!.ExpiresAt);
+        var tooLong = await service.ExtendSessionAsync(w.Morning.Id, opened.Id, default);
+        Assert.Equal((ErrorKind.Conflict, WorkDayPlanAttendanceService.SessionTooLong), (tooLong.Error!.Kind, Reason(tooLong.Error)));
+        Assert.Equal(Start.AddHours(4), w.Sessions.Sessions.Single().ExpiresAt);
+    }
+
+    [Fact]
     public async Task Closing_a_session_kills_its_codes_and_closing_twice_changes_nothing()
     {
         var w = new World();

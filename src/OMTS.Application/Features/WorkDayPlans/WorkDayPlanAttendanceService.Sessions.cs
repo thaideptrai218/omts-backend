@@ -17,6 +17,12 @@ public sealed partial class WorkDayPlanAttendanceService
     /// <summary>409 <c>SESSION_ALREADY_OPEN</c>: the plan already has an open session for the action.</summary>
     public const string SessionAlreadyOpen = "SESSION_ALREADY_OPEN";
 
+    /// <summary>409 <c>SESSION_TOO_LONG</c>: an extension would take the session past <see cref="MaxSessionLength"/> from the moment it opened.</summary>
+    public const string SessionTooLong = "SESSION_TOO_LONG";
+
+    /// <summary>The longest a session may run from its opening, extensions included.</summary>
+    public static readonly TimeSpan MaxSessionLength = TimeSpan.FromHours(4);
+
     private sealed record SessionOrigin(decimal? Latitude, decimal? Longitude, int? AccuracyMeters, AttendanceLocationSource? Source);
 
     /// <summary>
@@ -135,7 +141,7 @@ public sealed partial class WorkDayPlanAttendanceService
     }
 
     /// <summary>
-    /// Lengthens the session by the session minutes of the settings, from its end or from now when it has ended without being closed. 409 <c>SESSION_CLOSED</c> for a session that was closed; the gates of a code
+    /// Lengthens the session by the session minutes of the settings, from its end or from now when it has ended without being closed. 409 <c>SESSION_CLOSED</c> for a session that was closed, <c>SESSION_TOO_LONG</c> when the new end would be more than 4 hours after it opened; the gates of a code
     /// as in <see cref="IssueCodeAsync"/>.
     /// </summary>
     public async Task<Result<AttendanceSessionView>> ExtendSessionAsync(Guid planId, Guid sessionId, CancellationToken cancellationToken)
@@ -158,7 +164,15 @@ public sealed partial class WorkDayPlanAttendanceService
 
         var now = timeProvider.GetUtcNow();
         var before = session.ExpiresAt;
-        session.ExpiresAt = (session.ExpiresAt > now ? session.ExpiresAt : now).AddMinutes(settings.AttendanceSessionMinutes);
+        var extended = (session.ExpiresAt > now ? session.ExpiresAt : now).AddMinutes(settings.AttendanceSessionMinutes);
+        if (extended > session.OpenedAt + MaxSessionLength)
+        {
+            return WorkDayPlanStaffingService.Refused(
+                "Phiên điểm danh đã kéo dài tối đa 4 giờ. Hãy đóng phiên rồi mở phiên mới.", SessionTooLong,
+                new Dictionary<string, object?> { ["planId"] = plan!.Id, ["planCode"] = plan.Code, ["sessionId"] = session.Id, ["maxHours"] = (int)MaxSessionLength.TotalHours });
+        }
+
+        session.ExpiresAt = extended;
         audit.Record(new AuditEntry("AttendanceSession.Extended", nameof(AttendanceSession))
         {
             RecordId = session.Id, RecordCode = plan!.Code, ZoneId = plan.ZoneId, Before = new { ExpiresAt = before }, After = new { session.ExpiresAt },
