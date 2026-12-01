@@ -720,7 +720,7 @@ Zone Manager (in the zone of the raft) and Owner, except where marked Owner:
 
 #### Completing the records with a crew, and the crew's work time (OMTS-227, 17/11/2026)
 
-- Gated completions: `POST /api/nursery-batches/{id}/complete` (day = start date of the batch), `POST /api/cultivation-cycles/{cycleId}/seeding-complete` (day = date of each seeding session of the cycle),
+- Gated completions: `POST /api/nursery-batches/{id}/complete` (the completion is its own work-day plan, "Hoàn tất ươm": the people asked are the confirmed members of that plan, `workDayPlanId`, on its work date; the crew of the plan that started the batch is not asked; a completion with no plan, old records, asks nobody; the Owner override below is unchanged), `POST /api/cultivation-cycles/{cycleId}/seeding-complete` (day = date of each seeding session of the cycle),
   `POST /api/rafts/{raftId}/lanes/{n}/finish-harvest` and `POST /api/rafts/{raftId}/finish-harvest` (the crews of the lots that include the lanes, day = harvest date of each lot) and `POST /api/harvest-lots/{id}/close`.
 - Rule (`RecordCrewAttendance`, one service for all): an employee of the crew who HAS a work assignment (zone or raft) on the day of the record must have `CheckOutAt` set. No assignment that day (back-dated record, skipped when saved) never blocks.
 - Refusal: 409 `MSG-LABOR-37` with `reasonCode: "ATTENDANCE_OPEN"`, `confirmFlag: "ownerApproved"` and `employees: [{ id, code, name, checkedIn }]`. Override, Cooperative Owner only (403 for anyone else): resend with `ownerApproved: true` and
