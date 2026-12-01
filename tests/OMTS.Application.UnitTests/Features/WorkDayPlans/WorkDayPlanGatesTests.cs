@@ -48,7 +48,7 @@ public sealed class WorkDayPlanGatesTests
         public int Marked { get; private set; }
         public FakeAuditEventRepository Audit { get; } = new();
 
-        public WorkDayPlanGates Gates(bool require)
+        public WorkDayPlanGates Gates(bool require, DateTimeOffset? now = null)
         {
             var plans = StubProxy.Create<IWorkDayPlanRepository>(h => h["GetForEditAsync"] = a =>
             {
@@ -57,7 +57,7 @@ public sealed class WorkDayPlanGatesTests
             });
             var uow = StubProxy.Create<IUnitOfWork>(h => h["MarkChanged"] = _ => { Marked++; return null; });
             var user = new FakeCurrentUser(Guid.NewGuid());
-            var clock = new FixedTimeProvider(Now);
+            var clock = new FixedTimeProvider(now ?? Now);
             return new WorkDayPlanGates(Options.Create(new WorkPlanOptions { RequirePlan = require }), plans, new AuditLogService(Audit, user, new FakeStatusCatalog(), clock), uow, clock);
         }
     }
@@ -222,13 +222,15 @@ public sealed class WorkDayPlanGatesTests
     [Fact]
     public async Task The_recording_gate_reads_today_from_the_cooperative_clock()
     {
+        // 28/11 18:00 UTC is 29/11 01:00 in the cooperative (UTC+7): a plan dated 29/11 is today's.
+        var utcEvening = new DateTimeOffset(2026, 11, 28, 18, 0, 0, TimeSpan.Zero);
         var plan = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Ready);
         plan.WorkDate = Today;
         var h = new Harness { Stored = plan };
 
-        var refused = await h.Gates(require: true).ForRecordAsync(plan.Id, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, default);
+        var refused = await h.Gates(require: true, utcEvening).ForRecordAsync(plan.Id, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, default);
         plan.Status = WorkDayPlanStatus.Locked;
-        var allowed = await h.Gates(require: true).ForRecordAsync(plan.Id, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, default);
+        var allowed = await h.Gates(require: true, utcEvening).ForRecordAsync(plan.Id, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, default);
 
         Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused.Error));
         Assert.Null(allowed.Error);

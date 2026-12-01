@@ -5,6 +5,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Cultivation.Nursery;
+using OMTS.Application.Features.Files;
 using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Workforce;
 using OMTS.Application.UnitTests.Fakes;
@@ -85,6 +86,13 @@ public sealed class NurseryCompletionCrewTests
 
     private static string? Reason(AppError? error) => error?.Details is { } details && details.TryGetValue("reasonCode", out var code) ? code as string : null;
 
+    /// <summary>The refusal that follows the crew check when no photo is sent: proof that the completion went past it.</summary>
+    private static void AssertPassedTheCrewCheck(AppError? error)
+    {
+        Assert.Equal(ErrorKind.Validation, error!.Kind);
+        Assert.Equal(StepPhotoService.Field, error.Details!["field"]);
+    }
+
     [Fact]
     public async Task The_start_crew_not_checked_out_does_not_block_the_completion()
     {
@@ -93,7 +101,7 @@ public sealed class NurseryCompletionCrewTests
 
         var result = await w.CompleteAsync(w.Plan.Id);
 
-        Assert.NotEqual(RecordCrewAttendance.ReasonCode, Reason(result.Error));
+        AssertPassedTheCrewCheck(result.Error);
     }
 
     [Fact]
@@ -115,6 +123,6 @@ public sealed class NurseryCompletionCrewTests
 
         var result = await w.CompleteAsync(null);
 
-        Assert.NotEqual(RecordCrewAttendance.ReasonCode, Reason(result.Error));
+        AssertPassedTheCrewCheck(result.Error);
     }
 }
