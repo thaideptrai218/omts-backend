@@ -12,7 +12,9 @@ internal sealed class EmployeeRequestConfiguration : IEntityTypeConfiguration<Em
         builder.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId);
         builder.ReferencesAccount(nameof(EmployeeRequest.ReviewedByAccountId));
         builder.HasOne(x => x.ScanAttempt).WithMany().HasForeignKey(x => x.ScanAttemptId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => x.ScanAttemptId);
+        // One request per refused scan, unless it was cancelled (then the employee may send another).
+        builder.HasIndex(x => x.ScanAttemptId).IsUnique().HasDatabaseName("UX_EmployeeRequests_ScanAttempt")
+            .HasFilter($"[ScanAttemptId] IS NOT NULL AND [StatusId] <> {StatusIds.EmployeeRequest.Cancelled}");
         builder.Property(x => x.Reason).HasMaxLength(Lengths.Reason);
         builder.Property(x => x.ReviewNote).HasMaxLength(Lengths.Reason);
 

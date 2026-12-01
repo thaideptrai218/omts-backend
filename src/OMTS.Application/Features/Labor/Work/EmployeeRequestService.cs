@@ -11,6 +11,7 @@ using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Farming;
 using OMTS.Application.Features.Notifications;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
@@ -90,7 +91,7 @@ public sealed class EmployeeRequestService(
             return AppError.InvalidFields(check.Invalid);
         }
 
-        if (request.ScanAttemptId is { } scanId && !await AnswersOwnRefusedScanAsync(scanId, employee.Id, type, from, cancellationToken))
+        if (request.ScanAttemptId is { } scanId && !await AnswersOwnRefusedScanAsync(scanId, employee.Id, type, from, time, cancellationToken))
         {
             return AppError.Invalid("Scan attempt");
         }
@@ -101,6 +102,12 @@ public sealed class EmployeeRequestService(
         if (existing is not null)
         {
             return EmployeeRequestViews.Of(existing, statusCatalog);
+        }
+
+        // One request answers a refused scan; the unique index decides two sent together.
+        if (request.ScanAttemptId is { } answered && await requests.FindByScanAttemptAsync(answered, cancellationToken) is { } already)
+        {
+            return AppError.AlreadyExists("Employee request", already.Id);
         }
 
         if (await FinalizedDayAsync(from, to, cancellationToken) is { } finalized)
@@ -153,11 +160,19 @@ public sealed class EmployeeRequestService(
         return EmployeeRequestViews.Of(saved, statusCatalog) with { Message = sentMessage.Text, MessageCode = sentMessage.Code };
     }
 
-    /// <summary>A scan a request answers must be the employee's own refused scan, of the same day, for the same action as the missed time (a check-in scan for a missed check-in).</summary>
-    private async Task<bool> AnswersOwnRefusedScanAsync(Guid scanAttemptId, Guid employeeId, EmployeeRequestType type, DateOnly day, CancellationToken cancellationToken) =>
-        type != EmployeeRequestType.Leave
+    /// <summary>
+    /// A scan a request answers must be the employee's own refused scan for a reason that points at the scan (not a person who was not on the plan), of the same day, for the same action as the missed time (a
+    /// check-in scan for a missed check-in), and the requested time within <see cref="ScanRequestWindow"/> of the scan.
+    /// </summary>
+    private async Task<bool> AnswersOwnRefusedScanAsync(Guid scanAttemptId, Guid employeeId, EmployeeRequestType type, DateOnly day, TimeOnly? time, CancellationToken cancellationToken) =>
+        type != EmployeeRequestType.Leave && time is { } requested
         && await scans.GetAttemptAsync(scanAttemptId, cancellationToken) is { Outcome: AttendanceScanOutcome.Refused } attempt
-        && attempt.EmployeeId == employeeId && attempt.Date == day && attempt.IsCheckIn == (type == EmployeeRequestType.MissedCheckIn);
+        && AttendanceScanReasons.IsSuspicious(attempt.ReasonCode)
+        && attempt.EmployeeId == employeeId && attempt.Date == day && attempt.IsCheckIn == (type == EmployeeRequestType.MissedCheckIn)
+        && (WorkRules.At(day, requested) - attempt.At).Duration() <= ScanRequestWindow;
+
+    /// <summary>How far from the time of a refused scan the time of the request sent from it may be.</summary>
+    public static readonly TimeSpan ScanRequestWindow = TimeSpan.FromMinutes(30);
 
     /// <summary>LABOR-10.2: the employee cancels their own request while it is Awaiting review; it stays in the list as Cancelled. Ask MSG-LABOR-24 first.</summary>
     public async Task<Result<EmployeeRequestView>> CancelAsync(Guid id, CancellationToken cancellationToken)
@@ -393,8 +408,11 @@ public sealed class EmployeeRequestService(
         return finalized is null ? null : from > finalized.PeriodStart ? from : finalized.PeriodStart;
     }
 
+    /// <summary>The employee of the call: the one of the employee app token, else the profile linked to the signed-in account (the Mini App signed in with its account).</summary>
     private async Task<Employee?> OwnEmployeeAsync(CancellationToken cancellationToken) =>
-        currentEmployee.EmployeeId is { } employeeId ? await employees.GetByIdAsync(employeeId, cancellationToken) : null;
+        currentEmployee.EmployeeId is { } employeeId ? await employees.GetByIdAsync(employeeId, cancellationToken)
+        : currentUser.AccountId is { } accountId ? await employees.GetByAccountIdAsync(accountId, cancellationToken)
+        : null;
 
     private AppError AlreadyReviewed(EmployeeRequest request) => AppError.Conflict(
         WorkMessages.AlreadyReviewed(request.StatusId == StatusIds.EmployeeRequest.Approved ? "approved" : "rejected"),

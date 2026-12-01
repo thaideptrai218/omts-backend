@@ -67,4 +67,23 @@ public class PlanAttendanceCodeTests
         Assert.Null(codes.Read(new HmacAttendanceQrCodes(Options.Create(jwt), clock).Issue(Guid.NewGuid()).Code));
         Assert.NotNull(codes.Read($" {code} "));
     }
+
+    [Fact]
+    public void A_device_id_is_kept_as_a_keyed_hash_that_is_stable_for_a_key_and_is_not_the_id()
+    {
+        var jwt = new JwtOptions { SigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)) };
+        var hasher = new HmacAttendanceDeviceHasher(Options.Create(jwt));
+        var another = new HmacAttendanceDeviceHasher(Options.Create(new JwtOptions { SigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)) }));
+
+        var hash = hasher.Hash("device-1");
+
+        Assert.Equal(64, hash.Length);
+        Assert.Matches("^[0-9a-f]{64}$", hash);
+        Assert.Equal(hash, hasher.Hash("device-1"));
+        Assert.NotEqual(hash, hasher.Hash("device-2"));
+        Assert.NotEqual(hash, another.Hash("device-1"));
+        Assert.DoesNotContain("device-1", hash);
+        // Not a plain SHA-256 of the id: a guessed id cannot be checked against the stored value without the server key.
+        Assert.NotEqual(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("device-1"))).ToLowerInvariant(), hash);
+    }
 }

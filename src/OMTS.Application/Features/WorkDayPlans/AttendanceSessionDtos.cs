@@ -15,7 +15,7 @@ public sealed record OpenAttendanceSessionRequest(string? Action, string? ZaloAc
 /// </summary>
 public sealed record AttendanceSessionView(
     Guid Id, Guid PlanId, string PlanCode, string Action, DateTimeOffset OpenedAt, DateTimeOffset ExpiresAt, DateTimeOffset? ClosedAt, bool IsOpen, string? OpenedBy, string? LocationSource,
-    int? AccuracyMeters, int RadiusMeters, bool RequireLocation, int MemberCount, int ScannedCount);
+    int? AccuracyMeters, int RadiusMeters, int GpsAllowanceMeters, bool RequireLocation, int MemberCount, int ScannedCount);
 
 /// <summary>A new session with its first code.</summary>
 public sealed record AttendanceSessionOpened(AttendanceSessionView Session, PlanAttendanceCodeView Code);

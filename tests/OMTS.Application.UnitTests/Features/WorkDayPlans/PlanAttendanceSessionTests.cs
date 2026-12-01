@@ -43,16 +43,35 @@ public sealed partial class PlanAttendanceSessionTests
         public string DisplayNameOf(int statusId) => $"Status {statusId}";
     }
 
-    /// <summary>The unit of work the services save through: it counts the saves and runs a transaction as its work.</summary>
+    /// <summary>
+    /// The unit of work the services save through: it counts the saves, can fail the next one with a duplicate, forgets what was not saved on a discard and puts the attendance and the scans back when a
+    /// transaction is rolled back.
+    /// </summary>
     private sealed class CountingUnitOfWork(World w) : IUnitOfWork
     {
-        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(++w.Saves);
+        public bool InTransaction { get; private set; }
+
+        /// <summary>The next save throws this (a unique index lost to a parallel request) and is not counted.</summary>
+        public Exception? FailNextSave { get; set; }
+
+        /// <summary>How many saves go through before <see cref="FailNextSave"/> is thrown.</summary>
+        public int SkipBeforeFailure { get; set; }
+
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            if (FailNextSave is { } failure && SkipBeforeFailure-- <= 0)
+            {
+                FailNextSave = null;
+                throw failure;
+            }
+
+            w.Sessions.Unsaved.Clear();
+            return Task.FromResult(++w.Saves);
+        }
 
         public Task ReloadAsync(object entity, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-        public void DiscardChanges()
-        {
-        }
+        public void DiscardChanges() => w.Sessions.DropUnsaved();
 
         public void ExpectRowVersion(OMTS.Domain.Common.AuditableEntity entity, byte[] rowVersion)
         {
@@ -62,7 +81,42 @@ public sealed partial class PlanAttendanceSessionTests
         {
         }
 
-        public Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> work, Func<T, bool>? commitWhen = null, CancellationToken cancellationToken = default) => work();
+        public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> work, Func<T, bool>? commitWhen = null, CancellationToken cancellationToken = default)
+        {
+            var (attendance, attempts) = (w.Store.Attendance.ToList(), w.Sessions.Attempts.ToList());
+            InTransaction = true;
+            try
+            {
+                var result = await work();
+                if (commitWhen is not null && !commitWhen(result))
+                {
+                    w.Store.Attendance.Clear();
+                    w.Store.Attendance.AddRange(attendance);
+                    w.Sessions.Attempts.Clear();
+                    w.Sessions.Attempts.AddRange(attempts);
+                }
+
+                return result;
+            }
+            finally
+            {
+                InTransaction = false;
+            }
+        }
+    }
+
+    /// <summary>The device hasher of the tests: a keyed hash that is not the id.</summary>
+    private sealed class FakeDeviceHasher : IAttendanceDeviceHasher
+    {
+        public string Hash(string deviceId) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("test-key:" + deviceId))).ToLowerInvariant();
+    }
+
+    /// <summary>The scan limit of the tests: everything passes until <see cref="Denied"/> is set.</summary>
+    private sealed class FakeThrottle : IAttendanceScanThrottle
+    {
+        public bool Denied { get; set; }
+
+        public bool TryAcquire(Guid employeeId) => !Denied;
     }
 
     /// <summary>The sessions and the scans kept in memory.</summary>
@@ -70,6 +124,27 @@ public sealed partial class PlanAttendanceSessionTests
     {
         public List<AttendanceSession> Sessions { get; } = [];
         public List<AttendanceScanAttempt> Attempts { get; } = [];
+
+        /// <summary>The scans added and not saved yet: a discard forgets them.</summary>
+        public List<AttendanceScanAttempt> Unsaved { get; } = [];
+
+        public void DropUnsaved()
+        {
+            Attempts.RemoveAll(Unsaved.Contains);
+            Unsaved.Clear();
+        }
+
+        public Task<int> ClearCoordinatesBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
+        {
+            var changed = 0;
+            foreach (var scan in Attempts.Where(a => a.At < cutoff && a.Latitude is not null))
+            {
+                (scan.Latitude, scan.Longitude) = (null, null);
+                changed++;
+            }
+
+            return Task.FromResult(changed);
+        }
 
         public Task<AttendanceSession?> GetAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(Sessions.FirstOrDefault(s => s.Id == id));
 
@@ -101,6 +176,7 @@ public sealed partial class PlanAttendanceSessionTests
             attempt.Employee = w.Everyone.First(e => e.Id == attempt.EmployeeId);
             attempt.Session = Sessions.First(s => s.Id == attempt.SessionId);
             Attempts.Add(attempt);
+            Unsaved.Add(attempt);
         }
     }
 
@@ -108,8 +184,10 @@ public sealed partial class PlanAttendanceSessionTests
     {
         public FarmingZone Zone { get; } = new() { Code = "KV01", StatusId = StatusIds.Usage.InUse };
         public Raft Raft { get; }
-        public Employee Lan { get; } = new() { Code = "NV001", FullName = "Lan", StatusId = StatusIds.Employee.Working, AccountId = Guid.NewGuid() };
-        public Employee Bao { get; } = new() { Code = "NV002", FullName = "Bảo", StatusId = StatusIds.Employee.Working, AccountId = Guid.NewGuid(), PhoneNumber = "0912345678" };
+        public Account LanAccount { get; } = new() { DisplayName = "Lan", ZaloAccountId = "z-lan" };
+        public Account BaoAccount { get; } = new() { DisplayName = "Bảo", ZaloAccountId = "z-bao" };
+        public Employee Lan { get; }
+        public Employee Bao { get; }
         public Employee Caller { get; set; }
         public IReadOnlyList<Employee> Everyone { get; }
         public JobType Job { get; } = new() { Name = "Việc thả giống", StatusId = StatusIds.Usage.InUse, PlanKind = WorkDayPlanKind.Seeding };
@@ -123,9 +201,22 @@ public sealed partial class PlanAttendanceSessionTests
         public Dictionary<string, PlanAttendanceCodeContent> Codes { get; } = [];
         public FakeAuditEventRepository Audit { get; } = new();
         public int Saves { get; set; }
+        public CountingUnitOfWork Unit { get; }
+        public FakeThrottle Throttle { get; } = new();
+        public FakeDeviceHasher Hasher { get; } = new();
+
+        /// <summary>How many times Zalo was asked for a position, and whether one of them was inside a transaction.</summary>
+        public int ZaloLocationCalls { get; set; }
+        public bool ZaloCalledInTransaction { get; set; }
+
+        /// <summary>The Zalo access token of the caller: the Zalo user id of the account behind it.</summary>
+        public string CallerToken => Caller == Lan ? "fake:z-lan" : "fake:z-bao";
 
         public World()
         {
+            Lan = new Employee { Code = "NV001", FullName = "Lan", StatusId = StatusIds.Employee.Working, AccountId = LanAccount.Id };
+            Bao = new Employee { Code = "NV002", FullName = "Bảo", StatusId = StatusIds.Employee.Working, AccountId = BaoAccount.Id, PhoneNumber = "0912345678" };
+            Unit = new CountingUnitOfWork(this);
             Raft = new Raft { Code = "B01", ZoneId = Zone.Id, Zone = Zone, StatusId = StatusIds.Usage.InUse };
             Everyone = [Lan, Bao];
             Caller = Lan;
@@ -157,7 +248,7 @@ public sealed partial class PlanAttendanceSessionTests
             return row;
         }
 
-        public IUnitOfWork Uow() => new CountingUnitOfWork(this);
+        public IUnitOfWork Uow() => Unit;
 
         /// <summary>The session of the plan for the action that is open now, opened here (at the point of the work, by the Owner) when there is none.</summary>
         public AttendanceSession SessionFor(WorkDayPlan plan, bool isCheckIn)
@@ -176,7 +267,7 @@ public sealed partial class PlanAttendanceSessionTests
             var session = new AttendanceSession
             {
                 WorkDayPlanId = plan.Id, WorkDayPlan = plan, IsCheckIn = isCheckIn, OpenedByAccountId = Owner.Id, OpenedAt = now, ExpiresAt = now.AddMinutes(15),
-                OriginLatitude = OriginLat, OriginLongitude = OriginLng, LocationSource = AttendanceLocationSource.Zalo, RadiusMeters = 150, RequireLocation = true,
+                OriginLatitude = OriginLat, OriginLongitude = OriginLng, LocationSource = AttendanceLocationSource.Zalo, RadiusMeters = 150, GpsAllowanceMeters = 50, RequireLocation = true,
             };
             Sessions.Add(session);
             return session;
@@ -216,14 +307,19 @@ public sealed partial class PlanAttendanceSessionTests
         var currentEmployee = StubProxy.Create<ICurrentEmployee>(h => h["get_EmployeeId"] = _ => (Guid?)w.Caller.Id);
         var accounts = StubProxy.Create<IAccountRepository>(h =>
         {
-            h["GetByIdAsync"] = a => (Guid)a[0]! == w.Owner.Id ? w.Owner : null;
+            h["GetByIdAsync"] = a => new[] { w.Owner, w.LanAccount, w.BaoAccount }.FirstOrDefault(x => x.Id == (Guid)a[0]!);
             h["GetDisplayNamesAsync"] = _ => (IReadOnlyDictionary<Guid, string>)new Dictionary<Guid, string> { [w.Owner.Id] = w.Owner.DisplayName };
         });
         var cooperatives = StubProxy.Create<ICooperativeRepository>(h => h["GetCurrentAsync"] = _ => w.Cooperative);
         var zalo = StubProxy.Create<IZaloOpenApi>(h =>
         {
             h["GetUserIdAsync"] = a => ZaloLookup.Found(((string)a[0]!)["fake:".Length..]);
-            h["GetLocationAsync"] = a => Locate((string)a[1]!);
+            h["GetLocationAsync"] = a =>
+            {
+                w.ZaloLocationCalls++;
+                w.ZaloCalledInTransaction |= w.Unit.InTransaction;
+                return Locate((string)a[1]!);
+            };
         });
         var cache = new PermissionCache(new MemoryCache(new MemoryCacheOptions()));
         cache.Set(cache.KeyFor(w.Owner.Id), new AccountAccess(w.Owner.Id, SubjectType.CooperativeOwner, false, true, []));
@@ -231,7 +327,7 @@ public sealed partial class PlanAttendanceSessionTests
         var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accounts, StubProxy.Create<IZoneRecipientQuery>(_ => { }));
         var views = new WorkDayPlanViews(accounts, plansStub, access, w.Clock, w.Store, w.Sessions);
         return new WorkDayPlanAttendanceService(
-            plansStub, w.Store, access, views, recording, codes, employees, currentEmployee, user, w.Clock, w.Sessions, cooperatives, new AttendanceLocationResolver(zalo, accounts), accounts, audit, uow);
+            plansStub, w.Store, access, views, recording, codes, employees, currentEmployee, user, w.Clock, w.Sessions, cooperatives, new AttendanceLocationResolver(zalo, accounts), accounts, audit, uow, w.Hasher, w.Throttle);
     }
 
     /// <summary>The Zalo stand-in: the location token is "lat,lng", "down" is Zalo not answering, anything else a token Zalo does not accept.</summary>
@@ -260,7 +356,7 @@ public sealed partial class PlanAttendanceSessionTests
         var session = w.SessionFor(plan, checkIn);
         var code = $"{plan.Code}-{(checkIn ? "in" : "out")}";
         w.Codes[code] = new PlanAttendanceCodeContent(plan.Id, checkIn, session.Id);
-        return service.ScanAsync(new ScanPlanAttendance(code, locationToken is null ? null : "fake:z-lan", locationToken, deviceId), default);
+        return service.ScanAsync(new ScanPlanAttendance(code, locationToken is null ? null : w.CallerToken, locationToken, deviceId), default);
     }
 
     private static string? Reason(AppError? error) => error?.Details is { } details && details.TryGetValue("reasonCode", out var code) ? code as string : null;

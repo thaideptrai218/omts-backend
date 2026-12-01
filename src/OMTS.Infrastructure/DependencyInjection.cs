@@ -211,6 +211,7 @@ public static class DependencyInjection
         services.AddSingleton<IVerificationCodeHasher, HmacVerificationCodeHasher>();
         services.AddSingleton<IAttendanceQrCodes, HmacAttendanceQrCodes>();
         services.AddSingleton<IPlanAttendanceCodes, HmacPlanAttendanceCodes>();
+        services.AddSingleton<IAttendanceDeviceHasher, HmacAttendanceDeviceHasher>();
         services.AddOptions<VerificationLimitOptions>().Bind(configuration.GetSection(VerificationLimitOptions.SectionName));
         services.AddOptions<OMTS.Application.Features.Purchasing.Payments.SupplierSmsBudgetOptions>().Bind(configuration.GetSection(OMTS.Application.Features.Purchasing.Payments.SupplierSmsBudgetOptions.SectionName));
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
@@ -266,6 +267,14 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton<OrphanFileCleanupJob>();
         services.AddHostedService<OrphanFileCleanupHostedService>();
+
+        // The coordinates of attendance sessions and scans do not outlive 90 days (the distance stays)
+        services.AddOptions<AttendanceCoordinateCleanupOptions>()
+            .Bind(configuration.GetSection(AttendanceCoordinateCleanupOptions.SectionName))
+            .Validate(o => o.Retention >= AttendanceCoordinateCleanupOptions.MinimumRetention, $"{AttendanceCoordinateCleanupOptions.SectionName}:Retention must be at least 7.00:00:00.")
+            .ValidateOnStart();
+        services.AddSingleton<AttendanceCoordinateCleanupJob>();
+        services.AddHostedService<AttendanceCoordinateCleanupHostedService>();
 
         // Sessions that expired or were revoked long ago (and the device, address and browser they carry)
         services.AddOptions<LoginSessionCleanupOptions>()

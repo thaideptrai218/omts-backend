@@ -2524,6 +2524,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("AllowNegativeInputQuantity")
                         .HasColumnType("bit");
 
+                    b.Property<int>("AttendanceGpsAllowanceMeters")
+                        .HasColumnType("int");
+
                     b.Property<int>("AttendanceRadiusMeters")
                         .HasColumnType("int");
 
@@ -2683,9 +2686,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Cooperatives", t =>
                         {
+                            t.HasCheckConstraint("CK_Cooperative_AttendanceGpsAllowanceMeters", "[AttendanceGpsAllowanceMeters] BETWEEN 0 AND 100");
+
                             t.HasCheckConstraint("CK_Cooperative_AttendanceRadiusMeters", "[AttendanceRadiusMeters] BETWEEN 10 AND 5000");
 
-                            t.HasCheckConstraint("CK_Cooperative_AttendanceSessionMinutes", "[AttendanceSessionMinutes] BETWEEN 1 AND 240");
+                            t.HasCheckConstraint("CK_Cooperative_AttendanceSessionMinutes", "[AttendanceSessionMinutes] BETWEEN 1 AND 239");
 
                             t.HasCheckConstraint("CK_Cooperative_AverageKgPerCage", "[AverageKgPerCage] > 0");
 
@@ -3389,6 +3394,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("WorkDayPlanId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ZaloUserId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SessionId");
@@ -3430,6 +3439,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("GpsAllowanceMeters")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsCheckIn")
                         .HasColumnType("bit");
@@ -3484,6 +3496,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("AttendanceSessions", t =>
                         {
+                            t.HasCheckConstraint("CK_AttendanceSessions_GpsAllowance", "[GpsAllowanceMeters] >= 0");
+
                             t.HasCheckConstraint("CK_AttendanceSessions_Origin", "([OriginLatitude] IS NULL AND [OriginLongitude] IS NULL) OR ([OriginLatitude] BETWEEN -90 AND 90 AND [OriginLongitude] BETWEEN -180 AND 180)");
 
                             t.HasCheckConstraint("CK_AttendanceSessions_Period", "[ExpiresAt] > [OpenedAt]");
@@ -3808,7 +3822,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ReviewedByAccountId");
 
-                    b.HasIndex("ScanAttemptId");
+                    b.HasIndex("ScanAttemptId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EmployeeRequests_ScanAttempt")
+                        .HasFilter("[ScanAttemptId] IS NOT NULL AND [StatusId] <> 3804");
 
                     b.HasIndex("EmployeeId", "ClientOperationId")
                         .IsUnique()

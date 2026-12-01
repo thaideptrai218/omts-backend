@@ -115,6 +115,9 @@ public class Cooperative : AuditableEntity
     /// <summary>How far from the point of an attendance session (metres) a scan still counts; 150 when OMTS is first set up. The accuracy of the position, at most 100 m, is added on top.</summary>
     public int AttendanceRadiusMeters { get; set; } = 150;
 
+    /// <summary>The metres a scan is allowed beyond the radius when the position of the session carries no accuracy (a Zalo position has none); 50 when OMTS is first set up, at most 100. A browser session adds its own accuracy instead, at most 100.</summary>
+    public int AttendanceGpsAllowanceMeters { get; set; } = 50;
+
     /// <summary>How long a new attendance session lasts and by how much an extension lengthens it (minutes); 15 when OMTS is first set up.</summary>
     public int AttendanceSessionMinutes { get; set; } = 15;
 

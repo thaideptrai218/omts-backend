@@ -13,7 +13,8 @@ public enum ResolvedLocationStatus
     Unavailable,
 }
 
-public sealed record ResolvedLocation(ResolvedLocationStatus Status, decimal Latitude = 0, decimal Longitude = 0)
+/// <param name="ZaloUserId">The Zalo user the access token belonged to, whenever the token was exchanged for an identity (also when the position then failed).</param>
+public sealed record ResolvedLocation(ResolvedLocationStatus Status, decimal Latitude = 0, decimal Longitude = 0, string? ZaloUserId = null)
 {
     public static readonly ResolvedLocation Missing = new(ResolvedLocationStatus.Missing);
     public static readonly ResolvedLocation Rejected = new(ResolvedLocationStatus.Rejected);
@@ -21,16 +22,16 @@ public sealed record ResolvedLocation(ResolvedLocationStatus Status, decimal Lat
 }
 
 /// <summary>
-/// The position of the caller from the <c>getLocation</c> token of the Zalo Mini App, exchanged on the server with the App secret (the position comes from Zalo, not from the app). When the account of the caller is
-/// linked to Zalo the access token must be that Zalo user's, so a token of someone else's phone is not taken; tokens are never logged or kept.
+/// The position of the caller from the <c>getLocation</c> token of the Zalo Mini App, exchanged on the server with the App secret (the position comes from Zalo, not from the app). The access token must be
+/// that of the Zalo user the caller account is linked to: an account with no Zalo link, or a token of another user, gives no position, so a token pair that is not bound to the caller is never taken.
+/// Tokens are never logged or kept; the Zalo user id is returned so it can be kept with the scan.
 /// </summary>
 public sealed class AttendanceLocationResolver(IZaloOpenApi zalo, IAccountRepository accounts)
 {
     private const int MaxTokenLength = 4096;
 
-    /// <param name="accountId">The account whose Zalo link the access token is checked against; null when the caller has no account.</param>
-    /// <param name="requireLink">True: an account that is not linked to Zalo cannot give a position (the person in charge). False: the check is made only when the account is linked (an employee).</param>
-    public async Task<ResolvedLocation> ResolveAsync(Guid? accountId, string? accessToken, string? locationToken, bool requireLink, CancellationToken cancellationToken)
+    /// <param name="accountId">The account whose Zalo link the access token is checked against; null when the caller has no account (no position is given then).</param>
+    public async Task<ResolvedLocation> ResolveAsync(Guid? accountId, string? accessToken, string? locationToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(locationToken))
         {
@@ -43,32 +44,29 @@ public sealed class AttendanceLocationResolver(IZaloOpenApi zalo, IAccountReposi
         }
 
         var linked = accountId is { } id ? (await accounts.GetByIdAsync(id, cancellationToken))?.ZaloAccountId : null;
-        if (linked is null && requireLink)
+        if (linked is null)
         {
             return ResolvedLocation.Rejected;
         }
 
-        if (linked is not null)
+        var identity = await zalo.GetUserIdAsync(accessToken, cancellationToken);
+        if (identity.Outcome == ZaloLookupOutcome.Unavailable)
         {
-            var identity = await zalo.GetUserIdAsync(accessToken, cancellationToken);
-            if (identity.Outcome == ZaloLookupOutcome.Unavailable)
-            {
-                return ResolvedLocation.Unavailable;
-            }
+            return ResolvedLocation.Unavailable;
+        }
 
-            if (identity.Outcome != ZaloLookupOutcome.Found || identity.Value != linked)
-            {
-                return ResolvedLocation.Rejected;
-            }
+        if (identity.Outcome != ZaloLookupOutcome.Found || identity.Value != linked)
+        {
+            return ResolvedLocation.Rejected;
         }
 
         var location = await zalo.GetLocationAsync(accessToken, locationToken, cancellationToken);
         return location.Outcome switch
         {
             ZaloLookupOutcome.Found when location.Latitude is >= -90 and <= 90 && location.Longitude is >= -180 and <= 180
-                => new ResolvedLocation(ResolvedLocationStatus.Found, location.Latitude.Value, location.Longitude.Value),
+                => new ResolvedLocation(ResolvedLocationStatus.Found, location.Latitude.Value, location.Longitude.Value, linked),
             ZaloLookupOutcome.Unavailable => ResolvedLocation.Unavailable,
-            _ => ResolvedLocation.Rejected,
+            _ => ResolvedLocation.Rejected with { ZaloUserId = linked },
         };
     }
 }

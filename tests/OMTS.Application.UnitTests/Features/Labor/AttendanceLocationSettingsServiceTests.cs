@@ -52,13 +52,13 @@ public sealed class AttendanceLocationSettingsServiceTests
     }
 
     [Fact]
-    public async Task A_new_cooperative_has_150_metres_15_minutes_and_a_required_position()
+    public async Task A_new_cooperative_has_150_metres_a_50_metre_gps_allowance_15_minutes_and_a_required_position()
     {
         var (service, _, _) = Build();
 
         var view = (await service.GetAsync(default)).Value!;
 
-        Assert.Equal((150, 15, true), (view.RadiusMeters, view.SessionMinutes, view.RequireLocation));
+        Assert.Equal((150, 50, 15, true), (view.RadiusMeters, view.GpsAllowanceMeters, view.SessionMinutes, view.RequireLocation));
     }
 
     [Fact]
@@ -67,30 +67,46 @@ public sealed class AttendanceLocationSettingsServiceTests
         var (service, cooperative, uow) = Build();
         var version = (await service.GetAsync(default)).Value!.RowVersion;
 
-        var saved = await service.UpdateAsync(new UpdateAttendanceLocationSettingsRequest(300, 30, false, version), default);
+        var saved = await service.UpdateAsync(new UpdateAttendanceLocationSettingsRequest(300, 80, 30, false, version), default);
 
         Assert.True(saved.IsSuccess);
-        Assert.Equal((300, 30, false), (cooperative.AttendanceRadiusMeters, cooperative.AttendanceSessionMinutes, cooperative.AttendanceRequireLocation));
-        Assert.Equal((300, 30, false), (saved.Value!.Settings.RadiusMeters, saved.Value.Settings.SessionMinutes, saved.Value.Settings.RequireLocation));
+        Assert.Equal((300, 80, 30, false), (cooperative.AttendanceRadiusMeters, cooperative.AttendanceGpsAllowanceMeters, cooperative.AttendanceSessionMinutes, cooperative.AttendanceRequireLocation));
+        Assert.Equal((300, 80, 30, false), (saved.Value!.Settings.RadiusMeters, saved.Value.Settings.GpsAllowanceMeters, saved.Value.Settings.SessionMinutes, saved.Value.Settings.RequireLocation));
         Assert.Equal(1, uow.Saves);
     }
 
     [Theory]
-    [InlineData(9, 15, true, "Radius")]
-    [InlineData(5001, 15, true, "Radius")]
-    [InlineData(null, 15, true, "Radius")]
-    [InlineData(150, 0, true, "Session minutes")]
-    [InlineData(150, 241, true, "Session minutes")]
-    [InlineData(150, 15, null, "Require location")]
-    public async Task Values_outside_the_limits_are_refused_and_nothing_is_saved(int? radius, int? minutes, bool? require, string field)
+    [InlineData(9, 50, 15, true, "Radius")]
+    [InlineData(5001, 50, 15, true, "Radius")]
+    [InlineData(null, 50, 15, true, "Radius")]
+    [InlineData(150, -1, 15, true, "GPS allowance")]
+    [InlineData(150, 101, 15, true, "GPS allowance")]
+    [InlineData(150, null, 15, true, "GPS allowance")]
+    [InlineData(150, 50, 0, true, "Session minutes")]
+    [InlineData(150, 50, 240, true, "Session minutes")]
+    [InlineData(150, 50, 15, null, "Require location")]
+    public async Task Values_outside_the_limits_are_refused_and_nothing_is_saved(int? radius, int? allowance, int? minutes, bool? require, string field)
     {
         var (service, cooperative, uow) = Build();
         var version = (await service.GetAsync(default)).Value!.RowVersion;
 
-        var result = await service.UpdateAsync(new UpdateAttendanceLocationSettingsRequest(radius, minutes, require, version), default);
+        var result = await service.UpdateAsync(new UpdateAttendanceLocationSettingsRequest(radius, allowance, minutes, require, version), default);
 
         Assert.Equal(field, result.Error!.Details!["field"]);
-        Assert.Equal((150, 15, true), (cooperative.AttendanceRadiusMeters, cooperative.AttendanceSessionMinutes, cooperative.AttendanceRequireLocation));
+        Assert.Equal((150, 50, 15, true), (cooperative.AttendanceRadiusMeters, cooperative.AttendanceGpsAllowanceMeters, cooperative.AttendanceSessionMinutes, cooperative.AttendanceRequireLocation));
         Assert.Equal(0, uow.Saves);
+    }
+
+    [Theory]
+    [InlineData(0, 239)]
+    [InlineData(100, 1)]
+    public async Task The_limits_themselves_are_accepted(int allowance, int minutes)
+    {
+        var (service, _, _) = Build();
+        var version = (await service.GetAsync(default)).Value!.RowVersion;
+
+        var result = await service.UpdateAsync(new UpdateAttendanceLocationSettingsRequest(10, allowance, minutes, true, version), default);
+
+        Assert.True(result.IsSuccess);
     }
 }

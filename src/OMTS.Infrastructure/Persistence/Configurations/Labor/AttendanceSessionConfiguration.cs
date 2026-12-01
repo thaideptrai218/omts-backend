@@ -20,6 +20,7 @@ internal sealed class AttendanceSessionConfiguration : IEntityTypeConfiguration<
         {
             t.HasCheckConstraint("CK_AttendanceSessions_Origin", "([OriginLatitude] IS NULL AND [OriginLongitude] IS NULL) OR ([OriginLatitude] BETWEEN -90 AND 90 AND [OriginLongitude] BETWEEN -180 AND 180)");
             t.HasCheckConstraint("CK_AttendanceSessions_Radius", "[RadiusMeters] >= 1");
+            t.HasCheckConstraint("CK_AttendanceSessions_GpsAllowance", "[GpsAllowanceMeters] >= 0");
             t.HasCheckConstraint("CK_AttendanceSessions_Period", "[ExpiresAt] > [OpenedAt]");
         });
     }
@@ -36,6 +37,7 @@ internal sealed class AttendanceScanAttemptConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.Longitude).HasPrecision(9, 6);
         builder.Property(x => x.DeviceHash).HasMaxLength(64).IsUnicode(false);
         builder.Property(x => x.ReasonCode).HasMaxLength(Lengths.Code);
+        builder.Property(x => x.ZaloUserId).HasMaxLength(Lengths.ShortText);
 
         // A device records one person in a session: a second person on the same device is refused, also when two scans arrive at once.
         builder.HasIndex(x => new { x.SessionId, x.DeviceHash }).IsUnique().HasDatabaseName("UX_AttendanceScanAttempts_Session_Device_Accepted")

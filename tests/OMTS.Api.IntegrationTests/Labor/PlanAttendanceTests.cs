@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OMTS.Api.IntegrationTests.Infrastructure;
+using OMTS.Infrastructure.Jobs;
+using Microsoft.Extensions.DependencyInjection;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
@@ -27,6 +29,7 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
     {
         var s = await SetupWorkAsync(factory);
         var (mine, mineClient) = await AddLinkedEmployeeAsync(s);
+        await LinkZaloAsync(mine, mineClient);
         var other = await AddEmployeeAsync(s);
         var rows = await AssignTodayAsync(s, s.Raft, s.Harvest, mine, other);
         var managerId = (await (await s.Manager.GetAsync("/api/me")).BodyAsync(HttpStatusCode.OK)).GetProperty("accountId").GetGuid();
@@ -51,6 +54,18 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
     // The point of the work and the position of the people near it: a tenth of a degree of latitude is about 11 km, so 0.0005 is about 55 m.
     private const double Lat = 10.0, Lng = 106.0;
 
+    // The Zalo access token of each linked client: an employee scans with the Zalo user their account is linked to.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<HttpClient, string> ZaloTokens = new();
+
+    /// <summary>Links the account of the employee to a Zalo user and remembers the access token the client scans with.</summary>
+    private async Task LinkZaloAsync(Guid employeeId, HttpClient client)
+    {
+        var accountId = await factory.QueryAsync(db => db.Employees.AsNoTracking().Where(e => e.Id == employeeId).Select(e => e.AccountId!.Value).SingleAsync());
+        var zaloId = "z" + Guid.NewGuid().ToString("N")[..12];
+        await factory.UpdateAsync<Account>(accountId, a => a.ZaloAccountId = zaloId);
+        ZaloTokens.AddOrUpdate(client, "fake:" + zaloId);
+    }
+
     private static string Where(double metersNorth = 0) =>
         "fake:" + (Lat + metersNorth / 111_195d).ToString("F6", System.Globalization.CultureInfo.InvariantCulture) + "," + Lng.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -73,7 +88,7 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
     private static Task<List<string>> Fields(HttpResponseMessage response) => Sales.PurchaseRequestTestKit.InvalidFieldsAsync(response);
 
     private static Task<HttpResponseMessage> ScanAsync(HttpClient employee, string? code, double metersNorth = 0, string? deviceId = null, string route = Me) =>
-        employee.PostAsJsonAsync($"{route}/attendance-scans", new { code, zaloAccessToken = "fake:zalo-user", locationToken = Where(metersNorth), deviceId = deviceId ?? Guid.NewGuid().ToString() });
+        employee.PostAsJsonAsync($"{route}/attendance-scans", new { code, zaloAccessToken = ZaloTokens.TryGetValue(employee, out var token) ? token : "fake:zalo-user", locationToken = Where(metersNorth), deviceId = deviceId ?? Guid.NewGuid().ToString() });
 
     private Task<Attendance> AttendanceOfAsync(Guid employeeId) => factory.QueryAsync(db => db.Attendances.AsNoTracking().SingleAsync(a => a.EmployeeId == employeeId && a.Date == Today()));
 
@@ -212,6 +227,9 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         }));
         await factory.UpdateAsync<WorkAssignment>(row, a => a.WorkDayPlanId = p.PlanId);
         var miniApp = await factory.LoginAsync(account.Username);
+        var zaloId = "z" + Guid.NewGuid().ToString("N")[..12];
+        await factory.UpdateAsync<Account>(account.Id, a => a.ZaloAccountId = zaloId);
+        ZaloTokens.AddOrUpdate(miniApp, "fake:" + zaloId);
         var code = (await CodeAsync(p.S.Manager, p.PlanId, "CheckIn")).Str("code");
 
         var scanned = await (await ScanAsync(miniApp, code, route: Plans)).BodyAsync(HttpStatusCode.OK);
@@ -281,11 +299,25 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.NotEqual("mine", attempt.DeviceHash);
 
         // The employee sends the request the draft describes; somebody else's refused scan, or one for the other action, is not taken.
+        // The time of the request stays within 30 minutes of the scan (a time further away is not an answer to that scan).
+        var drafted = TimeOnly.Parse(draft.Str("requestedTime")!);
+        if (drafted >= new TimeOnly(0, 45))
+        {
+            Assert.Equal(["Scan attempt"], await Fields(await p.MineClient.PostAsJsonAsync($"{Me}/leave-requests", new
+            {
+                type = draft.Str("type"), day = draft.Str("day"), requestedTime = drafted.AddMinutes(-45).ToString("HH:mm"), reason = "Em quên", clientOperationId = Guid.NewGuid(), scanAttemptId = attempt.Id,
+            })));
+        }
+
         var own = new { type = draft.Str("type"), day = draft.Str("day"), requestedTime = draft.Str("requestedTime"), reason = "Em ở bãi nhưng sóng yếu", clientOperationId = Guid.NewGuid() };
         Assert.Equal(["Scan attempt"], await Fields(await p.MineClient.PostAsJsonAsync($"{Me}/leave-requests", new { own.type, own.day, own.requestedTime, own.reason, scanAttemptId = Guid.NewGuid() })));
         Assert.Equal(["Scan attempt"], await Fields(await p.MineClient.PostAsJsonAsync($"{Me}/leave-requests", new { type = "MissedCheckOut", own.day, own.requestedTime, own.reason, scanAttemptId = attempt.Id })));
         var sent = await (await p.MineClient.PostAsJsonAsync($"{Me}/leave-requests", new { own.type, own.day, own.requestedTime, own.reason, scanAttemptId = attempt.Id })).BodyAsync(HttpStatusCode.Created);
         Assert.Equal(attempt.Id, sent.GetProperty("scanAttemptId").GetGuid());
+        // One request answers a scan: a second one for it is refused, the first is named.
+        var second = await p.MineClient.PostAsJsonAsync($"{Me}/leave-requests", new { own.type, own.day, own.requestedTime, reason = "Gửi lại", clientOperationId = Guid.NewGuid(), scanAttemptId = attempt.Id });
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal(sent.GetProperty("id").GetGuid(), (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("existingId").GetGuid());
 
         var rows = await (await p.S.Owner.GetAsync("/api/attendance/requests")).BodyAsync(HttpStatusCode.OK);
         var row = rows.EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == sent.GetProperty("id").GetGuid());
@@ -338,15 +370,114 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var s = await SetupWorkAsync(factory);
 
         var read = await (await s.Owner.GetAsync("/api/attendance-location-settings")).BodyAsync(HttpStatusCode.OK);
-        Assert.Equal((150, 15, true), (read.GetProperty("radiusMeters").GetInt32(), read.GetProperty("sessionMinutes").GetInt32(), read.GetProperty("requireLocation").GetBoolean()));
-        Assert.Equal(["Radius"], await Fields(await s.Owner.PutAsJsonAsync("/api/attendance-location-settings", new { radiusMeters = 5, sessionMinutes = 15, requireLocation = true, rowVersion = read.Str("rowVersion") })));
+        Assert.Equal((150, 50, 15, true), (read.GetProperty("radiusMeters").GetInt32(), read.GetProperty("gpsAllowanceMeters").GetInt32(), read.GetProperty("sessionMinutes").GetInt32(), read.GetProperty("requireLocation").GetBoolean()));
+        Assert.Equal(["Radius"], await Fields(await s.Owner.PutAsJsonAsync("/api/attendance-location-settings", new { radiusMeters = 5, gpsAllowanceMeters = 50, sessionMinutes = 15, requireLocation = true, rowVersion = read.Str("rowVersion") })));
+        Assert.Equal(["GPS allowance"], await Fields(await s.Owner.PutAsJsonAsync("/api/attendance-location-settings", new { radiusMeters = 150, gpsAllowanceMeters = 101, sessionMinutes = 15, requireLocation = true, rowVersion = read.Str("rowVersion") })));
+        Assert.Equal(["Session minutes"], await Fields(await s.Owner.PutAsJsonAsync("/api/attendance-location-settings", new { radiusMeters = 150, gpsAllowanceMeters = 50, sessionMinutes = 240, requireLocation = true, rowVersion = read.Str("rowVersion") })));
 
-        var saved = await (await s.Owner.PutAsJsonAsync("/api/attendance-location-settings", new { radiusMeters = 200, sessionMinutes = 20, requireLocation = false, rowVersion = read.Str("rowVersion") })).BodyAsync(HttpStatusCode.OK);
-        Assert.Equal((200, 20, false), (saved.GetProperty("settings").GetProperty("radiusMeters").GetInt32(), saved.GetProperty("settings").GetProperty("sessionMinutes").GetInt32(), saved.GetProperty("settings").GetProperty("requireLocation").GetBoolean()));
+        var saved = await (await s.Owner.PutAsJsonAsync("/api/attendance-location-settings", new { radiusMeters = 200, gpsAllowanceMeters = 80, sessionMinutes = 20, requireLocation = false, rowVersion = read.Str("rowVersion") })).BodyAsync(HttpStatusCode.OK);
+        Assert.Equal((200, 80, 20, false), (saved.GetProperty("settings").GetProperty("radiusMeters").GetInt32(), saved.GetProperty("settings").GetProperty("gpsAllowanceMeters").GetInt32(), saved.GetProperty("settings").GetProperty("sessionMinutes").GetInt32(), saved.GetProperty("settings").GetProperty("requireLocation").GetBoolean()));
         Assert.Equal(HttpStatusCode.Forbidden, (await s.Manager.GetAsync("/api/attendance-location-settings")).StatusCode);
 
         // Put the defaults back: other tests of the class share the cooperative.
         var back = await (await s.Owner.GetAsync("/api/attendance-location-settings")).BodyAsync(HttpStatusCode.OK);
-        (await s.Owner.PutAsJsonAsync("/api/attendance-location-settings", new { radiusMeters = 150, sessionMinutes = 15, requireLocation = true, rowVersion = back.Str("rowVersion") })).EnsureSuccessStatusCode();
+        (await s.Owner.PutAsJsonAsync("/api/attendance-location-settings", new { radiusMeters = 150, gpsAllowanceMeters = 50, sessionMinutes = 15, requireLocation = true, rowVersion = back.Str("rowVersion") })).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task An_employee_may_scan_ten_times_a_minute_and_the_next_scan_is_refused_with_too_many_requests()
+    {
+        var p = await PlannedAsync();
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await ScanAsync(p.MineClient, "not a code")).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await ScanAsync(p.MineClient, "not a code")).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_employee_whose_account_is_not_linked_to_zalo_gets_location_required_with_a_request_to_send()
+    {
+        var p = await PlannedAsync();
+        var code = (await CodeAsync(p.S.Manager, p.PlanId, "CheckIn")).Str("code");
+        var (unlinked, unlinkedClient) = await AddLinkedEmployeeAsync(p.S);
+        var rows = await AssignTodayAsync(p.S, p.S.Raft, p.S.Harvest, unlinked);
+        await factory.UseDbAsync(db => db.Add(new WorkDayPlanMember
+        {
+            PlanId = p.PlanId, EmployeeId = unlinked, State = WorkDayMemberState.Accepted, InvitedAt = DateTimeOffset.UtcNow, RespondedAt = DateTimeOffset.UtcNow, WorkAssignmentId = RowId(rows, unlinked),
+        }));
+        await factory.UpdateAsync<WorkAssignment>(RowId(rows, unlinked), a => a.WorkDayPlanId = p.PlanId);
+
+        var refused = await ScanAsync(unlinkedClient, code, 5);
+        var body = await refused.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("LOCATION_REQUIRED", body.GetProperty("reasonCode").GetString());
+        Assert.Equal("MissedCheckIn", body.GetProperty("requestDraft").Str("type"));
+        Assert.Equal(0, await factory.QueryAsync(db => db.Attendances.CountAsync(a => a.EmployeeId == unlinked && a.Date == Today())));
+    }
+
+    [Fact]
+    public async Task The_clean_up_clears_the_coordinates_of_old_sessions_and_scans_and_keeps_the_distance()
+    {
+        var p = await PlannedAsync();
+        var code = (await CodeAsync(p.S.Manager, p.PlanId, "CheckIn")).Str("code");
+        Assert.Equal(HttpStatusCode.OK, (await ScanAsync(p.MineClient, code, 60)).StatusCode);
+        var attempt = await factory.QueryAsync(db => db.Set<AttendanceScanAttempt>().AsNoTracking().SingleAsync(a => a.EmployeeId == p.Mine));
+        Assert.NotNull(attempt.Latitude);
+        var job = factory.Services.GetRequiredService<AttendanceCoordinateCleanupJob>();
+
+        // Recent: nothing is cleared.
+        await job.RunOnceAsync(DateTimeOffset.UtcNow);
+        Assert.NotNull((await factory.QueryAsync(db => db.Set<AttendanceScanAttempt>().AsNoTracking().SingleAsync(a => a.Id == attempt.Id))).Latitude);
+
+        // A hundred days on: the coordinates of the scan and of the session are gone, the distance stays.
+        await job.RunOnceAsync(DateTimeOffset.UtcNow.AddDays(100));
+
+        var cleared = await factory.QueryAsync(db => db.Set<AttendanceScanAttempt>().AsNoTracking().SingleAsync(a => a.Id == attempt.Id));
+        Assert.Equal((null, null, attempt.DistanceMeters), (cleared.Latitude, cleared.Longitude, cleared.DistanceMeters));
+        var session = await factory.QueryAsync(db => db.Set<AttendanceSession>().AsNoTracking().SingleAsync(x => x.Id == attempt.SessionId));
+        Assert.Equal((null, null), (session.OriginLatitude, session.OriginLongitude));
+    }
+
+    [Fact]
+    public async Task A_scan_without_a_position_is_location_required_with_a_request_to_send_and_the_mini_app_account_sends_it_without_an_employee_app_token()
+    {
+        var p = await PlannedAsync();
+        var employeeId = await AddEmployeeAsync(p.S);
+        var account = await factory.AddAccountAsync(NewCode(), Password, SubjectType.Staff);
+        await factory.GrantAsync(account, StaffRole.Employee, p.S.Zone);
+        await factory.UpdateAsync<Employee>(employeeId, e => e.AccountId = account.Id);
+        var row = RowId(await AssignTodayAsync(p.S, p.S.Raft, p.S.Harvest, employeeId), employeeId);
+        await factory.UseDbAsync(db => db.Add(new WorkDayPlanMember
+        {
+            PlanId = p.PlanId, EmployeeId = employeeId, State = WorkDayMemberState.Accepted, InvitedAt = DateTimeOffset.UtcNow, RespondedAt = DateTimeOffset.UtcNow, WorkAssignmentId = row,
+        }));
+        await factory.UpdateAsync<WorkAssignment>(row, a => a.WorkDayPlanId = p.PlanId);
+        var miniApp = await factory.LoginAsync(account.Username);
+        var code = (await CodeAsync(p.S.Manager, p.PlanId, "CheckIn")).Str("code");
+
+        // The phone could not give a position: no Zalo tokens at all. Not a field error: a refusal that is kept and offers the request.
+        var refused = await miniApp.PostAsJsonAsync($"{Plans}/attendance-scans", new { code, deviceId = "phone-without-location" });
+        var body = await refused.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal(("MSG-GEN-09", "LOCATION_REQUIRED"), (body.GetProperty("title").GetString(), body.GetProperty("reasonCode").GetString()));
+        Assert.False(body.TryGetProperty("distanceMeters", out _));
+        var draft = body.GetProperty("requestDraft");
+        Assert.Equal(JsonValueKind.Null, draft.GetProperty("distanceMeters").ValueKind);
+        Assert.Equal(body.GetProperty("scanAttemptId").GetGuid(), draft.GetProperty("scanAttemptId").GetGuid());
+        var attempt = await factory.QueryAsync(db => db.Set<AttendanceScanAttempt>().AsNoTracking().SingleAsync(a => a.EmployeeId == employeeId));
+        Assert.Equal(("LOCATION_REQUIRED", (int?)null), (attempt.ReasonCode, attempt.DistanceMeters));
+
+        // The account of the Mini App sends the request (the employee app routes take only the employee app token).
+        var request = new { type = draft.Str("type"), day = draft.Str("day"), requestedTime = draft.Str("requestedTime"), reason = "Điện thoại không bắt được định vị", clientOperationId = Guid.NewGuid(), scanAttemptId = attempt.Id };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await miniApp.PostAsJsonAsync($"{Me}/leave-requests", request)).StatusCode);
+        var sent = await (await miniApp.PostAsJsonAsync($"{Plans}/attendance-requests", request)).BodyAsync(HttpStatusCode.Created);
+        Assert.Equal((attempt.Id, employeeId), (sent.GetProperty("scanAttemptId").GetGuid(), sent.GetProperty("employeeId").GetGuid()));
+        // An account with no employee profile has nobody to send for.
+        Assert.Equal(HttpStatusCode.Forbidden, (await p.S.Manager.PostAsJsonAsync($"{Plans}/attendance-requests", request)).StatusCode);
     }
 }

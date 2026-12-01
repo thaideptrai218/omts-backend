@@ -43,6 +43,54 @@ internal sealed class AttendanceSessionRepository(OmtsDbContext db) : IAttendanc
                 .Where(r => r.ScanAttemptId != null && r.StatusId == StatusIds.EmployeeRequest.Approved && employeeIds.Contains(r.EmployeeId) && r.FromDate >= from && r.FromDate <= to)
                 .ToListAsync(cancellationToken);
 
+    public async Task<int> ClearCoordinatesBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
+    {
+        // Batches keep each save small; the statement is repeatable, so a failure in between is finished by the next run.
+        const int batchSize = 500;
+        var changed = 0;
+        while (true)
+        {
+            var scans = await db.AttendanceScanAttempts.Where(a => a.At < cutoff && (a.Latitude != null || a.Longitude != null)).OrderBy(a => a.At).Take(batchSize).ToListAsync(cancellationToken);
+            foreach (var scan in scans)
+            {
+                (scan.Latitude, scan.Longitude) = (null, null);
+            }
+
+            if (scans.Count > 0)
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            changed += scans.Count;
+            if (scans.Count < batchSize)
+            {
+                break;
+            }
+        }
+
+        while (true)
+        {
+            var origins = await db.AttendanceSessions.Where(s => s.OpenedAt < cutoff && (s.OriginLatitude != null || s.OriginLongitude != null)).OrderBy(s => s.OpenedAt).Take(batchSize).ToListAsync(cancellationToken);
+            foreach (var origin in origins)
+            {
+                (origin.OriginLatitude, origin.OriginLongitude) = (null, null);
+            }
+
+            if (origins.Count > 0)
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            changed += origins.Count;
+            if (origins.Count < batchSize)
+            {
+                break;
+            }
+        }
+
+        return changed;
+    }
+
     public void Add(AttendanceSession session) => db.AttendanceSessions.Add(session);
 
     public void Add(AttendanceScanAttempt attempt) => db.AttendanceScanAttempts.Add(attempt);

@@ -61,7 +61,7 @@ public sealed partial class WorkDayPlanAttendanceService
         {
             WorkDayPlanId = plan!.Id, IsCheckIn = isCheckIn, OpenedByAccountId = accountId, OpenedAt = now, ExpiresAt = now.AddMinutes(settings.AttendanceSessionMinutes),
             OriginLatitude = origin.Latitude, OriginLongitude = origin.Longitude, AccuracyMeters = origin.AccuracyMeters, LocationSource = origin.Source,
-            RadiusMeters = settings.AttendanceRadiusMeters, RequireLocation = settings.AttendanceRequireLocation,
+            RadiusMeters = settings.AttendanceRadiusMeters, GpsAllowanceMeters = settings.AttendanceGpsAllowanceMeters, RequireLocation = settings.AttendanceRequireLocation,
         };
         var opened = await unitOfWork.ExecuteInTransactionAsync(() => OpenCoreAsync(plan, session, now, cancellationToken), result => result.IsSuccess, cancellationToken);
         if (!opened.IsSuccess)
@@ -217,10 +217,10 @@ public sealed partial class WorkDayPlanAttendanceService
     {
         if (!string.IsNullOrWhiteSpace(request.ZaloAccessToken) || !string.IsNullOrWhiteSpace(request.LocationToken))
         {
-            var resolved = await location.ResolveAsync(accountId, request.ZaloAccessToken, request.LocationToken, requireLink: true, cancellationToken);
+            var resolved = await location.ResolveAsync(accountId, request.ZaloAccessToken, request.LocationToken, cancellationToken);
             return resolved.Status switch
             {
-                ResolvedLocationStatus.Found => new SessionOrigin(resolved.Latitude, resolved.Longitude, null, AttendanceLocationSource.Zalo),
+                ResolvedLocationStatus.Found => new SessionOrigin(AttendanceLocationRules.RoundCoordinate(resolved.Latitude), AttendanceLocationRules.RoundCoordinate(resolved.Longitude), null, AttendanceLocationSource.Zalo),
                 ResolvedLocationStatus.Unavailable => new AppError(ErrorKind.ServiceUnavailable, UserMessages.ServiceNotResponding("Zalo")),
                 _ => AppError.Invalid(LocationField),
             };
@@ -229,7 +229,7 @@ public sealed partial class WorkDayPlanAttendanceService
         if (request.BrowserLocation is { } browser)
         {
             return browser is { Lat: >= -90 and <= 90, Lng: >= -180 and <= 180 } && browser.Accuracy is null or >= 0 and <= 100_000
-                ? new SessionOrigin(browser.Lat, browser.Lng, browser.Accuracy is { } accuracy ? (int)Math.Ceiling(accuracy) : null, AttendanceLocationSource.Browser)
+                ? new SessionOrigin(AttendanceLocationRules.RoundCoordinate(browser.Lat!.Value), AttendanceLocationRules.RoundCoordinate(browser.Lng!.Value), browser.Accuracy is { } accuracy ? (int)Math.Ceiling(accuracy) : null, AttendanceLocationSource.Browser)
                 : AppError.Invalid("Browser location");
         }
 
@@ -249,7 +249,7 @@ public sealed partial class WorkDayPlanAttendanceService
         var names = await accounts.GetDisplayNamesAsync([session.OpenedByAccountId], cancellationToken);
         return new AttendanceSessionView(
             session.Id, plan.Id, plan.Code, ActionName(session.IsCheckIn), session.OpenedAt, session.ExpiresAt, session.ClosedAt, session.IsOpenAt(timeProvider.GetUtcNow()),
-            names.GetValueOrDefault(session.OpenedByAccountId), session.LocationSource?.ToString(), session.AccuracyMeters, session.RadiusMeters, session.RequireLocation,
+            names.GetValueOrDefault(session.OpenedByAccountId), session.LocationSource?.ToString(), session.AccuracyMeters, session.RadiusMeters, session.GpsAllowanceMeters, session.RequireLocation,
             plan.Members.Count(m => m.IsConfirmed), attempts.Count(a => a.Outcome == AttendanceScanOutcome.Accepted));
     }
 }

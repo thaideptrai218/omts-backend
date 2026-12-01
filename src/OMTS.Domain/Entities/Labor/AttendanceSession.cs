@@ -32,6 +32,9 @@ public class AttendanceSession : AuditableEntity
     /// <summary>The radius of the cooperative settings when the session opened.</summary>
     public int RadiusMeters { get; set; }
 
+    /// <summary>The allowance for the accuracy of the position of a session that has none, of the cooperative settings when the session opened.</summary>
+    public int GpsAllowanceMeters { get; set; }
+
     /// <summary>Whether a scan needed a position when the session opened.</summary>
     public bool RequireLocation { get; set; }
 

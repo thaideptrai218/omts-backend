@@ -29,6 +29,9 @@ public interface IAttendanceSessionRepository
     /// <summary>The approved requests of these employees for the days of the range that answer a refused scan, with the scan and its session, untracked.</summary>
     Task<IReadOnlyList<EmployeeRequest>> ListApprovedWithScanAsync(IReadOnlyCollection<Guid> employeeIds, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
+    /// <summary>Clears the coordinates of the sessions opened and of the scans made before <paramref name="cutoff"/>, keeping the distances; answers how many rows it changed. Saves by itself (a job).</summary>
+    Task<int> ClearCoordinatesBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken);
+
     void Add(AttendanceSession session);
 
     void Add(AttendanceScanAttempt attempt);

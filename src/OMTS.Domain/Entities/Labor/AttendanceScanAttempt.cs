@@ -34,6 +34,9 @@ public class AttendanceScanAttempt : AuditableEntity
     /// <summary>SHA-256 of the device id of the app, as 64 hex characters.</summary>
     public string? DeviceHash { get; set; }
 
+    /// <summary>The Zalo user the access token of the scan belonged to (checked against the Zalo id of the employee account), when it was exchanged.</summary>
+    public string? ZaloUserId { get; set; }
+
     public AttendanceScanOutcome Outcome { get; set; }
 
     /// <summary>LOCATION_REQUIRED, TOO_FAR, DEVICE_USED, SESSION_CLOSED, CODE_EXPIRED or NOT_MEMBER for a refused scan; null for an accepted one.</summary>

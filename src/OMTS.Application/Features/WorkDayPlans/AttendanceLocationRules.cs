@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 namespace OMTS.Application.Features.WorkDayPlans;
 
 /// <summary>The reason codes of a refused scan of an attendance code (the <c>reasonCode</c> of the 409, and the reason kept with the scan).</summary>
@@ -58,13 +55,18 @@ public static class AttendanceLocationRules
         return (int)Math.Round(2 * EarthRadiusMeters * Math.Asin(Math.Min(1, Math.Sqrt(a))), MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>The furthest a scan may be from the point of the session: the radius plus the accuracy of the position (at most <see cref="MaxAccuracyAllowanceMeters"/>).</summary>
-    public static int AllowedMeters(int radiusMeters, int? accuracyMeters) => radiusMeters + Math.Clamp(accuracyMeters ?? 0, 0, MaxAccuracyAllowanceMeters);
+    /// <summary>
+    /// The furthest a scan may be from the point of the session: the radius plus the accuracy of the position (at most <see cref="MaxAccuracyAllowanceMeters"/>), or, when the position carries no accuracy
+    /// (a Zalo position), the GPS allowance of the settings (also at most <see cref="MaxAccuracyAllowanceMeters"/>).
+    /// </summary>
+    public static int AllowedMeters(int radiusMeters, int? accuracyMeters, int gpsAllowanceMeters) =>
+        radiusMeters + Math.Clamp(accuracyMeters ?? gpsAllowanceMeters, 0, MaxAccuracyAllowanceMeters);
 
-    public static bool IsWithin(int distanceMeters, int radiusMeters, int? accuracyMeters) => distanceMeters <= AllowedMeters(radiusMeters, accuracyMeters);
+    public static bool IsWithin(int distanceMeters, int radiusMeters, int? accuracyMeters, int gpsAllowanceMeters) =>
+        distanceMeters <= AllowedMeters(radiusMeters, accuracyMeters, gpsAllowanceMeters);
 
-    /// <summary>The device id of the app as it is kept: SHA-256 as 64 lower-case hex characters. The id itself is never stored.</summary>
-    public static string HashDevice(string deviceId) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(deviceId))).ToLowerInvariant();
+    /// <summary>A coordinate as it is kept: four decimals, about 11 metres, enough to show where a scan was and too coarse to follow a person.</summary>
+    public static decimal RoundCoordinate(decimal degrees) => decimal.Round(degrees, 4, MidpointRounding.AwayFromZero);
 
     /// <summary>A short name of a hashed device, enough to see that two scans came from the same one.</summary>
     public static string DeviceLabel(string? deviceHash) => string.IsNullOrEmpty(deviceHash) ? string.Empty : $"#{deviceHash[..6]}";

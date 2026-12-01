@@ -18,6 +18,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                 nullable: true);
 
             migrationBuilder.AddColumn<int>(
+                name: "AttendanceGpsAllowanceMeters",
+                table: "Cooperatives",
+                type: "int",
+                nullable: false,
+                defaultValue: 50);
+
+            migrationBuilder.AddColumn<int>(
                 name: "AttendanceRadiusMeters",
                 table: "Cooperatives",
                 type: "int",
@@ -53,6 +60,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     AccuracyMeters = table.Column<int>(type: "int", nullable: true),
                     LocationSource = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: true),
                     RadiusMeters = table.Column<int>(type: "int", nullable: false),
+                    GpsAllowanceMeters = table.Column<int>(type: "int", nullable: false),
                     RequireLocation = table.Column<bool>(type: "bit", nullable: false),
                     ClosedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                     CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
@@ -64,6 +72,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_AttendanceSessions", x => x.Id);
+                    table.CheckConstraint("CK_AttendanceSessions_GpsAllowance", "[GpsAllowanceMeters] >= 0");
                     table.CheckConstraint("CK_AttendanceSessions_Origin", "([OriginLatitude] IS NULL AND [OriginLongitude] IS NULL) OR ([OriginLatitude] BETWEEN -90 AND 90 AND [OriginLongitude] BETWEEN -180 AND 180)");
                     table.CheckConstraint("CK_AttendanceSessions_Period", "[ExpiresAt] > [OpenedAt]");
                     table.CheckConstraint("CK_AttendanceSessions_Radius", "[RadiusMeters] >= 1");
@@ -96,6 +105,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     Longitude = table.Column<decimal>(type: "decimal(9,6)", precision: 9, scale: 6, nullable: true),
                     DistanceMeters = table.Column<int>(type: "int", nullable: true),
                     DeviceHash = table.Column<string>(type: "varchar(64)", unicode: false, maxLength: 64, nullable: true),
+                    ZaloUserId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: true),
                     Outcome = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
                     ReasonCode = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: true),
                     CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
@@ -130,9 +140,16 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_EmployeeRequests_ScanAttemptId",
+                name: "UX_EmployeeRequests_ScanAttempt",
                 table: "EmployeeRequests",
-                column: "ScanAttemptId");
+                column: "ScanAttemptId",
+                unique: true,
+                filter: "[ScanAttemptId] IS NOT NULL AND [StatusId] <> 3804");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_Cooperative_AttendanceGpsAllowanceMeters",
+                table: "Cooperatives",
+                sql: "[AttendanceGpsAllowanceMeters] BETWEEN 0 AND 100");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Cooperative_AttendanceRadiusMeters",
@@ -142,7 +159,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Cooperative_AttendanceSessionMinutes",
                 table: "Cooperatives",
-                sql: "[AttendanceSessionMinutes] BETWEEN 1 AND 240");
+                sql: "[AttendanceSessionMinutes] BETWEEN 1 AND 239");
 
             migrationBuilder.CreateIndex(
                 name: "IX_AttendanceScanAttempts_EmployeeId_Date",
@@ -201,8 +218,12 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                 name: "AttendanceSessions");
 
             migrationBuilder.DropIndex(
-                name: "IX_EmployeeRequests_ScanAttemptId",
+                name: "UX_EmployeeRequests_ScanAttempt",
                 table: "EmployeeRequests");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_Cooperative_AttendanceGpsAllowanceMeters",
+                table: "Cooperatives");
 
             migrationBuilder.DropCheckConstraint(
                 name: "CK_Cooperative_AttendanceRadiusMeters",
@@ -215,6 +236,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
             migrationBuilder.DropColumn(
                 name: "ScanAttemptId",
                 table: "EmployeeRequests");
+
+            migrationBuilder.DropColumn(
+                name: "AttendanceGpsAllowanceMeters",
+                table: "Cooperatives");
 
             migrationBuilder.DropColumn(
                 name: "AttendanceRadiusMeters",

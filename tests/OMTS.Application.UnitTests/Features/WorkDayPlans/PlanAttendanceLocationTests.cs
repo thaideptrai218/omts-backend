@@ -1,3 +1,4 @@
+using OMTS.Application.Common.Exceptions;
 using OMTS.Application.Common.Interfaces.Identity;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Labor.AttendanceSheet;
@@ -24,17 +25,36 @@ public sealed partial class PlanAttendanceSessionTests
 
     [Theory]
     [InlineData(0, null, true)]
-    [InlineData(150, null, true)]
-    [InlineData(151, null, false)]
+    [InlineData(200, null, true)]
+    [InlineData(201, null, false)]
+    [InlineData(150, 0, true)]
+    [InlineData(151, 0, false)]
     [InlineData(230, 80, true)]
     [InlineData(231, 80, false)]
     [InlineData(250, 100, true)]
     [InlineData(251, 100, false)]
     [InlineData(250, 500, true)]
     [InlineData(251, 500, false)]
-    public void A_scan_is_near_enough_within_the_radius_plus_the_accuracy_of_the_position_at_most_100_metres(int distance, int? accuracy, bool within)
+    public void A_scan_is_near_enough_within_the_radius_plus_the_accuracy_of_the_position_or_the_allowance_when_it_has_none_at_most_100_metres(int distance, int? accuracy, bool within)
     {
-        Assert.Equal(within, AttendanceLocationRules.IsWithin(distance, 150, accuracy));
+        Assert.Equal(within, AttendanceLocationRules.IsWithin(distance, 150, accuracy, gpsAllowanceMeters: 50));
+    }
+
+    [Theory]
+    [InlineData(0, 150)]
+    [InlineData(50, 200)]
+    [InlineData(100, 250)]
+    [InlineData(500, 250)]
+    public void The_allowance_of_a_position_with_no_accuracy_is_that_of_the_settings_at_most_100_metres(int allowance, int allowed)
+    {
+        Assert.Equal(allowed, AttendanceLocationRules.AllowedMeters(150, null, allowance));
+    }
+
+    [Fact]
+    public void A_stored_coordinate_has_four_decimals()
+    {
+        Assert.Equal(10.1235m, AttendanceLocationRules.RoundCoordinate(10.123456m));
+        Assert.Equal(-106.0000m, AttendanceLocationRules.RoundCoordinate(-105.99996m));
     }
 
     [Fact]
@@ -47,15 +67,10 @@ public sealed partial class PlanAttendanceSessionTests
     }
 
     [Fact]
-    public void The_device_is_kept_as_a_hash_that_is_the_same_for_the_same_device_and_never_the_id()
+    public void A_device_label_is_a_short_name_of_the_hash()
     {
-        var hash = AttendanceLocationRules.HashDevice("device-1");
-
-        Assert.Equal(64, hash.Length);
-        Assert.Equal(hash, AttendanceLocationRules.HashDevice("device-1"));
-        Assert.NotEqual(hash, AttendanceLocationRules.HashDevice("device-2"));
-        Assert.DoesNotContain("device-1", hash);
-        Assert.Equal($"#{hash[..6]}", AttendanceLocationRules.DeviceLabel(hash));
+        Assert.Equal("#abcdef", AttendanceLocationRules.DeviceLabel("abcdef0123"));
+        Assert.Equal(string.Empty, AttendanceLocationRules.DeviceLabel(null));
     }
 
     [Fact]
@@ -72,13 +87,23 @@ public sealed partial class PlanAttendanceSessionTests
         var attempt = Assert.Single(w.Sessions.Attempts);
         Assert.Equal((AttendanceScanOutcome.Accepted, (string?)null, w.Lan.Id), (attempt.Outcome, attempt.ReasonCode, attempt.EmployeeId));
         Assert.Equal(result.Value.DistanceMeters, attempt.DistanceMeters);
-        Assert.Equal(AttendanceLocationRules.HashDevice("device-lan"), attempt.DeviceHash);
-        Assert.NotNull(attempt.Latitude);
+        Assert.Equal(w.Hasher.Hash("device-lan"), attempt.DeviceHash);
+        Assert.DoesNotContain("device-lan", attempt.DeviceHash);
+        Assert.Equal("z-lan", attempt.ZaloUserId);
+        Assert.Equal((10.0009m, 106.0000m), (attempt.Latitude, attempt.Longitude));
     }
 
     [Fact]
-    public async Task The_accuracy_of_the_session_position_widens_the_radius_but_never_by_more_than_100_metres()
+    public async Task A_zalo_session_with_no_accuracy_allows_the_gps_allowance_and_a_browser_session_its_own_accuracy_at_most_100_metres()
     {
+        var zalo = new World();
+        zalo.AddMember(zalo.Morning, null);
+        var inside = await Scan(Build(zalo), zalo, zalo.Morning, true, NorthOfOrigin(190), "d");
+
+        var zaloFar = new World();
+        zaloFar.AddMember(zaloFar.Morning, null);
+        var outside = await Scan(Build(zaloFar), zaloFar, zaloFar.Morning, true, NorthOfOrigin(210), "d");
+
         var near = new World();
         near.AddMember(near.Morning, null);
         near.SessionFor(near.Morning, true).AccuracyMeters = 80;
@@ -89,9 +114,26 @@ public sealed partial class PlanAttendanceSessionTests
         far.SessionFor(far.Morning, true).AccuracyMeters = 500;
         var refused = await Scan(Build(far), far, far.Morning, true, NorthOfOrigin(260), "d");
 
+        Assert.True(inside.IsSuccess);
+        Assert.Equal((AttendanceScanReasons.TooFar, 200), (Reason(outside.Error), outside.Error!.Details!["allowedMeters"]));
         Assert.True(accepted.IsSuccess);
-        Assert.Equal(AttendanceScanReasons.TooFar, Reason(refused.Error));
-        Assert.Equal(250, refused.Error!.Details!["allowedMeters"]);
+        Assert.Equal((AttendanceScanReasons.TooFar, 250), (Reason(refused.Error), refused.Error!.Details!["allowedMeters"]));
+    }
+
+    [Fact]
+    public async Task A_session_keeps_the_gps_allowance_of_the_settings_it_opened_with()
+    {
+        var w = new World();
+        w.AddMember(w.Morning, null);
+        w.Cooperative.AttendanceGpsAllowanceMeters = 0;
+        var service = Build(w);
+        var opened = await OpenAsync(service, w.Morning, "CheckIn", NorthOfOrigin(0));
+        w.Cooperative.AttendanceGpsAllowanceMeters = 100;
+
+        var scan = await Scan(service, w, w.Morning, true, NorthOfOrigin(160), "d");
+
+        Assert.Equal(0, opened.Value!.Session.GpsAllowanceMeters);
+        Assert.Equal((AttendanceScanReasons.TooFar, 150), (Reason(scan.Error), scan.Error!.Details!["allowedMeters"]));
     }
 
     [Fact]
@@ -181,6 +223,119 @@ public sealed partial class PlanAttendanceSessionTests
 
         Assert.Equal("Device ID", result.Error!.Details!["field"]);
         Assert.Empty(w.Sessions.Attempts);
+    }
+
+    // ---- The Zalo exchange, the binding of the token and the throttle ----
+
+    [Fact]
+    public async Task The_position_is_exchanged_with_zalo_once_and_before_the_transaction_and_the_zalo_user_is_kept()
+    {
+        var w = new World();
+        w.AddMember(w.Morning, null);
+
+        var accepted = await Scan(Build(w), w, w.Morning, checkIn: true, NorthOfOrigin(10), "d");
+        var tooFar = new World();
+        tooFar.AddMember(tooFar.Morning, null);
+        var refused = await Scan(Build(tooFar), tooFar, tooFar.Morning, checkIn: true, NorthOfOrigin(900), "d");
+
+        Assert.True(accepted.IsSuccess);
+        Assert.Equal((1, false), (w.ZaloLocationCalls, w.ZaloCalledInTransaction));
+        Assert.Equal((1, false), (tooFar.ZaloLocationCalls, tooFar.ZaloCalledInTransaction));
+        Assert.Equal("z-lan", Assert.Single(tooFar.Sessions.Attempts).ZaloUserId);
+        Assert.Equal(AttendanceScanReasons.TooFar, Reason(refused.Error));
+    }
+
+    [Fact]
+    public async Task An_employee_whose_account_is_not_linked_to_zalo_gets_no_position_and_is_asked_to_send_a_request()
+    {
+        var w = new World();
+        w.AddMember(w.Morning, null);
+        w.LanAccount.ZaloAccountId = null;
+
+        var result = await Scan(Build(w), w, w.Morning, checkIn: true, NorthOfOrigin(0), "d");
+
+        Assert.Equal(AttendanceScanReasons.LocationRequired, Reason(result.Error));
+        Assert.NotNull(Draft(result.Error));
+        Assert.Equal(0, w.ZaloLocationCalls);
+        Assert.Empty(w.Store.Attendance);
+        Assert.Null(Assert.Single(w.Sessions.Attempts).ZaloUserId);
+    }
+
+    [Fact]
+    public async Task An_access_token_of_another_zalo_user_is_not_taken_and_its_location_token_is_never_exchanged()
+    {
+        var w = new World();
+        w.AddMember(w.Morning, null);
+        var service = Build(w);
+        var session = w.SessionFor(w.Morning, true);
+        w.Codes["code"] = new PlanAttendanceCodeContent(w.Morning.Id, true, session.Id);
+
+        var result = await service.ScanAsync(new ScanPlanAttendance("code", "fake:z-bao", NorthOfOrigin(0), "d"), default);
+
+        Assert.Equal(AttendanceScanReasons.LocationRequired, Reason(result.Error));
+        Assert.Equal(0, w.ZaloLocationCalls);
+        Assert.Empty(w.Store.Attendance);
+    }
+
+    [Fact]
+    public async Task A_refusal_for_an_expired_code_or_a_closed_session_keeps_the_distance_of_a_member_and_none_for_a_stranger()
+    {
+        var w = new World();
+        w.AddMember(w.Morning, null);
+        var service = Build(w);
+        var session = w.SessionFor(w.Morning, true);
+        w.Codes["late"] = new PlanAttendanceCodeContent(w.Morning.Id, true, session.Id, Expired: true);
+        w.Codes["live"] = new PlanAttendanceCodeContent(w.Morning.Id, true, session.Id);
+
+        await service.ScanAsync(new ScanPlanAttendance("late", w.CallerToken, NorthOfOrigin(300), "d1"), default);
+        session.ClosedAt = w.Clock.GetUtcNow();
+        await service.ScanAsync(new ScanPlanAttendance("live", w.CallerToken, NorthOfOrigin(400), "d2"), default);
+        w.Caller = w.Bao;
+        await service.ScanAsync(new ScanPlanAttendance("live", w.CallerToken, NorthOfOrigin(500), "d3"), default);
+
+        var kept = w.Sessions.Attempts.OrderBy(a => a.At).ThenBy(a => a.DeviceHash).ToList();
+        Assert.Equal(3, kept.Count);
+        var late = kept.Single(a => a.ReasonCode == AttendanceScanReasons.CodeExpired);
+        var closed = kept.Single(a => a.ReasonCode == AttendanceScanReasons.SessionClosed && a.EmployeeId == w.Lan.Id);
+        var stranger = kept.Single(a => a.EmployeeId == w.Bao.Id);
+        Assert.InRange(late.DistanceMeters!.Value, 299, 301);
+        Assert.InRange(closed.DistanceMeters!.Value, 399, 401);
+        Assert.Null(stranger.DistanceMeters);
+    }
+
+    [Fact]
+    public async Task An_employee_over_the_scan_limit_is_refused_before_anything_is_looked_at_or_kept()
+    {
+        var w = new World();
+        w.AddMember(w.Morning, null);
+        w.Throttle.Denied = true;
+
+        var result = await Scan(Build(w), w, w.Morning, checkIn: true, NorthOfOrigin(0), "d");
+
+        Assert.Equal(ErrorKind.TooManyRequests, result.Error!.Kind);
+        Assert.Equal(0, w.ZaloLocationCalls);
+        Assert.Empty(w.Sessions.Attempts);
+        Assert.Empty(w.Store.Attendance);
+    }
+
+    [Fact]
+    public async Task The_scan_that_loses_the_race_for_a_device_is_rolled_back_and_its_refusal_is_kept()
+    {
+        var w = new World();
+        w.AddMember(w.Morning, null);
+        var service = Build(w);
+        // The save of the time goes through, the save of the scan hits the unique index of the device.
+        w.Unit.SkipBeforeFailure = 1;
+        w.Unit.FailNextSave = new DuplicateRecordException(new InvalidOperationException("unique index"));
+
+        var result = await Scan(service, w, w.Morning, checkIn: true, NorthOfOrigin(10), "shared");
+
+        Assert.Equal((ErrorKind.Conflict, AttendanceScanReasons.DeviceUsed), (result.Error!.Kind, Reason(result.Error)));
+        Assert.Empty(w.Store.Attendance);
+        var kept = Assert.Single(w.Sessions.Attempts);
+        Assert.Equal((AttendanceScanOutcome.Refused, AttendanceScanReasons.DeviceUsed), (kept.Outcome, kept.ReasonCode));
+        Assert.Equal(kept.Id, result.Error.Details!["scanAttemptId"]);
+        Assert.NotNull(Draft(result.Error));
     }
 
     // ---- The device rule ----
@@ -539,7 +694,7 @@ public sealed partial class PlanAttendanceSessionTests
         var evidence = member.CheckInEvidence!;
         Assert.Equal((true, "Zalo", "Chủ HTX"), (evidence.Accepted, evidence.LocationSource, evidence.SessionOpenedBy));
         Assert.InRange(evidence.DistanceMeters!.Value, 34, 36);
-        Assert.Equal(AttendanceLocationRules.DeviceLabel(AttendanceLocationRules.HashDevice("lan-phone")), evidence.DeviceLabel);
+        Assert.Equal(AttendanceLocationRules.DeviceLabel(w.Hasher.Hash("lan-phone")), evidence.DeviceLabel);
         Assert.False(member.Suspicious);
         Assert.Equal(AttendanceMethod.PlanCode, member.CheckInMethod);
         Assert.Null(member.CheckOutEvidence);

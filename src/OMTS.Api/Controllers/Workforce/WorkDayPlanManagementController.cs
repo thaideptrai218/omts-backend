@@ -4,6 +4,7 @@ using OMTS.Api.Common;
 using OMTS.Api.Filters;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
+using OMTS.Application.Features.Labor.Work;
 using OMTS.Application.Features.WorkDayPlans;
 
 namespace OMTS.Api.Controllers.Workforce;
@@ -17,7 +18,8 @@ namespace OMTS.Api.Controllers.Workforce;
 [Authorize]
 [Route("api/work-day-plans")]
 public sealed class WorkDayPlanManagementController(
-    WorkDayPlanCrudService plans, WorkDayPlanStaffingService staffing, WorkDayPlanOutsiderService outsiders, WorkDayPlanAttendanceService attendance) : ControllerBase
+    WorkDayPlanCrudService plans, WorkDayPlanStaffingService staffing, WorkDayPlanOutsiderService outsiders, WorkDayPlanAttendanceService attendance,
+    EmployeeRequestService employeeRequests) : ControllerBase
 {
     /// <summary>
     /// Điểm danh: a QR code for the open session of the plan for the check-in (<c>action=CheckIn</c>) or the check-out (<c>action=CheckOut</c>), for its people to scan in the Mini App. The person in charge of the
@@ -64,6 +66,15 @@ public sealed class WorkDayPlanManagementController(
     [ProducesResponseType<PlanAttendanceScanned>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ScanAttendance(ScanPlanAttendance request, CancellationToken cancellationToken) =>
         (await attendance.ScanAsync(request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// The request for a missed check-in or check-out the Mini App sends from a refused scan when it signed in with an account linked to an employee profile (no employee app token): the same body and answer as
+    /// <c>POST api/me/leave-requests</c> (<c>type</c>, <c>day</c>, <c>requestedTime</c>, <c>reason</c>, <c>clientOperationId</c>, <c>scanAttemptId</c> of the refusal). 403 for an account with no profile.
+    /// </summary>
+    [HttpPost("attendance-requests")]
+    [ProducesResponseType<EmployeeRequestView>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> SubmitAttendanceRequest(SubmitEmployeeRequest request, CancellationToken cancellationToken) =>
+        (await employeeRequests.SubmitAsync(request, cancellationToken)).ToActionResult(r => StatusCode(StatusCodes.Status201Created, r));
 
     /// <summary>The person in charge records the check-in of a confirmed person of the plan by hand (for one who cannot scan); optional body <c>reason</c>, required after a refused scan of the person; answers the plan.</summary>
     [HttpPost("{id:guid}/members/{memberId:guid}/check-in")]

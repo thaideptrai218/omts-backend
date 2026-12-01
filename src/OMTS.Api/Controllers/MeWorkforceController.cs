@@ -44,7 +44,7 @@ public sealed class MeWorkforceController(WorkQueryService queries, EmployeeRequ
         (await queries.MyQrCodeAsync(cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// LABOR-10.0: a request for leave (<c>from</c>, <c>to</c>) or for a missed check-in or check-out (<c>type</c>, <c>day</c>,
+    /// LABOR-10.0 (employee app token only; an account signed in to the Mini App sends a request from a refused scan to <c>POST api/work-day-plans/attendance-requests</c>): a request for leave (<c>from</c>, <c>to</c>) or for a missed check-in or check-out (<c>type</c>, <c>day</c>,
     /// <c>requestedTime</c>), with a reason. 409 MSG-GEN-02 names a request already awaiting review for the same days; 409 MSG-LABOR-25 a day
     /// of a finalized payroll. A retry with the same <c>clientOperationId</c> returns the request saved.
     /// </summary>

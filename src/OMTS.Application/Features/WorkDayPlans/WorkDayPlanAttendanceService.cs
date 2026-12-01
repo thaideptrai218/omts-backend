@@ -35,7 +35,9 @@ public sealed partial class WorkDayPlanAttendanceService(
     AttendanceLocationResolver location,
     IAccountRepository accounts,
     AuditLogService audit,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IAttendanceDeviceHasher deviceHasher,
+    IAttendanceScanThrottle throttle)
 {
     public const string CheckInAction = "CheckIn";
     public const string CheckOutAction = "CheckOut";
@@ -95,17 +97,23 @@ public sealed partial class WorkDayPlanAttendanceService(
 
     /// <summary>
     /// The caller scanned a code: the check-in or the check-out it stands for is recorded for the caller, who must be a confirmed person of its plan, while the session of the code is open and the caller is near enough to the
-    /// point of the session (the radius plus the accuracy of the position, with the position exchanged on the server from the Zalo token) on a device that has not recorded another person in the session. The caller is the
-    /// employee of the employee app token, or the employee profile linked to the account of the Mini App (Employee.AccountId); 403 for an account with no profile.
+    /// point of the session (the radius plus the accuracy of the position, or the GPS allowance when it has none; the position is exchanged on the server from the Zalo token of the Zalo user the caller account is linked
+    /// to) on a device that has not recorded another person in the session. The caller is the employee of the employee app token, or the employee profile linked to the account of the Mini App
+    /// (Employee.AccountId); 403 for an account with no profile; 429 after too many scans in a minute.
     /// 400 MSG-LABOR-13 on QR code for a code that is not genuine or has expired, 400 on Device ID without a device, on Plan member for a person not confirmed on the plan; 409 MSG-GEN-09 with a <c>reasonCode</c>:
-    /// <c>LOCATION_REQUIRED</c>, <c>TOO_FAR</c> (with <c>distanceMeters</c>), <c>DEVICE_USED</c>, <c>SESSION_CLOSED</c>, and <c>STILL_CHECKED_IN</c>, <c>WRONG_PLAN</c> as LABOR-04 answers. A refusal kept with the scan carries
-    /// <c>scanAttemptId</c> and a <c>requestDraft</c> the Mini App turns into a request for the time (<see cref="AttendanceRequestDraft"/>). 503 when Zalo does not answer.
+    /// <c>LOCATION_REQUIRED</c> (also for an account with no Zalo link), <c>TOO_FAR</c> (with <c>distanceMeters</c>), <c>DEVICE_USED</c>, <c>SESSION_CLOSED</c>, and <c>STILL_CHECKED_IN</c>, <c>WRONG_PLAN</c> as LABOR-04 answers.
+    /// A refusal kept with the scan carries <c>scanAttemptId</c> and a <c>requestDraft</c> the Mini App turns into a request for the time (<see cref="AttendanceRequestDraft"/>). 503 when Zalo does not answer.
     /// </summary>
     public async Task<Result<PlanAttendanceScanned>> ScanAsync(ScanPlanAttendance entry, CancellationToken cancellationToken)
     {
         if (await CallerEmployeeAsync(cancellationToken) is not { } employeeId)
         {
             return AppError.Forbidden;
+        }
+
+        if (!throttle.TryAcquire(employeeId))
+        {
+            return new AppError(ErrorKind.TooManyRequests, UserMessages.TooManyRequests);
         }
 
         if (codes.Read(entry.Code) is not { } content || await plans.GetForEditAsync(content.PlanId, cancellationToken) is not { } plan
@@ -125,28 +133,63 @@ public sealed partial class WorkDayPlanAttendanceService(
             return AppError.Invalid(DeviceField);
         }
 
-        var scan = new ScanInput(employeeId, plan, session, content, entry, AttendanceLocationRules.HashDevice(deviceId));
+        // The position is exchanged with Zalo here, once and before the transaction: the token works once, and a transaction must not wait for a call to another service. The position of a member is
+        // looked for whatever becomes of the scan, so a refusal (a code that expired, a session that closed) keeps the distance too.
+        var member = plan.Members.FirstOrDefault(m => m.EmployeeId == employeeId && m.IsConfirmed);
+        var assignment = await AssignmentOfAsync(member, cancellationToken);
+        var resolved = assignment is null ? null : await ResolveLocationAsync(employeeId, entry, cancellationToken);
+        var scan = new ScanInput(employeeId, plan, session, content, assignment, resolved, deviceHasher.Hash(deviceId));
         var outcome = await unitOfWork.ExecuteInTransactionAsync(() => ScanCoreAsync(scan, cancellationToken), result => result.Commit, cancellationToken);
+        if (outcome.KeepAfterRollback is { } lost)
+        {
+            // The transaction is rolled back with the time of the scan that lost the race for the device; the refusal is kept on its own.
+            sessions.Add(lost);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
         return outcome.Result;
     }
 
-    private sealed record ScanInput(Guid EmployeeId, WorkDayPlan Plan, AttendanceSession Session, PlanAttendanceCodeContent Content, ScanPlanAttendance Entry, string DeviceHash);
+    private sealed record ScanInput(
+        Guid EmployeeId, WorkDayPlan Plan, AttendanceSession Session, PlanAttendanceCodeContent Content, WorkAssignment? Assignment, ResolvedLocation? Location, string DeviceHash);
 
-    /// <summary>The answer of a scan and whether what it saved (a refused scan is saved, to be read later) is committed.</summary>
-    private sealed record ScanOutcome(Result<PlanAttendanceScanned> Result, bool Commit);
+    /// <summary>The answer of a scan and whether what it saved (a refused scan is saved, to be read later) is committed; <paramref name="KeepAfterRollback"/> is a refusal to save once the transaction was rolled back.</summary>
+    private sealed record ScanOutcome(Result<PlanAttendanceScanned> Result, bool Commit, AttendanceScanAttempt? KeepAfterRollback = null);
 
     /// <summary>Why the position of a scan is not good enough: <paramref name="Reason"/> is the code kept with the scan, null when nothing is kept (Zalo did not answer).</summary>
     private sealed record LocationRefusal(string? Reason, AppError Error);
 
+    /// <summary>The position of the scan from its Zalo tokens; the caller account must be linked to Zalo (see <see cref="AttendanceLocationResolver"/>).</summary>
+    private async Task<ResolvedLocation> ResolveLocationAsync(Guid employeeId, ScanPlanAttendance entry, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(entry.ZaloAccessToken) || string.IsNullOrWhiteSpace(entry.LocationToken))
+        {
+            return ResolvedLocation.Missing;
+        }
+
+        var accountId = (await employees.GetByIdAsync(employeeId, cancellationToken))?.AccountId;
+        return await location.ResolveAsync(accountId, entry.ZaloAccessToken, entry.LocationToken, cancellationToken);
+    }
+
     private async Task<ScanOutcome> ScanCoreAsync(ScanInput scan, CancellationToken cancellationToken)
     {
-        var (employeeId, plan, session, content, _, deviceHash) = scan;
+        var (employeeId, plan, session, content, assignment, resolved, deviceHash) = scan;
         var now = timeProvider.GetUtcNow();
         var attempt = new AttendanceScanAttempt
         {
             SessionId = session.Id, WorkDayPlanId = plan.Id, IsCheckIn = session.IsCheckIn, Date = plan.WorkDate, EmployeeId = employeeId, At = now, DeviceHash = deviceHash,
-            Outcome = AttendanceScanOutcome.Refused,
+            Outcome = AttendanceScanOutcome.Refused, ZaloUserId = resolved?.ZaloUserId,
         };
+        if (resolved is { Status: ResolvedLocationStatus.Found })
+        {
+            // The distance is worked out from the exact positions; only a rounded position is kept.
+            if (session.OriginLatitude is { } originLat && session.OriginLongitude is { } originLng)
+            {
+                attempt.DistanceMeters = AttendanceLocationRules.DistanceMeters(originLat, originLng, resolved.Latitude, resolved.Longitude);
+            }
+
+            (attempt.Latitude, attempt.Longitude) = (AttendanceLocationRules.RoundCoordinate(resolved.Latitude), AttendanceLocationRules.RoundCoordinate(resolved.Longitude));
+        }
 
         if (content.Expired)
         {
@@ -158,14 +201,13 @@ public sealed partial class WorkDayPlanAttendanceService(
             return await RefuseAsync(attempt, AttendanceScanReasons.SessionClosed, WithRefusal(SessionEnded(plan, session), attempt, plan, AttendanceScanReasons.SessionClosed), cancellationToken);
         }
 
-        var member = plan.Members.FirstOrDefault(m => m.EmployeeId == employeeId && m.IsConfirmed);
-        if (await AssignmentOfAsync(member, cancellationToken) is not { } assignment)
+        if (assignment is null)
         {
             // Someone who is not on the plan has no cell on the sheet to mark and nothing to ask for: the scan is kept, the answer is the one of old.
             return await RefuseAsync(attempt, AttendanceScanReasons.NotMember, AppError.Invalid(MemberField, "You are not a confirmed person of this work-day plan."), cancellationToken);
         }
 
-        if (await LocateAsync(scan, attempt, cancellationToken) is { } failed)
+        if (Locate(session, resolved!, attempt) is { } failed)
         {
             return failed.Reason is null
                 ? new ScanOutcome(failed.Error, Commit: false)
@@ -197,9 +239,15 @@ public sealed partial class WorkDayPlanAttendanceService(
         }
         catch (DuplicateRecordException)
         {
-            // Two scans from one device reached the database together and the other recorded first: nothing of this one stays.
+            // Two scans from one device reached the database together and the other recorded first: nothing of this one stays but the refusal, which is saved after the rollback.
             unitOfWork.DiscardChanges();
-            return new ScanOutcome(DeviceUsed(), Commit: false);
+            var lost = new AttendanceScanAttempt
+            {
+                SessionId = attempt.SessionId, WorkDayPlanId = attempt.WorkDayPlanId, IsCheckIn = attempt.IsCheckIn, Date = attempt.Date, EmployeeId = attempt.EmployeeId, At = attempt.At,
+                Latitude = attempt.Latitude, Longitude = attempt.Longitude, DistanceMeters = attempt.DistanceMeters, DeviceHash = attempt.DeviceHash, ZaloUserId = attempt.ZaloUserId,
+                Outcome = AttendanceScanOutcome.Refused, ReasonCode = AttendanceScanReasons.DeviceUsed,
+            };
+            return new ScanOutcome(WithRefusal(DeviceUsed(), lost, plan, AttendanceScanReasons.DeviceUsed), Commit: false, lost);
         }
 
         var (attendance, message, recordedAt) = recorded.Value!;
@@ -209,23 +257,11 @@ public sealed partial class WorkDayPlanAttendanceService(
     }
 
     /// <summary>
-    /// The position of the scan, and its distance to the point of the session, put on <paramref name="attempt"/>. The refusal when the session needs the position and it is missing or too far; null when the scan may go on.
+    /// The refusal when the session needs the position of the scan and it is missing (no Zalo link, a token that is not the linked user's, none sent) or too far from the point of the session; null when the scan
+    /// may go on. A position Zalo could not give because it did not answer is a service error, nothing is kept.
     /// </summary>
-    private async Task<LocationRefusal?> LocateAsync(ScanInput scan, AttendanceScanAttempt attempt, CancellationToken cancellationToken)
+    private static LocationRefusal? Locate(AttendanceSession session, ResolvedLocation resolved, AttendanceScanAttempt attempt)
     {
-        var (employeeId, _, session, _, entry, _) = scan;
-        var hasTokens = !string.IsNullOrWhiteSpace(entry.ZaloAccessToken) && !string.IsNullOrWhiteSpace(entry.LocationToken);
-        var accountId = hasTokens ? (await employees.GetByIdAsync(employeeId, cancellationToken))?.AccountId : null;
-        var resolved = await location.ResolveAsync(accountId, entry.ZaloAccessToken, entry.LocationToken, requireLink: false, cancellationToken);
-        if (resolved.Status == ResolvedLocationStatus.Found)
-        {
-            (attempt.Latitude, attempt.Longitude) = (resolved.Latitude, resolved.Longitude);
-            if (session.OriginLatitude is { } originLat && session.OriginLongitude is { } originLng)
-            {
-                attempt.DistanceMeters = AttendanceLocationRules.DistanceMeters(originLat, originLng, resolved.Latitude, resolved.Longitude);
-            }
-        }
-
         // A session that did not need the position keeps it as evidence when the scan gave one.
         if (!session.RequireLocation)
         {
@@ -245,9 +281,9 @@ public sealed partial class WorkDayPlanAttendanceService(
                     "Không lấy được vị trí của bạn. Hãy bật định vị cho Zalo rồi quét lại, hoặc gửi yêu cầu chấm công.", AttendanceScanReasons.LocationRequired));
         }
 
-        if (attempt.DistanceMeters is { } distance && !AttendanceLocationRules.IsWithin(distance, session.RadiusMeters, session.AccuracyMeters))
+        if (attempt.DistanceMeters is { } distance && !AttendanceLocationRules.IsWithin(distance, session.RadiusMeters, session.AccuracyMeters, session.GpsAllowanceMeters))
         {
-            var allowed = AttendanceLocationRules.AllowedMeters(session.RadiusMeters, session.AccuracyMeters);
+            var allowed = AttendanceLocationRules.AllowedMeters(session.RadiusMeters, session.AccuracyMeters, session.GpsAllowanceMeters);
             return new LocationRefusal(
                 AttendanceScanReasons.TooFar,
                 WorkDayPlanStaffingService.Refused(

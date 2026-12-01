@@ -37,7 +37,8 @@ internal sealed class CooperativeConfiguration : IEntityTypeConfiguration<Cooper
             t.HasCheckConstraint("CK_Cooperative_AverageKgPerCage", "[AverageKgPerCage] > 0");
             t.HasCheckConstraint("CK_Cooperative_DaysBeforeAutoClose", "[DaysBeforeAutoClose] >= 1");
             t.HasCheckConstraint("CK_Cooperative_AttendanceRadiusMeters", "[AttendanceRadiusMeters] BETWEEN 10 AND 5000");
-            t.HasCheckConstraint("CK_Cooperative_AttendanceSessionMinutes", "[AttendanceSessionMinutes] BETWEEN 1 AND 240");
+            t.HasCheckConstraint("CK_Cooperative_AttendanceGpsAllowanceMeters", "[AttendanceGpsAllowanceMeters] BETWEEN 0 AND 100");
+            t.HasCheckConstraint("CK_Cooperative_AttendanceSessionMinutes", "[AttendanceSessionMinutes] BETWEEN 1 AND 239");
         });
 
         // The account the VietQR codes pay into is a Bank account of the cash book; the cash book cannot lose it while it is chosen.
