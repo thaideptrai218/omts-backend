@@ -77,7 +77,7 @@ public sealed class PayrollService(
         var paid = figures.Where(f => f.OnSheet).ToList();
         if (paid.Count == 0)
         {
-            return AppError.Invalid("Period", "Kỳ này chưa có nhân viên nào có lương hoặc giờ công.");
+            return NobodyOnSheet(figures, data);
         }
 
         // An employee who already belongs to another live sheet of an overlapping period is left out; the sheet is refused only when nobody is left.
@@ -279,6 +279,58 @@ public sealed class PayrollService(
 
         var data = await work.LoadAsync(sheet.PeriodStart, sheet.PeriodEnd, ids, cancellationToken);
         return data.Employees.Where(e => Covers(sheet.Scope, e, sheet.PeriodEnd)).Select(e => PayrollCalculator.Calculate(e, sheet.PeriodStart, sheet.PeriodEnd, sheet.PeriodType, data)).ToList();
+    }
+
+    /// <summary>
+    /// 400 on <c>Period</c> when nobody in the period has pay: says per employee why (work with no rate, a time missing, hours too short to count), in <c>hint</c> as sentences and in <c>items</c> as data
+    /// (<see cref="PayrollWarning"/>), instead of "no employee has pay or hours". Employees with no records in the period are not named; with none at all the plain sentence stays.
+    /// </summary>
+    internal static AppError NobodyOnSheet(IReadOnlyList<SlipFigures> figures, PayrollWorkData data)
+    {
+        var reasons = new List<string>();
+        var items = new List<PayrollWarning>();
+        foreach (var f in figures.OrderBy(f => f.Employee.FullName, StringComparer.CurrentCultureIgnoreCase))
+        {
+            var parts = new List<string>();
+            var warnings = PayrollSlipDays.WarningsOf(f);
+            var salary = f.SalaryType switch { SalaryType.PerShift => "Theo công", SalaryType.Hourly => "Theo giờ", _ => "Cố định" };
+            foreach (var shift in new[] { true, false })
+            {
+                var unrated = f.UnratedDays.Where(u => (u.Kind != PayLineKind.Hourly) == shift).ToList();
+                if (unrated.Count > 0)
+                {
+                    var jobs = string.Join(", ", unrated.Select(u => u.JobName).Distinct());
+                    parts.Add($"{unrated.Select(u => u.Day).Distinct().Count()} ngày {(shift ? "công" : "giờ")} nhưng {jobs} chưa có đơn giá {(shift ? "công" : "giờ")} (lương {salary})");
+                }
+            }
+
+            if (f.IncompleteDays.Count > 0)
+            {
+                parts.Add($"{f.IncompleteDays.Count} ngày chấm công thiếu giờ vào hoặc ra ({PayrollSlipDays.DatesText(f.IncompleteDays)})");
+            }
+
+            var items1 = warnings.ToList();
+            if (parts.Count == 0 && data.Attendances.Any(a => a.EmployeeId == f.Employee.Id && a.IsComplete))
+            {
+                parts.Add("các ngày làm chưa đủ giờ để tính công");
+                items1.Add(new PayrollWarning("BelowThreshold", f.Employee.Id, f.Employee.FullName, [], null, $"{f.Employee.FullName}: các ngày làm chưa đủ giờ để tính công"));
+            }
+
+            if (parts.Count > 0)
+            {
+                reasons.Add($"{f.Employee.FullName}: {string.Join("; ", parts)}");
+                items.AddRange(items1);
+            }
+        }
+
+        if (reasons.Count == 0)
+        {
+            return AppError.Invalid("Period", "Kỳ này chưa có nhân viên nào có lương hoặc giờ công.");
+        }
+
+        const int shown = 8;
+        var hint = $"Kỳ này chưa có nhân viên nào có lương: {string.Join(". ", reasons.Take(shown))}{(reasons.Count > shown ? $". Và {reasons.Count - shown} nhân viên khác." : ".")}";
+        return new AppError(ErrorKind.Validation, UserMessages.Invalid("Period"), new Dictionary<string, object?> { ["field"] = "Period", ["hint"] = hint, ["items"] = items });
     }
 
     /// <summary>Whether a sheet of this scope covers the employee: the Staff and SeasonalWorker scopes follow the employee type on the last day of the period; All and Selected are narrowed when the employees are loaded.</summary>

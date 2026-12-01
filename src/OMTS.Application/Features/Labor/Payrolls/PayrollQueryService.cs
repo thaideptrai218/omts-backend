@@ -110,13 +110,31 @@ public sealed class PayrollQueryService(
             ? (await accounts.GetDisplayNamesAsync([finalizerId], cancellationToken)).GetValueOrDefault(finalizerId)
             : null;
         var staff = await StaffOnAsync(raw.Slips.Select(s => s.EmployeeId).ToList(), raw.To, cancellationToken);
-        var slips = raw.Slips.Select(s => Slip(s, staff.Contains(s.EmployeeId))).ToList();
+        var warnings = await WarningsAsync(raw, cancellationToken);
+        var slips = raw.Slips.Select(s => Slip(s, staff.Contains(s.EmployeeId), warnings.GetValueOrDefault(s.EmployeeId) ?? [])).ToList();
         var total = slips.Sum(s => s.Net);
         var paid = slips.Sum(s => s.Paid);
         return new PayrollSheetDetail(
             raw.Id, raw.Code, PayrollRules.NameOf(raw.PeriodType, raw.From, raw.To), raw.PeriodType, raw.From, raw.To, raw.Scope, PayrollRules.StatusOf(raw.StatusId),
             raw.ExpenseMonth, raw.Note, createdBy, raw.CreatedAt, total, paid, total - paid, slips, createdBy, slips.Count, raw.UpdatedAt ?? raw.CreatedAt, finalizedBy, raw.FinalizedAt,
-            await LeftOutAsync(raw, cancellationToken));
+            await LeftOutAsync(raw, cancellationToken), slips.SelectMany(s => s.Warnings ?? []).ToList());
+    }
+
+    /// <summary>
+    /// What is not whole yet in the pay of each employee of a sheet that can still change (Provisional): worked out from the records as they are now, with the rules of the calculation, so the sheet can say before
+    /// it is finalized which employee lacks a salary setup, a rate or a time. A Finalized or Cancelled sheet has none.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, IReadOnlyList<PayrollWarning>>> WarningsAsync(PayrollDetailRaw raw, CancellationToken cancellationToken)
+    {
+        if (raw.StatusId is StatusIds.Payroll.Finalized or StatusIds.Payroll.Cancelled || raw.Slips.Count == 0)
+        {
+            return new Dictionary<Guid, IReadOnlyList<PayrollWarning>>();
+        }
+
+        var data = await workReader.LoadAsync(raw.From, raw.To, raw.Slips.Select(s => s.EmployeeId).ToList(), cancellationToken);
+        return data.Employees
+            .Select(e => PayrollCalculator.Calculate(e, raw.From, raw.To, raw.PeriodType, data))
+            .ToDictionary(f => f.Employee.Id, f => PayrollSlipDays.WarningsOf(f));
     }
 
     /// <summary>
@@ -160,13 +178,13 @@ public sealed class PayrollQueryService(
             ? new HashSet<Guid>()
             : (await workReader.GetEmployeesAsync(employeeIds, cancellationToken)).Where(e => WorkRules.TypeOn(e, day) == EmployeeType.Staff).Select(e => e.Id).ToHashSet();
 
-    private static PayrollSlipRow Slip(PayrollSlipRaw s, bool allowsAdjustments)
+    private static PayrollSlipRow Slip(PayrollSlipRaw s, bool allowsAdjustments, IReadOnlyList<PayrollWarning>? warnings = null)
     {
         var income = s.MainPay + s.ShiftPay + s.Bonus - s.ManualDeduction;
         var net = income - s.Deduction;
         return new PayrollSlipRow(
             s.Id, s.Code, s.EmployeeId, s.EmployeeCode ?? string.Empty, s.EmployeeName, s.SalaryType, s.Hours, s.Shifts, s.HourlyRateNote, s.MainPay, s.ShiftPay, s.Bonus, s.ManualDeduction,
-            s.Deduction, income, net, s.Paid, net - s.Paid, s.Adjustments.Select(a => new SlipAdjustmentView(a.Kind, a.Amount, a.Reason)).ToList(), allowsAdjustments);
+            s.Deduction, income, net, s.Paid, net - s.Paid, s.Adjustments.Select(a => new SlipAdjustmentView(a.Kind, a.Amount, a.Reason)).ToList(), allowsAdjustments, warnings);
     }
 
     public async Task<Result<PayrollSlipDetail>> GetSlipAsync(Guid slipId, CancellationToken cancellationToken)
@@ -180,22 +198,26 @@ public sealed class PayrollQueryService(
         var slip = Slip(raw.Slip, (await StaffOnAsync([raw.Slip.EmployeeId], raw.To, cancellationToken)).Contains(raw.Slip.EmployeeId));
         var jobs = raw.Jobs.Select(j => new PayrollSlipJobLine(j.JobName, j.Hours, j.HourlyRate, j.Amount, j.Kind, j.Shifts, j.ShiftRate)).ToList();
         var fixedPay = slip.MainPay - jobs.Where(j => j.Kind != PayLineKind.FieldShift).Sum(j => j.Amount);
+        var (attendance, days) = await AttendanceAsync(slip.EmployeeId, raw.From, raw.To, raw.PeriodType, cancellationToken);
         return new PayrollSlipDetail(
             slip.Id, slip.Code, raw.PayrollId, raw.PayrollCode, slip.EmployeeId, slip.EmployeeName, raw.From, raw.To, slip.Hours, slip.MainPay, slip.Bonus, slip.AdvanceDeduction,
             slip.Income, slip.Net, slip.Paid, slip.Outstanding, PayrollRules.StatusOf(raw.StatusId), jobs,
             raw.Payments.Select(p => new PayrollSlipPayment(p.Id, p.VoucherCode, p.PaidAt, p.Method, p.Amount, p.Kind, p.Cancelled ? "Cancelled" : "Recorded")).ToList(),
-            await AttendanceAsync(slip.EmployeeId, raw.From, raw.To, raw.PeriodType, cancellationToken), slip.EmployeeCode,
-            slip.SalaryType, slip.Shifts, slip.ShiftPay, slip.ManualDeduction, Math.Max(fixedPay, 0), slip.Adjustments, slip.AllowsAdjustments);
+            attendance, slip.EmployeeCode,
+            slip.SalaryType, slip.Shifts, slip.ShiftPay, slip.ManualDeduction, Math.Max(fixedPay, 0), slip.Adjustments, slip.AllowsAdjustments, days);
     }
 
-    /// <summary>The days the employee was paid for in the period, one row per day and job type, as the payroll counts them (<see cref="PayrollCalculator"/>); a day without a complete record has none.</summary>
-    private async Task<IReadOnlyList<PayrollSlipAttendanceDay>> AttendanceAsync(
+    /// <summary>
+    /// The days the employee was paid for in the period, one row per day and job type, as the payroll counts them (<see cref="PayrollCalculator"/>); a day without a complete record has none. And every day of the
+    /// period with its status (<see cref="PayrollSlipDays"/>), whether it was paid or not.
+    /// </summary>
+    private async Task<(IReadOnlyList<PayrollSlipAttendanceDay> Attendance, IReadOnlyList<PayrollSlipDay> Days)> AttendanceAsync(
         Guid employeeId, DateOnly from, DateOnly to, PayrollPeriodType periodType, CancellationToken cancellationToken)
     {
         var data = await workReader.LoadAsync(from, to, [employeeId], cancellationToken);
         if (data.Employees.Count == 0)
         {
-            return [];
+            return ([], []);
         }
 
         var figures = PayrollCalculator.Calculate(data.Employees[0], from, to, periodType, data);
@@ -222,7 +244,7 @@ public sealed class PayrollQueryService(
                 paid.Kind, paid.Shifts, hourly ? 0 : paid.Rate));
         }
 
-        return days;
+        return (days, PayrollSlipDays.Build(data.Employees[0], from, to, figures, data, raftCodes));
     }
 
     /// <summary>The payslips of one employee, with what is owed on the Finalized ones and the advances not deducted yet (404 for an employee that does not exist).</summary>

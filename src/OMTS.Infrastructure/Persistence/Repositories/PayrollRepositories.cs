@@ -93,7 +93,11 @@ internal sealed class PayrollWorkReader(OmtsDbContext db) : IPayrollWorkReader
         var jobIds = assignments.Select(w => w.JobTypeId).Distinct().ToList();
         var jobTypes = await db.JobTypes.AsNoTracking().Include(j => j.Rates).Include(j => j.ShiftRates).AsSplitQuery().Where(j => jobIds.Contains(j.Id)).ToDictionaryAsync(j => j.Id, cancellationToken);
         var settings = await db.AttendanceSettingsVersions.AsNoTracking().Include(v => v.Tiers).AsSplitQuery().ToListAsync(cancellationToken);
-        return new PayrollWorkData(employees, attendances, assignments, settings, jobTypes);
+        var absences = await db.AttendanceAbsences.AsNoTracking().Where(a => a.Date >= from && a.Date <= to && ids.Contains(a.EmployeeId)).ToListAsync(cancellationToken);
+        var leaves = await db.EmployeeRequests.AsNoTracking()
+            .Where(r => ids.Contains(r.EmployeeId) && r.Type == EmployeeRequestType.Leave && r.StatusId == StatusIds.EmployeeRequest.Approved && r.FromDate <= to && r.ToDate >= from)
+            .ToListAsync(cancellationToken);
+        return new PayrollWorkData(employees, attendances, assignments, settings, jobTypes, absences, leaves);
     }
 
     public async Task<IReadOnlyList<Employee>> GetEmployeesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>

@@ -39,12 +39,16 @@ public interface IPayrollSheetRepository
 /// <param name="Assignments">The job periods of those employees in the period, with their job type.</param>
 /// <param name="Settings">Every version of the attendance settings.</param>
 /// <param name="JobTypes">The job types of the assignments, with their hourly and shift rates.</param>
+/// <param name="Absences">The absences marked on the attendance sheet for those employees in the period (they explain a day of the payslip; they change no pay).</param>
+/// <param name="Leaves">The approved leave requests of those employees that touch the period.</param>
 public sealed record PayrollWorkData(
     IReadOnlyList<Employee> Employees,
     IReadOnlyList<Attendance> Attendances,
     IReadOnlyList<WorkAssignment> Assignments,
     IReadOnlyList<AttendanceSettingsVersion> Settings,
-    IReadOnlyDictionary<Guid, JobType> JobTypes);
+    IReadOnlyDictionary<Guid, JobType> JobTypes,
+    IReadOnlyList<AttendanceAbsence>? Absences = null,
+    IReadOnlyList<EmployeeRequest>? Leaves = null);
 
 /// <summary>The records a payroll is calculated from, and the requests that stop it being finalized.</summary>
 public interface IPayrollWorkReader
