@@ -7,7 +7,8 @@ namespace OMTS.Domain.Entities.Sales;
 
 /// <summary>
 /// A quality problem a trader reports in the app on one sales invoice (CLAIM-01, BR-CLAIM-01). It is on the whole invoice and records no kg. The Cooperative Owner responds once
-/// (CLAIM-02, BR-CLAIM-02): a rejection, or an offer of a return or a price cut that the trader accepts or declines (PM answer 12/11). The offer itself changes neither the invoice nor the customer debt; the
+/// (CLAIM-02, BR-CLAIM-02): a rejection, or an acceptance that leaves the trader to choose a return or ask for a price cut; a price cut goes back and forth (<see cref="Rounds"/>) until one side agrees to the
+/// amount of the other (BF-05.1, decision of 01/12/2026). The offer itself changes neither the invoice nor the customer debt; the
 /// return (<see cref="SalesReturn.QualityClaimId"/>) or the price adjustment (<see cref="SalesPriceAdjustment.ClaimId"/>) that carries out an accepted offer links back to the claim and moves it from
 /// Accepted to Resolved; cancelling it moves the claim back to Accepted.
 /// </summary>
@@ -32,7 +33,7 @@ public class QualityClaim : AuditableEntity, IHasStatus
 
     public ICollection<QualityClaimPhoto> Photos { get; set; } = [];
 
-    /// <summary>What the Owner proposed (BR-CLAIM-02); set from Offer made on, null when the Owner rejected the claim.</summary>
+    /// <summary>The offer that stands now: the Owner's suggestion (null when the Owner leaves the choice to the trader), the price cut the trader asked for, or the one agreed. Null when rejected.</summary>
     public QualityClaimOffer? Offer { get; set; }
 
     /// <summary>The amount of a price cut offer, its own field (PM answer 12/11): required when <see cref="Offer"/> is a price cut, above 0 and at most the invoice total; null for a return.</summary>
@@ -44,7 +45,7 @@ public class QualityClaim : AuditableEntity, IHasStatus
     public DateTimeOffset? RespondedAt { get; set; }
     public Guid? RespondedByAccountId { get; set; }
 
-    /// <summary>When the trader accepted or declined the offer (null before).</summary>
+    /// <summary>When the trader last answered: chose a return, asked for a price cut, accepted or declined (null before).</summary>
     public DateTimeOffset? AnsweredAt { get; set; }
 
     /// <summary>The optional note of the trader with their answer.</summary>
@@ -52,6 +53,9 @@ public class QualityClaim : AuditableEntity, IHasStatus
 
     public int StatusId { get; set; } = StatusIds.QualityClaim.AwaitingResponse;
     public Status Status { get; set; } = null!;
+
+    /// <summary>The moves after the acceptance, in order (BF-05.1).</summary>
+    public ICollection<QualityClaimRound> Rounds { get; set; } = [];
 }
 
 /// <summary>One photo of a claim (at least one, at most <see cref="QualityClaim.MaxPhotos"/>), seen only by the trader who sent it and the staff (BR-CLAIM-01).</summary>

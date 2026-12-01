@@ -38,7 +38,7 @@ public class QualityClaimRespondTests
     private static List<Notification> Rows(IEnumerable<Notification> rows, string type) => rows.OfType(type).ToList();
 
     [Fact]
-    public async Task Accepting_records_the_offer_tells_the_trader_by_push_and_sms_and_changes_neither_invoice_nor_debt()
+    public async Task Accepting_leaves_the_choice_to_the_trader_tells_them_by_push_and_sms_and_changes_neither_invoice_nor_debt()
     {
         using var api = new QualityClaimApiFactory();
         var c = await ClaimedAsync(api);
@@ -49,13 +49,13 @@ public class QualityClaimRespondTests
         var answer = await (await c.Owner.AcceptClaimAsync(c.Id, c.RowVersion, "PriceCutWholeInvoice", "Giam 10%")).ReadAsync(HttpStatusCode.OK);
 
         Assert.Equal((StatusIds.QualityClaim.OfferMade, "Offer made"), (answer.GetProperty("statusId").GetInt32(), answer.Text("status")));
-        Assert.Equal(QualityClaimOffer.PriceCutWholeInvoice, answer.ReadOffer());
+        Assert.Null(answer.ReadOffer()); // BF-05.1: the Owner only accepts, the offer of an older client is not kept
         Assert.Equal("Giam 10%", answer.GetProperty("response").Text("note"));
 
         var rows = await api.NotificationRowsAsync(c.Id);
         var inApp = Assert.Single(Rows(rows.InList(), NotificationTypes.QualityClaimResponse));
         Assert.Equal(("MSG-CLAIM-02", c.World.Trader.Account.Id, c.Claim.Text("code")), (inApp.MessageCode, inApp.RecipientAccountId, inApp.RelatedRecordCode));
-        Assert.Contains("is accepted: the cooperative offers a price cut of 30,000 VND on the whole invoice", inApp.Body);
+        Assert.Contains("is accepted: choose a return of all the goods or ask for a price cut of up to half the invoice in the app", inApp.Body);
         Assert.Contains("Giam 10%", inApp.Body);
         var sending = Assert.Single(rows.Sendings());
         Assert.Equal((StatusIds.MessageDelivery.Sent, profile.PhoneNumber), (sending.DeliveryStatusId, sending.PhoneNumber));
@@ -75,7 +75,7 @@ public class QualityClaimRespondTests
         var c = await ClaimedAsync(api);
 
         Assert.Contains("Note", await (await c.Owner.RejectClaimAsync(c.Id, c.RowVersion, note: null)).InvalidFieldsAsync());
-        Assert.Contains("Offer", await (await c.Owner.PostAsJsonAsync($"/api/quality-claims/{c.Id}/accept", new { note = "x", rowVersion = c.RowVersion })).InvalidFieldsAsync());
+        Assert.Contains("Note", await (await c.Owner.PostAsJsonAsync($"/api/quality-claims/{c.Id}/accept", new { note = new string('x', 1001), rowVersion = c.RowVersion })).InvalidFieldsAsync());
 
         var answer = await (await c.Owner.RejectClaimAsync(c.Id, c.RowVersion)).ReadAsync(HttpStatusCode.OK);
         Assert.Equal(StatusIds.QualityClaim.Rejected, answer.GetProperty("statusId").GetInt32());

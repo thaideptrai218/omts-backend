@@ -12,14 +12,19 @@ internal sealed class QualityClaimRepository(OmtsDbContext db) : IQualityClaimRe
 {
     public void Add(QualityClaim claim) => db.QualityClaims.Add(claim);
 
+    public void AddRound(QualityClaimRound round) => db.QualityClaimRounds.Add(round);
+
     public Task<bool> HasAwaitingAsync(Guid invoiceId, CancellationToken cancellationToken) =>
-        db.QualityClaims.AnyAsync(c => c.InvoiceId == invoiceId && (c.StatusId == StatusIds.QualityClaim.AwaitingResponse || c.StatusId == StatusIds.QualityClaim.OfferMade), cancellationToken);
+        db.QualityClaims.AnyAsync(
+            c => c.InvoiceId == invoiceId
+                && (c.StatusId == StatusIds.QualityClaim.AwaitingResponse || c.StatusId == StatusIds.QualityClaim.OfferMade || c.StatusId == StatusIds.QualityClaim.PriceCutRequested),
+            cancellationToken);
 
     public Task<QualityClaim?> GetAwaitingForUpdateAsync(Guid invoiceId, CancellationToken cancellationToken) =>
         db.QualityClaims.FirstOrDefaultAsync(c => c.InvoiceId == invoiceId && c.StatusId == StatusIds.QualityClaim.AwaitingResponse, cancellationToken);
 
     public Task<QualityClaim?> GetForEditAsync(Guid claimId, CancellationToken cancellationToken) =>
-        db.QualityClaims.Include(c => c.Customer).Include(c => c.Invoice).FirstOrDefaultAsync(c => c.Id == claimId, cancellationToken);
+        db.QualityClaims.Include(c => c.Customer).Include(c => c.Invoice).Include(c => c.Rounds).FirstOrDefaultAsync(c => c.Id == claimId, cancellationToken);
 
     public Task<QualityClaim?> GetDetailAsync(Guid claimId, CancellationToken cancellationToken) =>
         Detail().FirstOrDefaultAsync(c => c.Id == claimId, cancellationToken);
@@ -43,7 +48,8 @@ internal sealed class QualityClaimRepository(OmtsDbContext db) : IQualityClaimRe
 
         var total = await query.CountAsync(cancellationToken);
         var items = await query.Include(c => c.Customer).Include(c => c.Invoice).ThenInclude(i => i.SalesOrder).Include(c => c.Photos)
-            .OrderBy(c => c.StatusId == StatusIds.QualityClaim.AwaitingResponse ? 0 : 1).ThenByDescending(c => c.SentAt).ThenBy(c => c.Id)
+            // What waits for the Owner first: a new claim, or a price cut the trader asked for.
+            .OrderBy(c => c.StatusId == StatusIds.QualityClaim.AwaitingResponse || c.StatusId == StatusIds.QualityClaim.PriceCutRequested ? 0 : 1).ThenByDescending(c => c.SentAt).ThenBy(c => c.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
         return (items, total);
@@ -73,7 +79,7 @@ internal sealed class QualityClaimRepository(OmtsDbContext db) : IQualityClaimRe
         int Of(int statusId) => byStatus.GetValueOrDefault(statusId);
         return new QualityClaimCounts(
             byStatus.Values.Sum(), Of(StatusIds.QualityClaim.AwaitingResponse), Of(StatusIds.QualityClaim.OfferMade), Of(StatusIds.QualityClaim.Accepted), Of(StatusIds.QualityClaim.Resolved),
-            Of(StatusIds.QualityClaim.OfferDeclined), Of(StatusIds.QualityClaim.Rejected));
+            Of(StatusIds.QualityClaim.OfferDeclined), Of(StatusIds.QualityClaim.Rejected), Of(StatusIds.QualityClaim.PriceCutRequested));
     }
 
     public async Task<QualityClaimResolutionRow?> GetResolutionAsync(Guid claimId, CancellationToken cancellationToken)
@@ -110,6 +116,7 @@ internal sealed class QualityClaimRepository(OmtsDbContext db) : IQualityClaimRe
 
     private IQueryable<QualityClaim> Detail() => db.QualityClaims.AsNoTracking().AsSplitQuery()
         .Include(c => c.Photos)
+        .Include(c => c.Rounds)
         .Include(c => c.Customer)
         .Include(c => c.Invoice).ThenInclude(i => i.Zone)
         .Include(c => c.Invoice).ThenInclude(i => i.Lines).ThenInclude(l => l.Product)

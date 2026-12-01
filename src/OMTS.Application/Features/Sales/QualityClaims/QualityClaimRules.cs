@@ -16,8 +16,11 @@ internal static class QualityClaimRules
     /// <summary>The Owner responds once, while the claim is Awaiting response (BR-CLAIM-02).</summary>
     public static bool AllowsResponse(int statusId) => statusId == StatusIds.QualityClaim.AwaitingResponse;
 
-    /// <summary>The trader answers once, while the offer of the Owner is waiting.</summary>
+    /// <summary>The trader answers while it is the trader's turn: an accepted claim (with or without a suggestion), or the Owner's answer to a price cut (BF-05.1).</summary>
     public static bool AllowsAnswer(int statusId) => statusId == StatusIds.QualityClaim.OfferMade;
+
+    /// <summary>The Owner approves or answers a price cut the trader asked for (BF-05.1).</summary>
+    public static bool AllowsPriceCutAnswer(int statusId) => statusId == StatusIds.QualityClaim.PriceCutRequested;
 
     public static AppError WrongStatus(string status) => AppError.Conflict(UserMessages.WrongStatus(ObjectName, status));
 

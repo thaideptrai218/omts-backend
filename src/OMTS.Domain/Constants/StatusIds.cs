@@ -141,7 +141,10 @@ public static class StatusIds
         public const int AwaitingTraderAgreement = 3207;
     }
 
-    /// <summary>STD-QUALITY-CLAIM (BR-CLAIM-02): a response cannot be changed.</summary>
+    /// <summary>
+    /// STD-QUALITY-CLAIM (BR-CLAIM-02, BF-05.1): the Owner accepts or rejects once; an accepted claim waits for the trader (Offer made) to choose a return or ask for a price cut, and a price cut
+    /// goes back and forth (Price cut requested, Offer made) until one side agrees: Accepted, then Resolved when the return or the price adjustment is recorded.
+    /// </summary>
     public static class QualityClaim
     {
         public const int AwaitingResponse = 3701;
@@ -152,6 +155,9 @@ public static class StatusIds
 
         /// <summary>The accepted offer was carried out: a sales return or a price adjustment that stands is linked to the claim. Cancelling it brings the claim back to Accepted.</summary>
         public const int Resolved = 3706;
+
+        /// <summary>The trader asked for a price cut of an amount (decision of 01/12/2026): the Owner approves it, or answers with another amount or none, which brings the claim back to Offer made.</summary>
+        public const int PriceCutRequested = 3707;
     }
 
     /// <summary>STD-SALES-INVOICE (BR-SALE-08): saved only when paid or put on the debt, so no draft; Paid and the delivery status are worked out.</summary>

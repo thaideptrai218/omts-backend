@@ -5438,6 +5438,15 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Id = 3707,
+                            Code = "PRICE_CUT_REQUESTED",
+                            DisplayName = "Price cut requested",
+                            Group = "QUALITY_CLAIM",
+                            IsFinal = false,
+                            SortOrder = 7
+                        },
+                        new
+                        {
                             Id = 3401,
                             Code = "DRAFT",
                             DisplayName = "Draft",
@@ -8523,17 +8532,19 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex(new[] { "InvoiceId" }, "UX_QualityClaims_Invoice_Awaiting")
                         .IsUnique()
-                        .HasFilter("[StatusId] IN (3701, 3704)");
+                        .HasFilter("[StatusId] IN (3701, 3704, 3707)");
 
                     b.ToTable("QualityClaims", t =>
                         {
-                            t.HasCheckConstraint("CK_QualityClaim_Answered_By_Trader", "[StatusId] NOT IN (3703, 3705, 3706) OR [AnsweredAt] IS NOT NULL");
+                            t.HasCheckConstraint("CK_QualityClaim_Answered_By_Trader", "[StatusId] NOT IN (3703, 3705, 3706, 3707) OR [AnsweredAt] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_QualityClaim_Answered_Has_Response", "[StatusId] = 3701 OR ([RespondedAt] IS NOT NULL AND [RespondedByAccountId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_QualityClaim_OfferAmount", "[OfferAmount] IS NULL OR [OfferAmount] > 0");
 
-                            t.HasCheckConstraint("CK_QualityClaim_Offered_Has_Offer", "[StatusId] NOT IN (3704, 3703, 3705, 3706) OR [Offer] IS NOT NULL");
+                            t.HasCheckConstraint("CK_QualityClaim_Offered_Has_Offer", "[StatusId] NOT IN (3703, 3706, 3707) OR [Offer] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_QualityClaim_PriceCutRequested_Has_Amount", "[StatusId] <> 3707 OR [OfferAmount] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_QualityClaim_Rejected_Has_Note", "[StatusId] <> 3702 OR [ResponseNote] IS NOT NULL");
                         });
@@ -8564,6 +8575,56 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("QualityClaimPhotos", t =>
                         {
                             t.HasCheckConstraint("CK_QualityClaimPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 10");
+                        });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.QualityClaimRound", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Offer")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("ClaimId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("QualityClaimRounds", t =>
+                        {
+                            t.HasCheckConstraint("CK_QualityClaimRound_Amount", "[Amount] IS NULL OR [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_QualityClaimRound_SortOrder", "[SortOrder] >= 1");
                         });
                 });
 
@@ -11903,6 +11964,23 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Claim");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.QualityClaimRound", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Sales.QualityClaim", "Claim")
+                        .WithMany("Rounds")
+                        .HasForeignKey("ClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Claim");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesInvoice", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
@@ -12465,6 +12543,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.QualityClaim", b =>
                 {
                     b.Navigation("Photos");
+
+                    b.Navigation("Rounds");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesInvoice", b =>

@@ -9,7 +9,11 @@ namespace OMTS.Application.Features.Sales.Returns;
 /// <param name="Split">The debt part and the refund part of the value.</param>
 /// <param name="DebtBefore">The customer debt before the return (for a walk-in invoice: before it is attached to the profile).</param>
 /// <param name="DebtAfter">The customer debt once the return and its refund voucher are saved; below 0 only for money owed back that was there before.</param>
-public sealed record SalesReturnMoneyPlan(SalesRefundSplit Split, decimal DebtBefore, decimal DebtAfter);
+public sealed record SalesReturnMoneyPlan(SalesRefundSplit Split, decimal DebtBefore, decimal DebtAfter)
+{
+    /// <summary>The plan when nothing is paid back now: the refund part stays owed back, so the debt after it is that much lower (BF-05.1).</summary>
+    public SalesReturnMoneyPlan KeptOwedBack() => this with { Split = Split.KeptOwedBack(), DebtAfter = DebtAfter - Split.RefundPart };
+}
 
 /// <summary>
 /// The money of a return (CLAIM-03, BR-CLAIM-03): the whole invoice total is taken off the customer debt first, up to what the customer owes at that moment, and the rest is paid back (<see cref="SalesRefundMath"/>).

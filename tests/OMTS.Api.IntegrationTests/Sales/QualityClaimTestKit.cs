@@ -77,11 +77,11 @@ public static class QualityClaimTestKit
     public static async Task<JsonElement> ClaimAsStaffAsync(this HttpClient staff, Guid claimId) =>
         await (await staff.GetAsync($"/api/quality-claims/{claimId}")).ReadAsync(HttpStatusCode.OK);
 
-    /// <summary>The Owner proposes an offer; a price cut offer carries its own amount (30,000 unless given).</summary>
+    /// <summary>The Owner accepts; an <paramref name="offer"/> named by a test is sent as an older client would and is not kept (BF-05.1, 01/12/2026).</summary>
     public const decimal DefaultCutAmount = 30_000m;
 
     public static Task<HttpResponseMessage> AcceptClaimAsync(
-        this HttpClient owner, Guid claimId, string? rowVersion, string offer = "ReturnAllGoods", string? note = "The cooperative is sorry", decimal? priceCutAmount = null) =>
+        this HttpClient owner, Guid claimId, string? rowVersion, string? offer = null, string? note = "The cooperative is sorry", decimal? priceCutAmount = null) =>
         owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/accept", new { offer, note, rowVersion, priceCutAmount = priceCutAmount ?? (offer == "PriceCutWholeInvoice" ? DefaultCutAmount : (decimal?)null) });
 
     public static Task<HttpResponseMessage> AcceptOfferAsync(this HttpClient trader, Guid claimId, string? note = null) =>
@@ -89,6 +89,23 @@ public static class QualityClaimTestKit
 
     public static Task<HttpResponseMessage> DeclineOfferAsync(this HttpClient trader, Guid claimId, string? note = null) =>
         trader.PostAsJsonAsync($"/api/me/quality-claims/{claimId}/decline-offer", new { note });
+
+    /// <summary>BF-05.1: the Owner accepts and leaves the choice to the trader (no offer).</summary>
+    public static Task<HttpResponseMessage> AcceptLeavingChoiceAsync(this HttpClient owner, Guid claimId, string? rowVersion, string? note = null) =>
+        owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/accept", new { note, rowVersion });
+
+    public static Task<HttpResponseMessage> ChooseReturnAsync(this HttpClient trader, Guid claimId, string? note = null) =>
+        trader.PostAsJsonAsync($"/api/me/quality-claims/{claimId}/choose-return", new { note });
+
+    public static Task<HttpResponseMessage> ProposePriceCutAsync(this HttpClient trader, Guid claimId, decimal? amount, string? note = null) =>
+        trader.PostAsJsonAsync($"/api/me/quality-claims/{claimId}/propose-price-cut", new { amount, note });
+
+    public static Task<HttpResponseMessage> ApprovePriceCutAsync(this HttpClient owner, Guid claimId, string? rowVersion, string? note = null) =>
+        owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/approve-price-cut", new { note, rowVersion });
+
+    /// <summary>The Owner answers a price cut with another offer: a price cut of <paramref name="priceCutAmount"/>, a return, or none (<paramref name="offer"/> null).</summary>
+    public static Task<HttpResponseMessage> CounterOfferAsync(this HttpClient owner, Guid claimId, string? rowVersion, string? offer, decimal? priceCutAmount = null, string? note = null) =>
+        owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/counter-offer", new { offer, priceCutAmount, note, rowVersion });
 
     public static Task<HttpResponseMessage> RejectClaimAsync(this HttpClient owner, Guid claimId, string? rowVersion, string? note = "Not a quality problem") =>
         owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/reject", new { note, rowVersion });

@@ -8,7 +8,8 @@ namespace OMTS.Application.Common.Interfaces.Persistence;
 public sealed record QualityClaimSending(NotificationChannel Channel, string? PhoneNumber, int? DeliveryStatusId, DateTimeOffset? DeliveryStatusAt);
 
 /// <summary>How many claims of the zones the caller may view stand in each status: the badge of the claim list (<see cref="AwaitingResponse"/> is the one waiting for the Owner).</summary>
-public sealed record QualityClaimCounts(int Total, int AwaitingResponse, int OfferMade, int Accepted, int Resolved, int OfferDeclined, int Rejected);
+/// <param name="PriceCutRequested">Price cuts the trader asked for, waiting for the Owner (BF-05.1).</param>
+public sealed record QualityClaimCounts(int Total, int AwaitingResponse, int OfferMade, int Accepted, int Resolved, int OfferDeclined, int Rejected, int PriceCutRequested = 0);
 
 /// <summary>How an accepted claim was carried out: the sales return or the price adjustment that stands for it, with its money split and the payment voucher of the refund.</summary>
 /// <param name="Kind"><c>Return</c> or <c>PriceAdjustment</c>.</param>
@@ -19,8 +20,11 @@ public interface IQualityClaimRepository
 {
     void Add(QualityClaim claim);
 
-    /// <summary>Whether the invoice has a claim Awaiting response (BR-CLAIM-01).</summary>
+    /// <summary>Whether the invoice has an open claim (BR-CLAIM-01): Awaiting response, or still in the exchange that follows the acceptance (Offer made, Price cut requested).</summary>
     Task<bool> HasAwaitingAsync(Guid invoiceId, CancellationToken cancellationToken);
+
+    /// <summary>A move of the exchange after the acceptance (BF-05.1), added to the caller's save.</summary>
+    void AddRound(QualityClaimRound round);
 
     /// <summary>The claim Awaiting response of the invoice, tracked; at most one (BR-CLAIM-01).</summary>
     Task<QualityClaim?> GetAwaitingForUpdateAsync(Guid invoiceId, CancellationToken cancellationToken);

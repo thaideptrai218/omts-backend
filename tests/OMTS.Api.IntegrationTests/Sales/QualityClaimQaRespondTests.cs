@@ -33,10 +33,11 @@ public class QualityClaimQaRespondTests
 
     private static string CodeOf(QaClaim c) => c.Claim.GetProperty("invoice").Text("code")!;
 
+    // BF-05.1 (01/12/2026): the Owner only accepts, so MSG-CLAIM-02 asks the trader to choose; an offer sent by an older client is not kept.
     [Theory]
-    [InlineData("ReturnAllGoods", "accepted: the cooperative offers a return of all the goods")]
-    [InlineData("PriceCutWholeInvoice", "accepted: the cooperative offers a price cut of 30,000 VND on the whole invoice")]
-    public async Task Each_offer_reads_as_msg_claim_02_with_the_parameters_on_push_and_sms(string offer, string result)
+    [InlineData("ReturnAllGoods", "accepted: choose a return of all the goods or ask for a price cut of up to half the invoice in the app")]
+    [InlineData("PriceCutWholeInvoice", "accepted: choose a return of all the goods or ask for a price cut of up to half the invoice in the app")]
+    public async Task The_acceptance_reads_as_msg_claim_02_asking_the_trader_to_choose_on_push_and_sms(string offer, string result)
     {
         using var api = new QualityClaimApiFactory();
         var c = await api.QaClaimedAsync();
@@ -53,7 +54,7 @@ public class QualityClaimQaRespondTests
         var push = Assert.Single(api.Services.GetRequiredService<FakePushSender>().Inbox.List(c.World.Trader.Account.Id.ToString()), m => m.NotificationId == row.Id);
         Assert.Contains(expected, push.Text);
         using var parameters = JsonDocument.Parse(row.MessageParams!);
-        Assert.Equal(("Accepted", offer, "Sorry", CooperativePhone), (parameters.RootElement.Text("result"), parameters.RootElement.Text("offer"), parameters.RootElement.Text("note"), parameters.RootElement.Text("cooperative_phone")));
+        Assert.Equal(("Accepted", (string?)null, "Sorry", CooperativePhone), (parameters.RootElement.Text("result"), parameters.RootElement.Text("offer"), parameters.RootElement.Text("note"), parameters.RootElement.Text("cooperative_phone")));
     }
 
     [Fact]
@@ -186,7 +187,6 @@ public class QualityClaimQaRespondTests
 
     [Theory]
     [InlineData("""{"offer":"Refund","rowVersion":"AAAA"}""")]
-    [InlineData("""{"offer":99,"rowVersion":"ROWVERSION"}""")]
     [InlineData("""{"offer":true,"rowVersion":"AAAA"}""")]
     [InlineData("""{"offer":[1],"rowVersion":"AAAA"}""")]
     [InlineData("""{"offer":"ReturnAllGoods","note":123,"rowVersion":"ROWVERSION"}""")]
@@ -205,16 +205,19 @@ public class QualityClaimQaRespondTests
     }
 
     [Fact]
-    public async Task The_offer_named_in_another_case_or_as_its_number_is_the_same_offer_and_a_null_offer_is_missing()
+    public async Task An_offer_sent_with_the_acceptance_is_not_kept_whatever_its_case_or_number()
     {
         using var api = new QualityClaimApiFactory();
         var c = await api.QaClaimedAsync();
 
-        var none = await c.Owner.PostAsJsonRawAsync($"/api/quality-claims/{c.Id}/accept", $$$"""{"offer":null,"rowVersion":"{{{c.RowVersion}}}"}""");
-        Assert.Equal(["Offer"], await none.InvalidFieldsAsync());
-
+        // BF-05.1 (01/12/2026): the Owner only accepts; what an older client sends as an offer is neither checked nor kept.
         var lowercase = await (await c.Owner.PostAsJsonRawAsync($"/api/quality-claims/{c.Id}/accept", $$$"""{"offer":"pricecutwholeinvoice","priceCutAmount":30000,"rowVersion":"{{{c.RowVersion}}}"}""")).ReadAsync(HttpStatusCode.OK);
-        Assert.Equal(QualityClaimOffer.PriceCutWholeInvoice, lowercase.ReadOffer());
+        Assert.Null(lowercase.ReadOffer());
+        Assert.Equal(JsonValueKind.Null, lowercase.GetProperty("offerAmount").ValueKind);
+
+        var other = await api.QaClaimedAsync();
+        var number = await (await other.Owner.PostAsJsonRawAsync($"/api/quality-claims/{other.Id}/accept", $$$"""{"offer":7,"rowVersion":"{{{other.RowVersion}}}"}""")).ReadAsync(HttpStatusCode.OK);
+        Assert.Null(number.ReadOffer());
     }
 
     [Theory]
@@ -269,7 +272,7 @@ public class QualityClaimQaRespondTests
         Assert.Equal(count, sms.List(c.World.Trader.Profile.PhoneNumber!).Count);
         Assert.Equal(1, await api.QueryAsync(db => db.AuditEvents.CountAsync(e => e.RecordId == c.Id && e.Action == "QualityClaim.OfferMade")));
 
-        // An offer waiting for the trader keeps the claim open (PM answer 12/11): a second claim is refused until the trader answers.
+        // A claim waiting for the trader keeps the invoice claimed (PM answer 12/11): a second claim is refused until the trader answers; not agreeing sends the goods back (BF-05.1).
         await (await c.World.Trader.Client.PostClaimAsync(c.World.InvoiceId)).ProblemAsync(HttpStatusCode.Conflict, "MSG-GEN-09");
         await (await c.World.Trader.Client.DeclineOfferAsync(c.Id)).ReadAsync(HttpStatusCode.OK);
         var second = await c.World.Trader.Client.SubmitClaimAsync(c.World.InvoiceId);

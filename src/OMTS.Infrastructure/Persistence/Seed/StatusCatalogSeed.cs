@@ -60,13 +60,14 @@ internal static class StatusCatalogSeed
         NewStatus(S.PurchaseRequest.Cancelled, G.PurchaseRequest, "CANCELLED", "Cancelled", final: true),
         NewStatus(S.PurchaseRequest.Ordered, G.PurchaseRequest, "ORDERED", "Ordered", final: true),
 
-        // STD-QUALITY-CLAIM: a response cannot be changed (BR-CLAIM-02).
+        // STD-QUALITY-CLAIM: a response cannot be changed (BR-CLAIM-02); a price cut goes back and forth between Offer made and Price cut requested (BF-05.1).
         NewStatus(S.QualityClaim.AwaitingResponse, G.QualityClaim, "AWAITING_RESPONSE", "Awaiting response"),
         NewStatus(S.QualityClaim.Rejected, G.QualityClaim, "REJECTED", "Rejected", final: true),
         NewStatus(S.QualityClaim.Accepted, G.QualityClaim, "ACCEPTED", "Accepted"),
         NewStatus(S.QualityClaim.OfferMade, G.QualityClaim, "OFFER_MADE", "Offer made"),
         NewStatus(S.QualityClaim.OfferDeclined, G.QualityClaim, "OFFER_DECLINED", "Offer declined", final: true),
         NewStatus(S.QualityClaim.Resolved, G.QualityClaim, "RESOLVED", "Resolved"),
+        NewStatus(S.QualityClaim.PriceCutRequested, G.QualityClaim, "PRICE_CUT_REQUESTED", "Price cut requested"),
 
         NewStatus(S.Payroll.Draft, G.Payroll, "DRAFT", "Draft"),
         NewStatus(S.Payroll.Finalized, G.Payroll, "FINALIZED", "Finalized", final: true),
