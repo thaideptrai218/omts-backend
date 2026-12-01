@@ -58,7 +58,7 @@ public sealed class WorkInvitationZns(IOptions<WorkInvitationZnsOptions> options
 
     /// <summary>
     /// Queues the ZNS "Lệnh làm việc" for the person in charge of a plan someone else locked, when <c>WorkOrderTemplateId</c> is set and their account has a valid phone. Parameters <c>responsible_name</c>,
-    /// <c>plan_code</c>, <c>job</c>, <c>place</c>, <c>start_time</c>, <c>crew_count</c> and <c>link</c> (<c>{MiniAppUrl}/work-day-plans/{plan id}</c>). Returns whether it was queued.
+    /// <c>plan_code</c>, <c>job</c>, <c>place</c>, <c>start_time</c>, <c>crew_count</c> and <c>link</c> (<c>{MiniAppUrl}/manage/work-plans?plan={plan id}</c>, the plan detail of the Mini App). Returns whether it was queued.
     /// </summary>
     public bool QueueWorkOrder(WorkDayPlan plan, Guid? actor)
     {
@@ -81,7 +81,7 @@ public sealed class WorkInvitationZns(IOptions<WorkInvitationZnsOptions> options
                 ["place"] = Cut(WorkDayPlanNotifier.PlaceOf(plan)),
                 ["start_time"] = start,
                 ["crew_count"] = plan.Members.Count(m => m.IsConfirmed).ToString(CultureInfo.InvariantCulture),
-                ["link"] = string.IsNullOrWhiteSpace(settings.MiniAppUrl) ? string.Empty : $"{settings.MiniAppUrl.Trim().TrimEnd('/')}/work-day-plans/{plan.Id}",
+                ["link"] = string.IsNullOrWhiteSpace(settings.MiniAppUrl) ? string.Empty : $"{settings.MiniAppUrl.Trim().TrimEnd('/')}/manage/work-plans?plan={plan.Id}",
             },
             $"work-order-{plan.Id:N}"));
         return true;
