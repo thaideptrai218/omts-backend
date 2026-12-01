@@ -136,6 +136,13 @@ public sealed class ZaloLinkService(
             After = new { account.DisplayName, account.Username, account.PhoneNumber, account.SubjectType, EmployeeId = employee.Id, EmployeeCode = employee.Code },
             Reason = "Employee linked Zalo with the phone number of the employee profile.",
         });
+        // The Owners hear that an account appeared without them making it, with the phone masked.
+        await notifications.NotifyAsync(
+            await accounts.ListActiveOwnerIdsAsync(cancellationToken),
+            new NotificationContent(
+                NotificationTypes.EmployeeAccountCreatedViaZalo, "Tài khoản nhân viên được tạo qua Zalo",
+                UserMessages.MiniAppNotification($"Tài khoản nhân viên được tạo qua Zalo: {employee.FullName}, SĐT {Masking.Phone(phone)}"), new RelatedRecord(nameof(Employee), employee.Id, employee.Code)),
+            cancellationToken);
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
