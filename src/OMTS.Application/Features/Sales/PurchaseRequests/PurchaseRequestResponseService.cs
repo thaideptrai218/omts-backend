@@ -192,7 +192,10 @@ public sealed class PurchaseRequestResponseService(
     /// SALE-03.1: only the note is checked, also while the trader has not answered a proposal yet. The shifts the staff agreed to are let go,
     /// and the Draft order the request made is cancelled with the same reason in the same save.
     /// </summary>
-    public async Task<Result<PurchaseRequestView>> DeclineAsync(Guid requestId, DeclinePurchaseRequest entry, CancellationToken cancellationToken)
+    public Task<Result<PurchaseRequestView>> DeclineAsync(Guid requestId, DeclinePurchaseRequest entry, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => DeclineCoreAsync(requestId, entry, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<PurchaseRequestView>> DeclineCoreAsync(Guid requestId, DeclinePurchaseRequest entry, CancellationToken cancellationToken)
     {
         var (request, refused) = await LoadAwaitingAsync(requestId, entry.RowVersion, PurchaseRequestRules.AllowsDecline, cancellationToken);
         if (refused is not null)

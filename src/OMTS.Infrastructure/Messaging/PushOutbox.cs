@@ -24,6 +24,9 @@ internal sealed class PushOutbox : IPushOutbox, IMandatorySmsOutbox
         }
     }
 
+    /// <summary>True while a database transaction is open: the queue waits for its commit (<see cref="Persistence.UnitOfWork.ExecuteInTransactionAsync{T}"/>).</summary>
+    public bool Held { get; set; }
+
     public IReadOnlyList<PushMessage> TakeAll()
     {
         var messages = _pending.ToList();

@@ -11,7 +11,7 @@ namespace OMTS.Infrastructure.Persistence;
 /// All repositories of a request share the scoped <see cref="OmtsDbContext"/>, so one save commits
 /// their changes together; interceptors (permission cache) run here.
 /// </summary>
-internal sealed class UnitOfWork(OmtsDbContext db, PushOutbox outbox) : IUnitOfWork
+internal sealed class UnitOfWork(OmtsDbContext db, PushOutbox outbox, Interceptors.PushOutboxInterceptor? pushes = null) : IUnitOfWork
 {
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -48,16 +48,37 @@ internal sealed class UnitOfWork(OmtsDbContext db, PushOutbox outbox) : IUnitOfW
             return await work();
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var result = await work();
-        if (commitWhen is not null && !commitWhen(result))
+        // The pushes and messages the saves inside queue up and leave only after the commit; a rollback or a refusal drops them, so nothing announces a change that did not stay.
+        outbox.Held = true;
+        try
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var result = await work();
+            if (commitWhen is not null && !commitWhen(result))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                outbox.Discard();
+                return result;
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            outbox.Held = false;
+            if (pushes is not null)
+            {
+                await pushes.SendPendingAsync();
+            }
+
             return result;
         }
-
-        await transaction.CommitAsync(cancellationToken);
-        return result;
+        catch
+        {
+            outbox.Discard();
+            throw;
+        }
+        finally
+        {
+            outbox.Held = false;
+        }
     }
 
     public async Task LockAsync(string resource, CancellationToken cancellationToken = default)
