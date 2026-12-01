@@ -539,6 +539,24 @@ public static class DependencyInjection
         // A bad URL throws here, when the Graph adapter is built at startup, like a missing App secret.
         .ConfigurePrimaryHttpMessageHandler(provider =>
             ZaloProxyHandlerFactory.Create(provider.GetRequiredService<IOptions<ZaloOptions>>().Value));
+        // ZNS (the message that rings an invited employee's phone): Graph sends through the Official Account when Zalo:Zns:AccessToken is set, Fake only logs, otherwise nothing is sent.
+        services.AddOptions<ZnsOptions>().Bind(configuration.GetSection(ZnsOptions.SectionName));
+        services.AddOptions<OMTS.Application.Features.WorkDayPlans.WorkInvitationZnsOptions>().Bind(configuration.GetSection(OMTS.Application.Features.WorkDayPlans.WorkInvitationZnsOptions.SectionName));
+        services.AddHttpClient<GraphZnsSender>((provider, http) =>
+        {
+            var zns = provider.GetRequiredService<IOptions<ZnsOptions>>().Value;
+            http.BaseAddress = new Uri(zns.BaseUrl);
+            http.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<ZaloOptions>>().Value.TimeoutSeconds);
+        })
+        .ConfigurePrimaryHttpMessageHandler(provider => ZaloProxyHandlerFactory.Create(provider.GetRequiredService<IOptions<ZaloOptions>>().Value));
+        services.AddSingleton<FakeZnsSender>();
+        services.AddTransient<OMTS.Application.Common.Interfaces.Messaging.IZnsSender>(provider =>
+            provider.GetRequiredService<IOptions<ZaloOptions>>().Value.Provider switch
+            {
+                ZaloOptions.GraphProvider => provider.GetRequiredService<GraphZnsSender>(),
+                ZaloOptions.FakeProvider => provider.GetRequiredService<FakeZnsSender>(),
+                _ => provider.GetRequiredService<GraphZnsSender>(),
+            });
         services.AddSingleton<FakeZaloOpenApi>();
         services.AddSingleton<NotConfiguredZaloOpenApi>();
         // Unset fails closed (MSG04, nobody is linked) instead of trusting tokens nobody checked.

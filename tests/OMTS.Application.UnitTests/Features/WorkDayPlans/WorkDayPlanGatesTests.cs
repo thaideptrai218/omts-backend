@@ -76,21 +76,21 @@ public sealed class WorkDayPlanGatesTests
         }
     }
 
-    [Theory]
-    [InlineData(WorkDayPlanStatus.Staffing, WorkDayPlanGateRules.ShortOfPeople)]
-    [InlineData(WorkDayPlanStatus.Cancelled, WorkDayPlanGateRules.PlanClosed)]
-    public void A_plan_that_is_short_or_cancelled_refuses_the_check_in(WorkDayPlanStatus status, string reason)
+    [Fact]
+    public void A_cancelled_plan_refuses_the_check_in()
     {
-        var plan = Plan(WorkDayPlanKind.Seeding, status);
+        var plan = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Cancelled);
 
-        Assert.Equal(reason, Reason(WorkDayPlanGateRules.CheckIn(Assignment(WorkDayPlanKind.Seeding, plan), plan)));
+        Assert.Equal(WorkDayPlanGateRules.PlanClosed, Reason(WorkDayPlanGateRules.CheckIn(Assignment(WorkDayPlanKind.Seeding, plan), plan)));
     }
 
     [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing)]
     [InlineData(WorkDayPlanStatus.Ready)]
+    [InlineData(WorkDayPlanStatus.Locked)]
     [InlineData(WorkDayPlanStatus.InProgress)]
     [InlineData(WorkDayPlanStatus.Completed)]
-    public void A_plan_with_its_people_lets_them_check_in(WorkDayPlanStatus status)
+    public void A_plan_short_of_people_or_not_still_lets_them_check_in(WorkDayPlanStatus status)
     {
         var plan = Plan(WorkDayPlanKind.Seeding, status);
 
@@ -106,12 +106,12 @@ public sealed class WorkDayPlanGatesTests
     [Fact]
     public async Task The_check_in_gate_asks_the_plan_of_each_assignment_once_and_refuses_the_whole_crew()
     {
-        var h = new Harness { Stored = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Staffing) };
+        var h = new Harness { Stored = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Cancelled) };
         var crew = new[] { Assignment(WorkDayPlanKind.Seeding, h.Stored), Assignment(WorkDayPlanKind.Seeding, h.Stored) };
 
         var refused = await h.Gates(require: true).CheckInAsync(crew, default);
 
-        Assert.Equal(WorkDayPlanGateRules.ShortOfPeople, Reason(refused));
+        Assert.Equal(WorkDayPlanGateRules.PlanClosed, Reason(refused));
         Assert.Equal(1, h.Reads);
     }
 
@@ -129,9 +129,9 @@ public sealed class WorkDayPlanGatesTests
     [Fact]
     public void A_plan_of_the_same_kind_and_place_with_its_people_may_be_recorded()
     {
-        Assert.Null(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Ready), WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, required: true));
-        Assert.Null(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Harvest, WorkDayPlanStatus.InProgress), WorkDayPlanKind.Harvest, Zone.Id, Raft.Id, required: true));
-        Assert.Null(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Nursery, WorkDayPlanStatus.Ready), WorkDayPlanKind.Nursery, Zone.Id, null, required: true));
+        Assert.Null(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Ready), WorkDayPlanKind.Seeding, Zone.Id, Raft.Id));
+        Assert.Null(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Harvest, WorkDayPlanStatus.InProgress), WorkDayPlanKind.Harvest, Zone.Id, Raft.Id));
+        Assert.Null(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Nursery, WorkDayPlanStatus.Ready), WorkDayPlanKind.Nursery, Zone.Id, null));
     }
 
     [Fact]
@@ -139,9 +139,9 @@ public sealed class WorkDayPlanGatesTests
     {
         var seeding = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Ready);
 
-        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(seeding, WorkDayPlanKind.Nursery, Zone.Id, null, required: true)));
-        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(seeding, WorkDayPlanKind.Seeding, Zone.Id, OtherRaft.Id, required: true)));
-        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(seeding, WorkDayPlanKind.Seeding, Guid.NewGuid(), Raft.Id, required: true)));
+        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(seeding, WorkDayPlanKind.Nursery, Zone.Id, null)));
+        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(seeding, WorkDayPlanKind.Seeding, Zone.Id, OtherRaft.Id)));
+        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(seeding, WorkDayPlanKind.Seeding, Guid.NewGuid(), Raft.Id)));
     }
 
     [Fact]
@@ -150,27 +150,21 @@ public sealed class WorkDayPlanGatesTests
         var careDay = Plan(WorkDayPlanKind.Nursery, WorkDayPlanStatus.Ready);
         careDay.NurseryBatchId = Guid.NewGuid();
 
-        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(careDay, WorkDayPlanKind.Nursery, Zone.Id, null, required: true)));
+        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(careDay, WorkDayPlanKind.Nursery, Zone.Id, null)));
     }
 
     [Fact]
-    public void A_plan_short_of_people_or_over_cannot_be_recorded()
+    public void A_plan_short_of_people_may_be_recorded_but_one_that_is_over_cannot()
     {
-        var staffing = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Staffing);
+        foreach (var open in new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Locked })
+        {
+            Assert.Null(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Seeding, open), WorkDayPlanKind.Seeding, Zone.Id, Raft.Id));
+        }
 
-        Assert.Equal(WorkDayPlanGateRules.ShortOfPeople, Reason(WorkDayPlanGateRules.ForRecord(staffing, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, required: true)));
         foreach (var status in new[] { WorkDayPlanStatus.Completed, WorkDayPlanStatus.Cancelled })
         {
-            Assert.Equal(WorkDayPlanGateRules.PlanClosed, Reason(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Seeding, status), WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, required: true)));
+            Assert.Equal(WorkDayPlanGateRules.PlanClosed, Reason(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Seeding, status), WorkDayPlanKind.Seeding, Zone.Id, Raft.Id)));
         }
-    }
-
-    [Fact]
-    public void With_the_requirement_off_a_short_plan_does_not_stop_a_record_but_a_closed_one_does()
-    {
-        Assert.Null(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Staffing), WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, required: false));
-        Assert.Equal(
-            WorkDayPlanGateRules.PlanClosed, Reason(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Cancelled), WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, required: false)));
     }
 
     [Fact]
@@ -284,11 +278,14 @@ public sealed class WorkDayPlanGatesTests
     }
 
     [Fact]
-    public void A_harvest_line_whose_plan_is_short_refuses_the_lot()
+    public void A_harvest_line_whose_plan_is_short_still_takes_the_lot()
     {
         var line = new HarvestPlanLine { Raft = Raft, RaftId = Raft.Id, WorkDayPlan = Plan(WorkDayPlanKind.Harvest, WorkDayPlanStatus.Staffing) };
 
-        Assert.Equal(WorkDayPlanGateRules.ShortOfPeople, Reason(new Harness().Gates(require: true).ForHarvestLine(line, null).Error));
+        var (recording, error) = new Harness().Gates(require: true).ForHarvestLine(line, null);
+
+        Assert.Null(error);
+        Assert.NotNull(recording);
     }
 
     // ---- Completion ----

@@ -23,7 +23,7 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
     private sealed record Planned(WorkSetup S, Guid Mine, HttpClient MineClient, Guid Other, Guid PlanId, Guid MineMember, Guid OtherMember);
 
     // A plan of today on the raft, in charge of the Zone Manager, with two confirmed people whose assignments are of the plan.
-    private async Task<Planned> PlannedAsync(WorkDayPlanStatus status = WorkDayPlanStatus.Ready, int dayOffset = 0)
+    private async Task<Planned> PlannedAsync(WorkDayPlanStatus status = WorkDayPlanStatus.Locked, int dayOffset = 0)
     {
         var s = await SetupWorkAsync(factory);
         var (mine, mineClient) = await AddLinkedEmployeeAsync(s);
@@ -97,8 +97,15 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal(HttpStatusCode.Unauthorized, (await p.MineClient.GetAsync($"{Plans}/{p.PlanId}/attendance-code?action=CheckIn")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await ScanAsync(p.S.Manager, "OMTS-PLAN")).StatusCode);
 
-        var staffing = await PlannedAsync(WorkDayPlanStatus.Staffing);
-        Assert.Equal(HttpStatusCode.Conflict, (await staffing.S.Manager.GetAsync($"{Plans}/{staffing.PlanId}/attendance-code?action=CheckIn")).StatusCode);
+        // A plan whose team is not locked yet shows no code, short of people or full.
+        foreach (var notLocked in new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready })
+        {
+            var staffing = await PlannedAsync(notLocked);
+            var refused = await staffing.S.Manager.GetAsync($"{Plans}/{staffing.PlanId}/attendance-code?action=CheckIn");
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal("PLAN_NOT_LOCKED", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reasonCode").GetString());
+        }
+
         var tomorrow = await PlannedAsync(dayOffset: 1);
         Assert.Equal(["Date (today only)"], await Fields(await tomorrow.S.Manager.GetAsync($"{Plans}/{tomorrow.PlanId}/attendance-code?action=CheckIn")));
     }

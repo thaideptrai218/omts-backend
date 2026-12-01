@@ -264,12 +264,14 @@ public sealed class HarvestPlanService(
             return clash;
         }
 
-        // A plan is handed out once every raft has the people it needs.
+        // A plan is handed out once the work-day plan of every raft is locked ("Đã chốt"); a raft short of people is only a warning.
         await workPlans.EnsurePlansAsync(plan, new Dictionary<int, HarvestLineStaffing>(), cancellationToken);
-        if (WorkDayPlanHarvestLink.GateAssign(plan) is { } shortOfPeople)
+        if (WorkDayPlanHarvestLink.GateAssign(plan) is { } notLocked)
         {
-            return shortOfPeople;
+            return notLocked;
         }
+
+        var shortWarnings = WorkDayPlanHarvestLink.ShortWarnings(plan);
 
         var me = currentUser.AccountId!.Value;
         plan.AssignedAt = timeProvider.GetUtcNow();
@@ -277,13 +279,15 @@ public sealed class HarvestPlanService(
         progress.Move(plan, StatusIds.HarvestPlan.Assigned);
         audit.Record(new AuditEntry("HarvestPlan.Confirmed", RecordType) { RecordId = plan.Id, RecordCode = plan.Code });
         await notifier.AssignedAsync(plan, HarvestPlanAccess.ZoneIdsOf(plan), me, cancellationToken);
+        await workPlans.NotifyShortAsync(plan, me, cancellationToken);
 
         if (await SaveAsync(plan, cancellationToken) is { } error)
         {
             return error;
         }
 
-        return await SavedAsync(plan.Id, cancellationToken);
+        var handedOut = await SavedAsync(plan.Id, cancellationToken);
+        return handedOut.IsSuccess && shortWarnings.Count > 0 ? handedOut.Value! with { Warnings = shortWarnings } : handedOut;
     }
 
     /// <summary>The Owner's manual "Hoàn thành" is gone: a plan completes by itself when every line is done. 409 HARVEST_PLAN_AUTOMATIC, nothing changed.</summary>

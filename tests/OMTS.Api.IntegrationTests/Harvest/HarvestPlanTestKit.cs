@@ -140,31 +140,32 @@ public static class HarvestPlanTestKit
     }
 
     /// <summary>
-    /// Gives every work-day plan of the harvest plan its people so "Giao" is not refused (409 PLAN_SHORT_OF_PEOPLE): people hired outside at no pay count towards the people needed, so no employee is needed. <paramref name="plan"/>
-    /// is the plan as the last answer showed it; without it the plan is read.
+    /// Gets every work-day plan of the harvest plan ready for "Giao", which needs each plan locked ("Đã chốt", 409 PLAN_NOT_LOCKED otherwise): the people it lacks are hired outside at no pay (that counts towards the people needed, so no
+    /// employee is needed) and the plan is locked. <paramref name="plan"/> is the plan as the last answer showed it; without it the plan is read.
     /// </summary>
     public static async Task StaffPlansAsync(this HttpClient owner, Guid planId, JsonElement? plan = null)
     {
         var view = plan ?? await owner.GetPlanAsync(planId);
         foreach (var line in view.GetProperty("lines").EnumerateArray())
         {
-            if (!line.TryGetProperty("workPlan", out var work) || work.ValueKind != JsonValueKind.Object)
+            if (!line.TryGetProperty("workPlan", out var work) || work.ValueKind != JsonValueKind.Object || work.GetProperty("status").GetString() is not ("Staffing" or "Ready"))
             {
                 continue;
             }
 
             var missing = work.GetProperty("missing").GetInt32();
-            if (missing == 0)
+            if (missing > 0)
             {
-                continue;
+                var hired = await owner.PostAsJsonAsync($"/api/work-day-plans/{work.Id()}/outsiders", new { people = missing, ratePerSession = 0 });
+                Assert.True(hired.IsSuccessStatusCode, await hired.Content.ReadAsStringAsync());
             }
 
-            var hired = await owner.PostAsJsonAsync($"/api/work-day-plans/{work.Id()}/outsiders", new { people = missing, ratePerSession = 0 });
-            Assert.True(hired.IsSuccessStatusCode, await hired.Content.ReadAsStringAsync());
+            var locked = await owner.PostAsJsonAsync($"/api/work-day-plans/{work.Id()}/lock", new { });
+            Assert.True(locked.IsSuccessStatusCode, await locked.Content.ReadAsStringAsync());
         }
     }
 
-    /// <summary>"Giao" after the work-day plans of the harvest plan have their people; the body names the executor when it is sent.</summary>
+    /// <summary>"Giao" after the work-day plans of the harvest plan are staffed and locked; the body names the executor when it is sent.</summary>
     public static async Task<HttpResponseMessage> AssignPlanAsync(this HttpClient owner, Guid planId, JsonElement? plan = null, object? body = null)
     {
         await owner.StaffPlansAsync(planId, plan);

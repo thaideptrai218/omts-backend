@@ -64,13 +64,66 @@ public static class WorkDayPlanRules
     public static int Missing(WorkDayPlan plan) => Math.Max(0, plan.RequiredPeople - Present(plan));
 
     /// <summary>Staffing can change until the plan is over.</summary>
-    public static bool Open(WorkDayPlanStatus status) => status is WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress;
+    public static bool Open(WorkDayPlanStatus status) => status is WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked or WorkDayPlanStatus.InProgress;
 
     /// <summary>The plan has all the people it needs, whatever its status.</summary>
     public static bool IsFull(WorkDayPlan plan) => Present(plan) >= plan.RequiredPeople;
 
-    /// <summary>The plan is Ready or running: it has the people and may start (or has started) its work.</summary>
-    public static bool IsStaffed(WorkDayPlanStatus status) => status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress or WorkDayPlanStatus.Completed;
+    /// <summary>The plan is Ready, locked or running: it has its team (or the person in charge accepted the team it has) and may start (or has started) its work.</summary>
+    public static bool IsStaffed(WorkDayPlanStatus status) => status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked or WorkDayPlanStatus.InProgress or WorkDayPlanStatus.Completed;
+
+    /// <summary>The team is fixed or the work has started: the attendance code and the hand-over of a harvest plan need it.</summary>
+    public static bool IsLockedOrRunning(WorkDayPlanStatus status) => status is WorkDayPlanStatus.Locked or WorkDayPlanStatus.InProgress;
+
+    /// <summary>People can still be invited or confirmed: the plan is open and not locked (a locked plan is opened again first).</summary>
+    public static bool AcceptsPeople(WorkDayPlanStatus status) => Open(status) && status != WorkDayPlanStatus.Locked;
+
+    /// <summary>The person in charge may lock the plan before the work starts: Staffing or Ready, even when short (which the caller confirms).</summary>
+    public static bool CanLock(WorkDayPlanStatus status) => status is WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready;
+
+    /// <summary>
+    /// Locks the plan: pending invitations end as Unsuccessful (returned, for the notice). The status becomes Locked whatever the people (a short plan may be locked). Nothing is saved.
+    /// </summary>
+    public static IReadOnlyList<WorkDayPlanMember> Lock(WorkDayPlan plan, DateTimeOffset now)
+    {
+        var ended = plan.Members.Where(m => m.State == WorkDayMemberState.Invited).ToList();
+        foreach (var member in ended)
+        {
+            member.State = WorkDayMemberState.Unsuccessful;
+            member.RespondedAt = now;
+        }
+
+        plan.Status = WorkDayPlanStatus.Locked;
+        return ended;
+    }
+
+    /// <summary>Opens a locked plan again: Ready when it is full, else Staffing. Nothing is saved.</summary>
+    public static void Unlock(WorkDayPlan plan) => plan.Status = IsFull(plan) ? WorkDayPlanStatus.Ready : WorkDayPlanStatus.Staffing;
+
+    /// <summary>
+    /// Whether the planned times of two plans overlap. A plan with no start time is taken as the whole day, one with no end as running to the end of its day, so two plans are only said to be apart when both
+    /// have times that do not touch. Plans of different days never overlap.
+    /// </summary>
+    public static bool Overlaps(WorkDayPlan a, WorkDayPlan b)
+    {
+        if (a.WorkDate != b.WorkDate)
+        {
+            return false;
+        }
+
+        if (a.StartsAt is not { } aStart || b.StartsAt is not { } bStart)
+        {
+            return true;
+        }
+
+        var aEnd = a.ExpectedEndAt ?? DateTimeOffset.MaxValue;
+        var bEnd = b.ExpectedEndAt ?? DateTimeOffset.MaxValue;
+        return aStart < bEnd && bStart < aEnd;
+    }
+
+    /// <summary>The deadline an invitation may have: the wanted time, never after the plan starts.</summary>
+    public static DateTimeOffset EffectiveDeadline(WorkDayPlan plan, DateTimeOffset wanted) =>
+        plan.StartsAt is { } start && wanted > start ? start : wanted;
 
     /// <summary>
     /// Brings the status in line with the people: Staffing becomes Ready when the present people reach the number needed, and Ready goes back to Staffing when they no longer do (a removal or a raised
@@ -108,12 +161,14 @@ public static class WorkDayPlanRules
     }
 
     /// <summary>
-    /// An employee answers an invitation. A pending invitation of a plan that is full, over or past the deadline becomes Unsuccessful whatever the answer; otherwise the answer is taken
-    /// (Accepted or Declined, with the optional reason of a decline). An answer to an invitation that is no longer pending changes nothing.
+    /// An employee answers an invitation. Yes: an invitation waiting, declined or expired becomes Accepted when the plan is Staffing or Ready, not full and the deadline has not passed (a person who declined may change to yes
+    /// until then); otherwise it becomes Unsuccessful, whatever its earlier state. No: a pending invitation becomes Declined with the optional reason, or Unsuccessful when it could no longer be taken. A no to an
+    /// invitation that is not pending, and any answer to one that is answered for good (Accepted, ConfirmedOnBehalf, Unsuccessful), changes nothing.
     /// </summary>
     public static WorkDayAnswer Answer(WorkDayPlan plan, WorkDayPlanMember member, bool accept, string? reason, DateTimeOffset now)
     {
-        if (member.State != WorkDayMemberState.Invited)
+        var mayAnswerYes = member.State is WorkDayMemberState.Invited or WorkDayMemberState.Declined or WorkDayMemberState.Expired;
+        if (!(accept ? mayAnswerYes : member.State == WorkDayMemberState.Invited))
         {
             return WorkDayAnswer.NotPending;
         }
@@ -130,9 +185,11 @@ public static class WorkDayPlanRules
         return WorkDayAnswer.Taken;
     }
 
-    /// <summary>An answer to the invitation would still be taken: it is pending, the plan is open and not full, and the deadline has not passed.</summary>
+    /// <summary>
+    /// A yes would be taken: the invitation is waiting or declined, the plan is open and not locked and not full, and the deadline has not passed. An expired invitation can no longer be answered yes.
+    /// </summary>
     public static bool CanAnswer(WorkDayPlan plan, WorkDayPlanMember member, DateTimeOffset now) =>
-        member.State == WorkDayMemberState.Invited && Open(plan.Status) && !IsFull(plan) && !(member.Deadline is { } deadline && now > deadline);
+        member.State is WorkDayMemberState.Invited or WorkDayMemberState.Declined && AcceptsPeople(plan.Status) && !IsFull(plan) && !(member.Deadline is { } deadline && now > deadline);
 
     /// <summary>Invitations past their deadline end as Expired; returns the members changed.</summary>
     public static IReadOnlyList<WorkDayPlanMember> ExpireOverdue(WorkDayPlan plan, DateTimeOffset now)
@@ -154,8 +211,11 @@ public static class WorkDayPlanRules
     /// <summary>The Owner or the Zone Manager confirms for a person whose invitation is pending or has ended without them working.</summary>
     public static bool CanConfirmOnBehalf(WorkDayMemberState state) => state != WorkDayMemberState.Accepted && state != WorkDayMemberState.ConfirmedOnBehalf;
 
-    /// <summary>The plan still lacks people: it is Staffing.</summary>
-    public static bool IsShort(WorkDayPlan plan) => plan.Status == WorkDayPlanStatus.Staffing;
+    /// <summary>The plan is open and still lacks people. A locked or running plan can be short: that is a warning, never a block.</summary>
+    public static bool IsShort(WorkDayPlan plan) => Open(plan.Status) && Missing(plan) > 0;
+
+    /// <summary>"Thiếu n người" for a plan that is open and short; null when it has all its people (or is over).</summary>
+    public static string? ShortWarning(WorkDayPlan plan) => IsShort(plan) ? $"Thiếu {Missing(plan)} người" : null;
 
     /// <summary>
     /// The plan of a harvest line follows the line: Completed when the line is done (its lot recorded or every lane left out), open again (Staffing or Ready by its people) when the line is open again.
@@ -193,6 +253,7 @@ public static class WorkDayPlanRules
     {
         WorkDayPlanStatus.Staffing => "Chưa đủ người",
         WorkDayPlanStatus.Ready => "Đủ người",
+        WorkDayPlanStatus.Locked => "Đã chốt",
         WorkDayPlanStatus.InProgress => "Đang làm",
         WorkDayPlanStatus.Completed => "Hoàn thành",
         _ => "Đã hủy",

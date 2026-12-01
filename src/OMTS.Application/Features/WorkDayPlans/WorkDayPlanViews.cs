@@ -68,11 +68,13 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         var allowed = new WorkDayPlanAllowed(
             CanEdit: open && mayEdit,
             CanCancel: open && who is not null && WorkDayPlanAccess.MayCancel(who, p),
-            CanComplete: p.Status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress && p.WorkDate <= today && WorkDayPlanRules.AllowsManualComplete(p) && mayStaff,
+            CanComplete: p.Status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked or WorkDayPlanStatus.InProgress && p.WorkDate <= today && WorkDayPlanRules.AllowsManualComplete(p) && mayStaff,
             CanStaff: open && mayStaff,
             CanSetRequiredPeople: open && mayEdit,
             CanPayOutsiders: p.Status != WorkDayPlanStatus.Cancelled && who is not null && WorkDayPlanAccess.MayPayOutsiders(who),
-            CanTakeAttendance: p.WorkDate == today && WorkDayPlanAccess.TakesAttendance(p.Status) && who is not null && WorkDayPlanAccess.MayTakeAttendance(who, p));
+            CanTakeAttendance: p.WorkDate == today && WorkDayPlanAccess.TakesAttendance(p.Status) && who is not null && WorkDayPlanAccess.MayTakeAttendance(who, p),
+            CanLock: p.WorkDate >= today && WorkDayPlanRules.CanLock(p.Status) && who is not null && WorkDayPlanAccess.MayLock(who, p),
+            CanUnlock: p.WorkDate >= today && p.Status == WorkDayPlanStatus.Locked && who is not null && WorkDayPlanAccess.MayLock(who, p));
         return new WorkDayPlanItem(
             p.Id, p.Code, p.Kind, p.Status, p.WorkDate, p.StartsAt, p.ExpectedEndAt,
             new WorkDayPlanZoneRef(p.Zone.Id, p.Zone.Code, p.Zone.Name),
@@ -82,7 +84,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             new WorkDayPlanAccountRef(p.ResponsibleAccountId, p.ResponsibleAccount.DisplayName),
             p.CreatorAccount.DisplayName,
             p.RequiredPeople,
-            new WorkDayPlanStaffingView(p.RequiredPeople, confirmed, outsiders, present, Math.Max(0, p.RequiredPeople - present), p.Members.Count(m => m.State == WorkDayMemberState.Invited), present >= p.RequiredPeople),
+            new WorkDayPlanStaffingView(p.RequiredPeople, confirmed, outsiders, present, Math.Max(0, p.RequiredPeople - present), p.Members.Count(m => m.State == WorkDayMemberState.Invited), present >= p.RequiredPeople, WorkDayPlanRules.ShortWarning(p)),
             p.Note, p.CompletedAt, p.CancelledAt, p.CancelReason, allowed, p.CreatedAt, RowVersionGuard.Encode(p.RowVersion),
             detail ? p.Members.OrderBy(m => m.Employee.FullName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Id).Select(m => MemberOf(m, names, attended.GetValueOrDefault((m.EmployeeId, p.WorkDate)))).ToList() : null,
             detail ? p.OutsiderHires.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).Select(h => OutsiderOf(h, names, vouchers)).ToList() : null,
@@ -115,7 +117,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
     private static WorkDayMemberView MemberOf(WorkDayPlanMember m, IReadOnlyDictionary<Guid, string> names, Attendance? attendance) => new(
         m.Id, m.EmployeeId, m.Employee.Code, m.Employee.FullName, m.Employee.PhoneNumber, m.State, m.InvitedAt, m.Deadline, m.RespondedAt, m.Reason,
         m.ConfirmedByAccountId is { } by ? names.GetValueOrDefault(by) : null, m.Employee.AccountId is not null, m.WorkAssignmentId, RowVersionGuard.Encode(m.RowVersion),
-        attendance?.CheckInAt, attendance?.CheckOutAt, attendance?.CheckInMethod, attendance?.CheckOutMethod);
+        attendance?.CheckInAt, attendance?.CheckOutAt, attendance?.CheckInMethod, attendance?.CheckOutMethod, m.Employee.Account?.ZaloAccountId is not null);
 
     private static PlanOutsiderHireView OutsiderOf(PlanOutsiderHire h, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers) => new(
         h.Id, h.People, h.RatePerSession, h.Amount, h.PayeeName, h.Note, h.IsPaid, h.CashVoucherId, h.CashVoucherId is { } v ? vouchers.GetValueOrDefault(v) : null,

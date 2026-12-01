@@ -73,7 +73,7 @@ public sealed record HarvestPlanLineView(
     HarvestLineWorkPlanView? WorkPlan = null);
 
 /// <summary>
-/// The work-day plan (Kế hoạch ngày làm) of the people who harvest a line: its id and code, its status (<c>Staffing</c> "Chưa đủ người", <c>Ready</c> "Đủ người", <c>InProgress</c>, <c>Completed</c>, <c>Cancelled</c>), the people needed
+/// The work-day plan (Kế hoạch ngày làm) of the people who harvest a line: its id and code, its status (<c>Staffing</c> "Chưa đủ người", <c>Ready</c> "Đủ người", <c>Locked</c> "Đã chốt", <c>InProgress</c>, <c>Completed</c>, <c>Cancelled</c>), the people needed
 /// and present (confirmed members plus people hired outside) and how many are missing.
 /// </summary>
 /// <summary>The people of a harvest plan against the people needed, summed over the work-day plans of its lines; <c>Ready</c> false means a raft is short of people. <c>External</c> is the people hired outside.</summary>
@@ -176,7 +176,8 @@ public sealed record CancelHarvestPlanRequest(string? Reason, string? RowVersion
 /// <param name="Reason">Required when leaving lanes out (at most 500 characters); ignored when putting back.</param>
 public sealed record SkipHarvestPlanLanesRequest(IReadOnlyList<int>? LaneNumbers, string? Reason);
 
-public sealed record HarvestPlanSaved(HarvestPlanView Plan, string Message, string MessageCode);
+/// <param name="Warnings">What the person should know though it was saved: after "Giao", the rafts whose work-day plan is still short of people (the plan is handed out anyway).</param>
+public sealed record HarvestPlanSaved(HarvestPlanView Plan, string Message, string MessageCode, IReadOnlyList<string>? Warnings = null);
 
 /// <summary>The plans a Zone Manager (or the Owner) can record harvests from now: Assigned or Harvesting, in the zones the caller harvests.</summary>
 public sealed record HarvestPlansToHarvest(IReadOnlyList<HarvestPlanView> Plans);

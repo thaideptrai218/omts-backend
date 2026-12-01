@@ -146,6 +146,12 @@ public static class NotificationTypes
     /// <summary>An employee was invited to a work-day plan and has until the deadline to answer; to the employee, who answers in the Mini App (<c>api/me/work-day-invitations</c>) or by phone.</summary>
     public const string WorkDayPlanInvited = "WORK_DAY_PLAN_INVITED";
 
+    /// <summary>An invitation to a work-day plan did not succeed (the plan became full or was locked, or the answer came too late); to the employee. Opens the invitations in the Mini App.</summary>
+    public const string WorkDayPlanUnsuccessful = "WORK_DAY_PLAN_UNSUCCESSFUL";
+
+    /// <summary>A work-day plan the employee is on changed: cancelled, the employee taken off, a new day, time or place, locked ("Đã chốt") or opened again; to the employee. Opens the invitations in the Mini App.</summary>
+    public const string WorkDayPlanChanged = "WORK_DAY_PLAN_CHANGED";
+
     /// <summary>The staffing of a work-day plan moved: it is full, short again, or invitations expired with people still missing; to the person in charge. Opens the plan.</summary>
     public const string WorkDayPlanStaffing = "WORK_DAY_PLAN_STAFFING";
 
@@ -248,6 +254,8 @@ public static class NotificationTypes
         new(HarvestPlanHandedOver, "Harvest plan handed over", Default, [CooperativeOwner],
             NotificationOpenAccess.InZone(PermissionFunctions.HarvestPlans, PermissionAction.View)),
         new(WorkDayPlanInvited, "Work-day plan invited", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
+        new(WorkDayPlanUnsuccessful, "Work-day plan invitation unsuccessful", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
+        new(WorkDayPlanChanged, "Work-day plan changed", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
         new(WorkDayPlanStaffing, "Work-day plan staffing", Default, [CooperativeOwner, ZoneManager],
             NotificationOpenAccess.InZone(PermissionFunctions.WorkAssignments, PermissionAction.View)),
         // Opens the invoice (SALE-09); the money is paid back in DEBT-02.
@@ -280,6 +288,8 @@ public static class NotificationTypes
         [WorkAssignment] = NotificationCategories.Work,
         ["WORK_PLAN_STAFF_RESPONDED"] = NotificationCategories.Work,
         [WorkDayPlanInvited] = NotificationCategories.Work,
+        [WorkDayPlanUnsuccessful] = NotificationCategories.Work,
+        [WorkDayPlanChanged] = NotificationCategories.Work,
         [WorkDayPlanStaffing] = NotificationCategories.Work,
         ["PURCHASE_SHIFT_INVITED"] = NotificationCategories.Work,
         ["PURCHASE_SHIFT_ASSIGNED"] = NotificationCategories.Work,

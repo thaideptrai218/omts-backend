@@ -566,6 +566,7 @@ public sealed class WorkDayPlanCrudService(
         }
 
         var before = Snapshot(plan);
+        var timeAndPlaceBefore = (plan.WorkDate, plan.StartsAt, plan.ExpectedEndAt, plan.ZoneId, plan.RaftId);
         if (jobType is not null)
         {
             (plan.JobTypeId, plan.JobType) = (jobType.Id, jobType);
@@ -623,6 +624,12 @@ public sealed class WorkDayPlanCrudService(
         }
 
         await settler.SettleAsync(plan, cancellationToken);
+        // The people on the plan (a locked plan included) are told when the day, the time or the place changed.
+        if (timeAndPlaceBefore != (plan.WorkDate, plan.StartsAt, plan.ExpectedEndAt, plan.ZoneId, plan.RaftId))
+        {
+            await staffing.PlanChangedAsync(plan, cancellationToken);
+        }
+
         if (await SaveAsync(plan, cancellationToken) is { } error)
         {
             return error;
@@ -699,10 +706,10 @@ public sealed class WorkDayPlanCrudService(
             return recordRequired;
         }
 
-        if (plan.Status is not (WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress) || plan.WorkDate > timeProvider.Today())
+        if (plan.Status is not (WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked or WorkDayPlanStatus.InProgress) || plan.WorkDate > timeProvider.Today())
         {
             return WorkDayPlanStaffingService.Refused(
-                $"Kế hoạch {plan.Code} ({WorkDayPlanRules.StatusName(plan.Status)}) chưa thể hoàn thành: cần đủ người và đã đến ngày làm.", "PLAN_NOT_RUNNING");
+                $"Kế hoạch {plan.Code} ({WorkDayPlanRules.StatusName(plan.Status)}) chưa thể hoàn thành: cần đủ người hoặc đã chốt lịch, và đã đến ngày làm.", "PLAN_NOT_RUNNING");
         }
 
         if (request.RowVersion is not null && await rowVersions.CheckAsync(plan, request.RowVersion, cancellationToken) is { } stale)

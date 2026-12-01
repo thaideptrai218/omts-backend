@@ -381,7 +381,7 @@ public sealed class AttendanceSheetCommandService(
     /// <summary>The first check-in of a person on a plan that has its people starts the plan (Ready becomes In progress), as a check-in on the plan does elsewhere.</summary>
     private async Task StartPlanAsync(Guid planId, CancellationToken cancellationToken)
     {
-        if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } plan)
+        if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked } plan)
         {
             return;
         }

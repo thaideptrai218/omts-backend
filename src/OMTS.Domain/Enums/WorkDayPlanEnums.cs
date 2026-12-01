@@ -30,8 +30,8 @@ public enum NurseryPlanAction
 }
 
 /// <summary>
-/// Where a work-day plan stands. <c>Staffing</c> and <c>Ready</c> swap as people are confirmed or taken off until the work starts; <c>InProgress</c> starts with the first check-in
-/// on the plan and <c>Completed</c> ends it; <c>Cancelled</c> can follow any state before Completed.
+/// Where a work-day plan stands. <c>Staffing</c> and <c>Ready</c> swap as people are confirmed or taken off until the person in charge locks the plan (<c>Locked</c>, "Đã chốt"; a short plan can be locked too);
+/// <c>InProgress</c> starts with the first check-in on the plan and <c>Completed</c> ends it; <c>Cancelled</c> can follow any state before Completed.
 /// </summary>
 public enum WorkDayPlanStatus
 {
@@ -40,6 +40,9 @@ public enum WorkDayPlanStatus
 
     /// <summary>Đủ người: confirmed members plus people hired outside reach the people needed.</summary>
     Ready,
+
+    /// <summary>Đã chốt: the person in charge fixed the team. No more invitations or confirmations; the attendance QR code and the hand-over of a harvest plan open. Short of people is allowed.</summary>
+    Locked,
 
     /// <summary>Đang làm.</summary>
     InProgress,

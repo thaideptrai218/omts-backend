@@ -59,7 +59,7 @@ public sealed class PurchaseRequestHarvestPlans(
     /// </summary>
     public async Task CancelPlanAsync(PurchaseRequest request, string? reason, CancellationToken cancellationToken)
     {
-        if (await workDayPlans.HarvestForPurchaseAsync(request.Id, cancellationToken) is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } own)
+        if (await workDayPlans.HarvestForPurchaseAsync(request.Id, cancellationToken) is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked } own)
         {
             workDayPlanChanges.Cancel(own, $"Yêu cầu mua {request.Code} không còn.{(reason is null ? "" : " " + reason)}");
         }

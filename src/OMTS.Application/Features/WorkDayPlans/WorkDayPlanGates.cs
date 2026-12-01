@@ -19,7 +19,7 @@ public sealed class WorkPlanOptions
 
     /// <summary>
     /// On (the default): a field job is checked in only on a plan with its people, and a harvest lot, seeding session or nursery batch is recorded only from such a plan. Off: both gates are open and work goes the old way;
-    /// a plan id that a record still names is used for its crew and its completion, but a plan short of people does not stop it.
+    /// a plan id that a record still names is used for its crew and its completion, but 
     /// </summary>
     public bool RequirePlan { get; set; } = true;
 }
@@ -37,8 +37,8 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
     public bool Required => options.Value.RequirePlan;
 
     /// <summary>
-    /// The check-in gate for the people who are about to be checked in, each by their latest job period of the day: a field job with no plan, a plan that is Staffing or one that is Cancelled is refused (409), so nobody
-    /// is checked in. Staff attendance without a raft and other job types are not asked.
+    /// The check-in gate for the people who are about to be checked in, each by their latest job period of the day: a field job with no plan or a plan that is Cancelled is refused (409), so nobody
+    /// is checked in. A plan short of people is not refused. Staff attendance without a raft and other job types are not asked.
     /// </summary>
     public async Task<AppError?> CheckInAsync(IEnumerable<WorkAssignment> current, CancellationToken cancellationToken)
     {
@@ -85,7 +85,7 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             return (null, AppError.Invalid(PlanField));
         }
 
-        return WorkDayPlanGateRules.ForRecord(plan, kind, zoneId, raftId, Required, nurseryAction) is { } refused
+        return WorkDayPlanGateRules.ForRecord(plan, kind, zoneId, raftId, nurseryAction) is { } refused
             ? (null, refused)
             : (new PlanRecording(plan, WorkDayPlanGateRules.CrewOf(plan)), null);
     }
@@ -107,7 +107,7 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             return (null, AppError.Invalid(PlanField));
         }
 
-        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Nursery, batch.ZoneId, null, Required, NurseryPlanAction.Complete)
+        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Nursery, batch.ZoneId, null, NurseryPlanAction.Complete)
             ?? WorkDayPlanGateRules.NurseryCompletionBatch(plan, batch.Id, batch.Code);
         return refused is not null ? (null, refused) : (plan, null);
     }
@@ -135,7 +135,7 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             return Required ? (null, WorkDayPlanGateRules.NoPlan(WorkDayPlanKind.Harvest)) : (null, null);
         }
 
-        return WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Harvest, line.Raft.ZoneId, line.RaftId, Required) is { } refused
+        return WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Harvest, line.Raft.ZoneId, line.RaftId) is { } refused
             ? (null, refused)
             : (new PlanRecording(plan, WorkDayPlanGateRules.CrewOf(plan)), null);
     }

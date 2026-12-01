@@ -38,21 +38,28 @@ public sealed record WorkDayPlanRecordRef(string Kind, Guid Id, string? Code, Gu
 
 public sealed record WorkDayPlanAccountRef(Guid Id, string Name);
 
-/// <summary>The numbers of a plan: <c>present</c> = <c>confirmed</c> + <c>outsiders</c>; <c>missing</c> is what is still needed (0 when full); <c>invited</c> are the invitations still waiting.</summary>
-public sealed record WorkDayPlanStaffingView(int Required, int Confirmed, int Outsiders, int Present, int Missing, int Invited, bool Full);
+/// <summary>
+/// The numbers of a plan: <c>present</c> = <c>confirmed</c> + <c>outsiders</c>; <c>missing</c> is what is still needed (0 when full); <c>invited</c> are the invitations still waiting. <c>warning</c> is "Thiếu n người" while an
+/// open plan is short: a warning only, nothing is blocked by it.
+/// </summary>
+public sealed record WorkDayPlanStaffingView(int Required, int Confirmed, int Outsiders, int Present, int Missing, int Invited, bool Full, string? Warning = null);
 
 /// <summary>What the caller may do with the plan now.</summary>
-/// <param name="CanTakeAttendance">The caller shows the attendance codes and records times by hand: the person in charge or the Owner, on the day of a plan Ready or In progress (owner decision of 29/11/2026).</param>
-public sealed record WorkDayPlanAllowed(bool CanEdit, bool CanCancel, bool CanComplete, bool CanStaff, bool CanSetRequiredPeople, bool CanPayOutsiders, bool CanTakeAttendance = false);
+/// <param name="CanTakeAttendance">The caller shows the attendance codes and records times by hand: the person in charge or the Owner, on the day of a plan that is locked or in progress.</param>
+/// <param name="CanLock">The caller may "Chốt lịch": the person in charge or the Owner, on a plan that is Staffing or Ready, on or before its day.</param>
+/// <param name="CanUnlock">The caller may "Mở lại lịch": the same callers, on a locked plan.</param>
+public sealed record WorkDayPlanAllowed(
+    bool CanEdit, bool CanCancel, bool CanComplete, bool CanStaff, bool CanSetRequiredPeople, bool CanPayOutsiders, bool CanTakeAttendance = false, bool CanLock = false, bool CanUnlock = false);
 
 /// <summary>
-/// One person of a plan. <c>hasAccount</c>: the employee could answer in an app; <c>assignmentId</c>: the work assignment a confirmed member has. <c>checkInAt</c> and
+/// One person of a plan. <c>hasAccount</c>: the employee has an account and could answer in the Mini App; <c>zaloLinked</c>: that account is linked to Zalo (an invitation reaches the person by ZNS and the Mini App);
+/// <c>assignmentId</c>: the work assignment a confirmed member has. <c>checkInAt</c> and
 /// <c>checkOutAt</c>: the times recorded for the person on the day of the plan, scanned or by hand, with how (<c>checkInMethod</c>, <c>checkOutMethod</c>).
 /// </summary>
 public sealed record WorkDayMemberView(
     Guid Id, Guid EmployeeId, string? Code, string Name, string? PhoneNumber, WorkDayMemberState State, DateTimeOffset InvitedAt, DateTimeOffset? Deadline,
     DateTimeOffset? RespondedAt, string? Reason, string? ConfirmedBy, bool HasAccount, Guid? AssignmentId, string RowVersion,
-    DateTimeOffset? CheckInAt = null, DateTimeOffset? CheckOutAt = null, AttendanceMethod? CheckInMethod = null, AttendanceMethod? CheckOutMethod = null);
+    DateTimeOffset? CheckInAt = null, DateTimeOffset? CheckOutAt = null, AttendanceMethod? CheckInMethod = null, AttendanceMethod? CheckOutMethod = null, bool ZaloLinked = false);
 
 /// <summary>People hired outside the system for the day. <c>cashVoucherId</c> and <c>cashVoucherCode</c> are set once the line is paid.</summary>
 public sealed record PlanOutsiderHireView(
@@ -153,6 +160,15 @@ public sealed record InviteWorkDayPlanRequest(IReadOnlyList<Guid>? EmployeeIds, 
 public sealed record ConfirmWorkDayMemberRequest(string? Reason, bool MoveExisting = false);
 
 public sealed record RemoveWorkDayMemberRequest(string? Reason);
+
+/// <summary>Confirm for an employee who may not be on the plan yet (no invitation and no invitation notice): the reason is required. <c>moveExisting</c> answers MSG-LABOR-06.</summary>
+public sealed record ConfirmWorkDayEmployeeRequest(Guid? EmployeeId, string? Reason, bool MoveExisting = false);
+
+/// <summary>"Chốt lịch": <c>confirmShort</c> true locks a plan that is still short of people (without it the answer is the question CONFIRM_SHORT).</summary>
+public sealed record LockWorkDayPlanRequest(bool ConfirmShort = false, string? RowVersion = null);
+
+/// <summary>"Mở lại lịch".</summary>
+public sealed record UnlockWorkDayPlanRequest(string? RowVersion = null);
 
 /// <summary>The invited employee answers: <c>accept</c> true takes the work, false declines it with an optional <c>reason</c> (at most 500 characters).</summary>
 public sealed record AnswerWorkDayInvitationRequest(bool? Accept, string? Reason);

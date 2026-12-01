@@ -21,7 +21,7 @@ public sealed class WorkDayPlanManagementController(
 {
     /// <summary>
     /// Điểm danh (owner decision of 29/11/2026): a QR code for the check-in (<c>action=CheckIn</c>) or the check-out (<c>action=CheckOut</c>) of the plan, for its people to
-    /// scan in the employee app. The person in charge of the plan or the Owner, on the day of a plan Ready or In progress; the code works 30 seconds, so the app asks for the
+    /// scan in the employee app. The person in charge of the plan or the Owner, on the day of a plan locked ("Đã chốt") or In progress (409 PLAN_NOT_LOCKED before); the code works 30 seconds, so the app asks for the
     /// next one before <c>expiresAt</c>.
     /// </summary>
     [HttpGet("{id:guid}/attendance-code")]
@@ -156,6 +156,21 @@ public sealed class WorkDayPlanManagementController(
 
     // ---- People ----
 
+    /// <summary>
+    /// "Chốt lịch": the person in charge or the Owner fixes the team of a plan that has not started. Body <c>{"confirmShort": true}</c> locks a plan short of people; without it 409 <c>CONFIRM_SHORT</c> asks the question.
+    /// Pending invitations end as Unsuccessful, the team is told "Lịch đã chốt"; no more invitations or confirmations until it is opened again.
+    /// </summary>
+    [HttpPost("{id:guid}/lock")]
+    [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Lock(Guid id, LockWorkDayPlanRequest? request, CancellationToken cancellationToken) =>
+        (await staffing.LockAsync(id, request ?? new LockWorkDayPlanRequest(), cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>"Mở lại lịch": a locked plan that has not started goes back to Ready or Staffing, so people can be added again; the team is told.</summary>
+    [HttpPost("{id:guid}/unlock")]
+    [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Unlock(Guid id, UnlockWorkDayPlanRequest? request, CancellationToken cancellationToken) =>
+        (await staffing.UnlockAsync(id, request ?? new UnlockWorkDayPlanRequest(), cancellationToken)).ToActionResult(Ok);
+
     [HttpPost("{id:guid}/invite")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
     [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
@@ -167,6 +182,13 @@ public sealed class WorkDayPlanManagementController(
     [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Confirm(Guid id, Guid memberId, ConfirmWorkDayMemberRequest request, CancellationToken cancellationToken) =>
         (await staffing.ConfirmAsync(id, memberId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>Confirms for an employee who may not be on the plan yet, with no invitation and no invitation notice (the person in charge has their word by phone). Same rules as <c>members/{memberId}/confirm</c>.</summary>
+    [HttpPost("{id:guid}/members/confirm-employee")]
+    [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]
+    [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ConfirmEmployee(Guid id, ConfirmWorkDayEmployeeRequest request, CancellationToken cancellationToken) =>
+        (await staffing.ConfirmEmployeeAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
     [HttpPost("{id:guid}/members/{memberId:guid}/remove")]
     [RequirePermission(PermissionFunctions.WorkAssignments, PermissionAction.Create, PermissionScope.AnyZone)]

@@ -103,6 +103,7 @@ public static class DependencyInjection
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.IHarvestResponsibleLookup>(provider => provider.GetRequiredService<OMTS.Application.Features.WorkDayPlans.WorkDayPlanAccess>());
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanCodeService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanNotifier>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkInvitationZns>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanSettler>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanGates>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanSeedingChecks>();

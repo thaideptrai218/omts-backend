@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Caching.Memory;
 using OMTS.Application.Common.Concurrency;
 using OMTS.Application.Common.Interfaces;
+using OMTS.Application.Common.Interfaces.Messaging;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
@@ -28,7 +29,7 @@ namespace OMTS.Application.UnitTests.Features.WorkDayPlans;
 /// The people of a work-day plan with the real assignment rules: confirming on behalf gives the assignment of the day, taking a person off removes it (not after a check-in), the status follows the people,
 /// and the plan of a harvest line follows the line.
 /// </summary>
-public sealed class WorkDayPlanStaffingServiceTests
+public sealed partial class WorkDayPlanStaffingServiceTests
 {
     // Business day 18/11/2026 at 09:00 (UTC+7).
     private static readonly DateTimeOffset Now = new(2026, 11, 18, 9, 0, 0, TimeSpan.FromHours(7));
@@ -55,12 +56,22 @@ public sealed class WorkDayPlanStaffingServiceTests
         public WorkDayPlan Plan { get; }
         public List<WorkDayPlanMember> Removed { get; } = [];
         public List<string> Notices { get; } = [];
+        /// <summary>The types of the notices, in the order they were sent.</summary>
+        public List<string> NoticeTypes { get; } = [];
+        /// <summary>The ZNS messages sent, and the template the cooperative configured (empty = none).</summary>
+        public List<ZnsMessage> Zns { get; } = [];
+        public WorkInvitationZnsOptions ZnsSettings { get; } = new();
         /// <summary>The accounts of the cooperative Owners, and the other accounts the repository knows.</summary>
         public List<Guid> Owners { get; } = [];
         public List<Account> Accounts { get; } = [];
         public Dictionary<Guid, WorkDayPlanRecordRow> Records { get; } = [];
         public FakeAuditEventRepository Audit { get; } = new();
         public int Saves { get; private set; }
+        /// <summary>Saves that fail, in order (a conflict with another writer); the rest succeed.</summary>
+        public Queue<Exception> SaveFailures { get; } = [];
+        /// <summary>What the database holds again once the failed attempt is forgotten: the test puts the other writer's change here.</summary>
+        public Action? OnDiscard { get; set; }
+        public int Discards { get; private set; }
 
         public Fixture(int required, DateOnly? day = null)
         {
@@ -95,10 +106,24 @@ public sealed class WorkDayPlanStaffingServiceTests
 
         public IUnitOfWork Uow() => StubProxy.Create<IUnitOfWork>(h =>
         {
-            h["SaveChangesAsync"] = _ => ++Saves;
+            h["SaveChangesAsync"] = _ => SaveFailures.TryDequeue(out var failure) ? throw failure : ++Saves;
             h["MarkChanged"] = _ => null;
-            h["DiscardChanges"] = _ => null;
+            h["DiscardChanges"] = _ =>
+            {
+                Discards++;
+                OnDiscard?.Invoke();
+                return null;
+            };
         });
+    }
+
+    private sealed class FakeZnsSender(List<ZnsMessage> sent) : IZnsSender
+    {
+        public Task<OMTS.Application.Common.Models.DeliveryResult> SendAsync(ZnsMessage message, CancellationToken cancellationToken = default)
+        {
+            sent.Add(message);
+            return Task.FromResult(OMTS.Application.Common.Models.DeliveryResult.Sent("zns"));
+        }
     }
 
     private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
@@ -165,7 +190,6 @@ public sealed class WorkDayPlanStaffingServiceTests
                 f.Removed.Add((WorkDayPlanMember)a[0]!);
                 return null;
             };
-            h["ListMembersOnDayAsync"] = _ => (IReadOnlyList<WorkDayPlanMember>)new List<WorkDayPlanMember>();
             h["ListPlansOfEmployeeAsync"] = a => (IReadOnlyList<WorkDayPlan>)(f.Plan.WorkDate >= (DateOnly)a[1]! && f.Plan.Members.Any(m => m.EmployeeId == (Guid)a[0]!) ? [f.Plan] : []);
             h["VoucherCodesAsync"] = _ => (IReadOnlyDictionary<Guid, string>)new Dictionary<Guid, string>();
             h["RecordsOfAsync"] = _ => (IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>)f.Records;
@@ -175,7 +199,8 @@ public sealed class WorkDayPlanStaffingServiceTests
         var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accountsStub, StubProxy.Create<IZoneRecipientQuery>(h => h["GetCooperativeOwnersAsync"] = _ => (IReadOnlyList<Guid>)f.Owners));
         var views = new WorkDayPlanViews(accountsStub, plansStub, access, clock);
         var notifier = new WorkDayPlanNotifier(StubProxy.Create<INotificationDispatcher>(h =>
-            h["NotifyAsync"] = a => { f.Notices.Add(((NotificationContent)a[1]!).Title); return null; }));
+            h["NotifyAsync"] = a => { f.Notices.Add(((NotificationContent)a[1]!).Title); f.NoticeTypes.Add(((NotificationContent)a[1]!).Type); return null; }));
+        var zns = new WorkInvitationZns(Microsoft.Extensions.Options.Options.Create(f.ZnsSettings), new FakeZnsSender(f.Zns), Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkInvitationZns>.Instance);
         var settler = new WorkDayPlanSettler(notifier, audit, uow, user, clock);
         var staffing = new WorkDayPlanStaffingService(
             plansStub, f.Store, f.Store,
@@ -186,11 +211,11 @@ public sealed class WorkDayPlanStaffingServiceTests
             }),
             StubProxy.Create<IEmployeeRequestRepository>(_ => { }),
             StubProxy.Create<IJobTypeRepository>(h => h["FindInUseByPlanKindAsync"] = _ => f.Job),
-            new EmployeeCallerAccess(user, permissions, clock), work, access, views, settler, notifier, payPeriods,
+            new EmployeeCallerAccess(user, permissions, clock), work, access, views, settler, notifier, zns, payPeriods,
             new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
         var crud = new WorkDayPlanCrudService(
             plansStub, null!, null!, null!, null!, null!, null!, accountsStub, access, views, null!, staffing, settler, notifier, null!, null!, new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
-        return new Services(staffing, new WorkDayPlanHarvestLink(plansStub, null!, access, staffing, crud, settler, StubProxy.Create<IJobTypeRepository>(h => h["FindInUseByPlanKindAsync"] = _ => f.Job), user, audit, uow), new WorkDayPlanExpiryService(plansStub, notifier, audit, uow, clock));
+        return new Services(staffing, new WorkDayPlanHarvestLink(plansStub, null!, access, staffing, crud, settler, notifier, StubProxy.Create<IJobTypeRepository>(h => h["FindInUseByPlanKindAsync"] = _ => f.Job), user, audit, uow), new WorkDayPlanExpiryService(plansStub, notifier, audit, uow, clock));
     }
 
     private static ConfirmWorkDayMemberRequest Confirm(bool move = false) => new("Gọi điện xác nhận", move);
