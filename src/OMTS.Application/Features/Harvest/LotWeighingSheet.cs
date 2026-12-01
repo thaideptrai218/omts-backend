@@ -29,8 +29,12 @@ namespace OMTS.Application.Features.Harvest;
 /// A purchase request behind the lot's orders that the Owner has not accepted yet (owner decision of 02/12/2026): the cooperative does not weigh the lot until it is, so its sheet has
 /// <c>CanEdit</c> false; null when nothing waits. The trader's own cages are not held back.
 /// </param>
+/// <param name="Stage">Where the weighing stands between the cooperative and the trader (owner decision of 02/12/2026); null for a lot with no trader.</param>
+/// <param name="Round">The number of the trader's latest report of wrong cages; null when none.</param>
+/// <param name="Disputes">The cages of that report, by number, with the cooperative's answers once it sent the weighing again.</param>
+/// <param name="CanDispute">On the trader's sheet only: the trader may report wrong cages now (as <c>CanAgree</c>, and no report waits for the cooperative).</param>
 public sealed record LotWeighingSheet(
     Guid LotId, string LotCode, int StatusId, string Status, string RowVersion, decimal HarvestedCages, decimal EstimatedKg, IReadOnlyList<LotCageView> Cages,
     IReadOnlyList<LotCageProductTotal> Products, decimal CagesKg, decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool CanEdit,
     IReadOnlyList<string> OrderCodes, string? TraderName, IReadOnlyList<LotTraderCageView> TraderCages, decimal TraderCagesKg, LotWeighingAgreement? Agreement, bool NeedsAgreement,
-    bool CanAgree, int CageSlots, string? AwaitingRequestCode);
+    bool CanAgree, int CageSlots, string? AwaitingRequestCode, LotWeighingStage? Stage, int? Round, IReadOnlyList<LotCageDisputeView> Disputes, bool CanDispute);

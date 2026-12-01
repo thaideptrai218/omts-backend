@@ -1988,6 +1988,76 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCageDispute", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Answer")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal?>("AnswerKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("AnswerNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("AnsweredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("AnsweredByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CageNumber")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("CooperativeKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<Guid>("LotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ReportedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ReportedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TraderKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("TraderNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnsweredByAccountId");
+
+                    b.HasIndex("ReportedByAccountId");
+
+                    b.HasIndex("LotId", "Round", "CageNumber")
+                        .IsUnique();
+
+                    b.ToTable("HarvestLotCageDisputes", t =>
+                        {
+                            t.HasCheckConstraint("CK_HarvestLotCageDispute_CageNumber", "[CageNumber] >= 1");
+
+                            t.HasCheckConstraint("CK_HarvestLotCageDispute_Round", "[Round] >= 1");
+
+                            t.HasCheckConstraint("CK_HarvestLotCageDispute_TraderKg", "[TraderKg] > 0");
+                        });
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotLane", b =>
                 {
                     b.Property<Guid>("LotId")
@@ -10183,6 +10253,28 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCageDispute", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AnsweredByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
+                        .WithMany("CageDisputes")
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ReportedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lot");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotLane", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Farming.Lane", "Lane")
@@ -12411,6 +12503,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLot", b =>
                 {
+                    b.Navigation("CageDisputes");
+
                     b.Navigation("Cages");
 
                     b.Navigation("Crew");

@@ -11,6 +11,7 @@ using OMTS.Application.Features.Farming;
 using OMTS.Application.Features.Purchasing.Receipts;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Harvest;
 
@@ -20,13 +21,15 @@ namespace OMTS.Application.Features.Harvest;
 /// lot's zone, any of them and not only who recorded it, or the Cooperative Owner; never an Accountant (§I.4.4). A lot that is Open or Reopened is completed again the same way after a cage was corrected:
 /// the Harvest rows of the product ledger are undone and written at the new kg, and nothing else on the ledger changes. The weighing is audited with its before and after values; the days before automatic
 /// close count from the day of the latest weighing of a lot that was never reopened. The crew is not checked out by a weighing. A lot whose orders come from a purchase request the Owner has not
-/// accepted yet is not weighed (<see cref="HarvestLotRequestGuard"/>).
+/// accepted yet is not weighed (<see cref="HarvestLotRequestGuard"/>). For a lot of a trader, completing sends the weighing to the trader (owner decision of 02/12/2026); while the trader's report of
+/// wrong cages waits, completing answers every cage of it: weighed again when its kg changed, else kept, which needs a reason (MSG-GEN-01 on <c>Cage {n} answer</c>).
 /// </summary>
 public sealed class HarvestLotWeighingService(
     IHarvestLotRepository lots,
     HarvestLotProductLineService productLines,
     HarvestLotViews views,
     HarvestLotRequestGuard requests,
+    HarvestWeighingNotifier notifier,
     ZoneAccessGuard zoneAccess,
     DocumentStampPolicy stamp,
     RowVersionGuard rowVersions,
@@ -39,6 +42,9 @@ public sealed class HarvestLotWeighingService(
     public const string WeighedAtField = "Weighed at";
     public const string WeighedKgField = "Weighed kg";
     public const string CagesField = "Cages";
+
+    /// <summary>The MSG-GEN-01 field of a cage the trader reported that has no answer: kept at the same kg without a reason (or a reason over 500 characters), or no longer weighed.</summary>
+    public static string AnswerField(int number) => $"Cage {number} answer";
 
     public async Task<Result<HarvestLotChanged>> WeighAsync(Guid lotId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
     {
@@ -76,6 +82,24 @@ public sealed class HarvestLotWeighingService(
             return conflict;
         }
 
+        var answering = LotWeighingRounds.Open(lot);
+        var notes = (request.Answers ?? []).Where(a => a.CageNumber is not null).GroupBy(a => a.CageNumber!.Value)
+            .ToDictionary(g => g.Key, g => LotWeighingRounds.Clean(g.Last().Note));
+        var answers = new FieldCheck();
+        foreach (var dispute in answering)
+        {
+            var cage = lot.Cages.FirstOrDefault(c => c.Number == dispute.CageNumber);
+            var note = notes.GetValueOrDefault(dispute.CageNumber);
+            answers.Check(
+                cage is not null && (cage.Kg != dispute.CooperativeKg || note is not null) && (note?.Length ?? 0) <= LotWeighingRounds.MaxNoteLength,
+                AnswerField(dispute.CageNumber));
+        }
+
+        if (!answers.IsValid)
+        {
+            return answers.ToError();
+        }
+
         var (at, kgByLine, totalKg) = read.Value!;
         var again = lot.WeighedKg is not null;
         var before = HarvestLotAudit.WeighingFacts(lot, statusCatalog.CodeOf(lot.StatusId));
@@ -94,7 +118,22 @@ public sealed class HarvestLotWeighingService(
             Before = before,
             After = HarvestLotAudit.WeighingFacts(lot, statusCatalog.CodeOf(lot.StatusId)),
         });
+        foreach (var dispute in answering)
+        {
+            var kg = lot.Cages.First(c => c.Number == dispute.CageNumber).Kg;
+            dispute.Answer = kg != dispute.CooperativeKg ? CageDisputeAnswer.Reweighed : CageDisputeAnswer.Kept;
+            dispute.AnswerKg = kg;
+            dispute.AnswerNote = notes.GetValueOrDefault(dispute.CageNumber);
+            dispute.AnsweredAt = now;
+            dispute.AnsweredByAccountId = currentUser.AccountId;
+        }
+
         unitOfWork.MarkChanged(lot);
+        if ((await lots.OrdersOfAsync([lot.Id], cancellationToken))[lot.Id].Trader is { } trader)
+        {
+            await notifier.SentAsync(lot, trader.AccountId, answering, cancellationToken);
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
         var saved = UserMessages.Saved("Harvest lot");
         return new HarvestLotChanged(await views.ViewAsync(lot, lot.Raft, cancellationToken), saved.Text, saved.Code);

@@ -53,4 +53,14 @@ public sealed class MyWeighingsController(TraderWeighingService weighings) : Con
     [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Agree(Guid lotId, AgreeLotWeighingRequest request, CancellationToken cancellationToken) =>
         (await weighings.AgreeAsync(lotId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Reports cages of the cooperative's completed weighing as weighed wrong, each with the trader's kg and a note (owner decision of 02/12/2026); the cooperative weighs them again or keeps its kg
+    /// with a reason, then sends the weighing again. 409 MSG-GEN-09 when it is not waiting for the trader; MSG06 when it was sent again since <c>rowVersion</c> was read; 400 MSG-GEN-01 on
+    /// <c>Cages</c>, <c>Cage {n}</c>, <c>Cage {n} kg</c>, <c>Cage {n} note</c>.
+    /// </summary>
+    [HttpPost("{lotId:guid}/dispute")]
+    [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Dispute(Guid lotId, DisputeLotWeighingRequest request, CancellationToken cancellationToken) =>
+        (await weighings.DisputeAsync(lotId, request, cancellationToken)).ToActionResult(Ok);
 }

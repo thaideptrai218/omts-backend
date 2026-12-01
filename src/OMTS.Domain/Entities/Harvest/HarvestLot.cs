@@ -117,6 +117,9 @@ public class HarvestLot : AuditableEntity, IHasStatus
     /// <summary>The cages as the trader of the lot weighed them beside the cooperative; compared with <see cref="Cages"/>, never counted.</summary>
     public ICollection<HarvestLotTraderCage> TraderCages { get; set; } = [];
 
+    /// <summary>The cages the trader reported weighed wrong, every report kept (owner decision of 02/12/2026).</summary>
+    public ICollection<HarvestLotCageDispute> CageDisputes { get; set; } = [];
+
     /// <summary>The employees who worked on the trip, optional (decision of 12/11/2026).</summary>
     public ICollection<HarvestRecordEmployee> Crew { get; set; } = [];
 
