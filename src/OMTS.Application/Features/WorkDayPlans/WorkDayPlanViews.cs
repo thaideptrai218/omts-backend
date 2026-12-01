@@ -11,7 +11,7 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.WorkDayPlans;
 
 /// <summary>Builds the answers of the work-day plans, with the buttons the caller may press.</summary>
-public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRepository plans, WorkDayPlanAccess access, TimeProvider timeProvider, IAttendanceRepository? attendances = null)
+public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRepository plans, WorkDayPlanAccess access, TimeProvider timeProvider, IAttendanceRepository? attendances = null, IAttendanceSessionRepository? sessions = null)
 {
     /// <summary>The plan with its members and outsider lines.</summary>
     public async Task<WorkDayPlanItem> DetailAsync(WorkDayPlan plan, CancellationToken cancellationToken) =>
@@ -27,6 +27,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         var vouchers = new Dictionary<Guid, string>();
         IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records = new Dictionary<Guid, WorkDayPlanRecordRow>();
         var attended = new Dictionary<(Guid EmployeeId, DateOnly Day), Attendance>();
+        var evidence = AttendanceEvidenceIndex.Empty;
         if (detail)
         {
             var ids = list.SelectMany(p => p.Members.Select(m => m.ConfirmedByAccountId).Concat(p.OutsiderHires.Select(h => h.PaidByAccountId))).OfType<Guid>().Distinct().ToList();
@@ -49,15 +50,21 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
                     }
                 }
             }
+
+            if (sessions is not null)
+            {
+                var people = list.SelectMany(p => p.Members.Select(m => m.EmployeeId)).Distinct().ToList();
+                evidence = await AttendanceEvidenceIndex.LoadAsync(sessions, accounts, people, list.Min(p => p.WorkDate), list.Max(p => p.WorkDate), cancellationToken);
+            }
         }
 
         var today = timeProvider.Today();
-        return list.Select(p => ViewOf(p, who, detail, names, vouchers, records, attended, today)).ToList();
+        return list.Select(p => ViewOf(p, who, detail, names, vouchers, records, attended, evidence, today)).ToList();
     }
 
     private static WorkDayPlanItem ViewOf(
         WorkDayPlan p, AccountAccess? who, bool detail, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers,
-        IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records, IReadOnlyDictionary<(Guid EmployeeId, DateOnly Day), Attendance> attended, DateOnly today)
+        IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records, IReadOnlyDictionary<(Guid EmployeeId, DateOnly Day), Attendance> attended, AttendanceEvidenceIndex evidence, DateOnly today)
     {
         var confirmed = p.Members.Count(m => m.IsConfirmed);
         var outsiders = p.OutsiderHires.Sum(h => h.People);
@@ -86,7 +93,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             p.RequiredPeople,
             new WorkDayPlanStaffingView(p.RequiredPeople, confirmed, outsiders, present, Math.Max(0, p.RequiredPeople - present), p.Members.Count(m => m.State == WorkDayMemberState.Invited), present >= p.RequiredPeople, WorkDayPlanRules.ShortWarning(p)),
             p.Note, p.CompletedAt, p.CancelledAt, p.CancelReason, allowed, p.CreatedAt, RowVersionGuard.Encode(p.RowVersion),
-            detail ? p.Members.OrderBy(m => m.Employee.FullName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Id).Select(m => MemberOf(m, names, attended.GetValueOrDefault((m.EmployeeId, p.WorkDate)))).ToList() : null,
+            detail ? p.Members.OrderBy(m => m.Employee.FullName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Id).Select(m => MemberOf(m, p, names, attended.GetValueOrDefault((m.EmployeeId, p.WorkDate)), evidence)).ToList() : null,
             detail ? p.OutsiderHires.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).Select(h => OutsiderOf(h, names, vouchers)).ToList() : null,
             records.TryGetValue(p.Id, out var record) ? new WorkDayPlanRecordRef(record.Kind, record.Id, record.Code, record.CycleId) : null,
             p.SourceNurseryBatch is { } source ? new WorkDayPlanBatchRef(source.Id, source.Code) : null,
@@ -114,10 +121,17 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         return item?.Product is { } product ? new WorkDayPlanProductRef(product.Id, product.Name) : null;
     }
 
-    private static WorkDayMemberView MemberOf(WorkDayPlanMember m, IReadOnlyDictionary<Guid, string> names, Attendance? attendance) => new(
+    private static WorkDayMemberView MemberOf(WorkDayPlanMember m, WorkDayPlan plan, IReadOnlyDictionary<Guid, string> names, Attendance? attendance, AttendanceEvidenceIndex evidence)
+    {
+        var refused = evidence.RefusedOf(m.EmployeeId, plan.Id, plan.WorkDate);
+        return new(
         m.Id, m.EmployeeId, m.Employee.Code, m.Employee.FullName, m.Employee.PhoneNumber, m.State, m.InvitedAt, m.Deadline, m.RespondedAt, m.Reason,
         m.ConfirmedByAccountId is { } by ? names.GetValueOrDefault(by) : null, m.Employee.AccountId is not null, m.WorkAssignmentId, RowVersionGuard.Encode(m.RowVersion),
-        attendance?.CheckInAt, attendance?.CheckOutAt, attendance?.CheckInMethod, attendance?.CheckOutMethod, m.Employee.Account?.ZaloAccountId is not null);
+        attendance?.CheckInAt, attendance?.CheckOutAt, attendance?.CheckInMethod, attendance?.CheckOutMethod, m.Employee.Account?.ZaloAccountId is not null,
+            AttendanceEvidenceIndex.Backed(evidence.EvidenceOf(m.EmployeeId, plan.Id, plan.WorkDate, isCheckIn: true), attendance?.CheckInAt, attendance?.CheckInAt, attendance?.CheckInMethod),
+            AttendanceEvidenceIndex.Backed(evidence.EvidenceOf(m.EmployeeId, plan.Id, plan.WorkDate, isCheckIn: false), attendance?.CheckOutAt, attendance?.CheckOutAt, attendance?.CheckOutMethod),
+            refused.Count > 0, refused);
+    }
 
     private static PlanOutsiderHireView OutsiderOf(PlanOutsiderHire h, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers) => new(
         h.Id, h.People, h.RatePerSession, h.Amount, h.PayeeName, h.Note, h.IsPaid, h.CashVoucherId, h.CashVoucherId is { } v ? vouchers.GetValueOrDefault(v) : null,

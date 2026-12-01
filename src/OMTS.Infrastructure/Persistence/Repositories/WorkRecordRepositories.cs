@@ -78,6 +78,9 @@ internal sealed class EmployeeRequestRepository(OmtsDbContext db) : IEmployeeReq
     public Task<EmployeeRequest?> FindByClientOperationAsync(Guid employeeId, Guid clientOperationId, CancellationToken cancellationToken) =>
         db.EmployeeRequests.Include(r => r.Employee).FirstOrDefaultAsync(r => r.EmployeeId == employeeId && r.ClientOperationId == clientOperationId, cancellationToken);
 
+    public Task<EmployeeRequest?> FindByScanAttemptAsync(Guid scanAttemptId, CancellationToken cancellationToken) =>
+        db.EmployeeRequests.AsNoTracking().FirstOrDefaultAsync(r => r.ScanAttemptId == scanAttemptId && r.StatusId != StatusIds.EmployeeRequest.Cancelled, cancellationToken);
+
     public Task<EmployeeRequest?> FindAwaitingAsync(Guid employeeId, EmployeeRequestType type, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         db.EmployeeRequests.AsNoTracking().FirstOrDefaultAsync(
             r => r.EmployeeId == employeeId && r.Type == type && r.StatusId == StatusIds.EmployeeRequest.AwaitingReview && r.FromDate <= to && r.ToDate >= from,

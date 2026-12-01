@@ -111,6 +111,8 @@ public static class DependencyInjection
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanViews>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanCrudService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanAttendanceService>();
+        services.AddScoped<OMTS.Application.Features.WorkDayPlans.AttendanceLocationResolver>();
+        services.AddScoped<OMTS.Application.Features.Labor.AttendanceLocationSettingsService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanStaffingService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanOutsiderService>();
         services.AddScoped<OMTS.Application.Features.WorkDayPlans.WorkDayPlanHarvestLink>();

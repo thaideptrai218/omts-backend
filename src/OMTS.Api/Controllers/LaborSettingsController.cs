@@ -11,12 +11,24 @@ namespace OMTS.Api.Controllers;
 [Route("api")]
 [Authorize]
 [RequireCooperativeOwner]
-public sealed class LaborSettingsController(AttendanceSettingsService attendance) : ControllerBase
+public sealed class LaborSettingsController(AttendanceSettingsService attendance, AttendanceLocationSettingsService attendanceLocation) : ControllerBase
 {
     [HttpGet("attendance-settings")]
     [ProducesResponseType<AttendanceSettingsOverview>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAttendance(CancellationToken cancellationToken) =>
         (await attendance.GetAsync(cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>The location rules of the attendance sessions: radius in metres, minutes a session lasts, whether a position is required.</summary>
+    [HttpGet("attendance-location-settings")]
+    [ProducesResponseType<AttendanceLocationSettingsView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAttendanceLocation(CancellationToken cancellationToken) =>
+        (await attendanceLocation.GetAsync(cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>Saves the location rules (MSG-GEN-05); they apply to the sessions opened after.</summary>
+    [HttpPut("attendance-location-settings")]
+    [ProducesResponseType<AttendanceLocationSettingsSaved>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SaveAttendanceLocation(UpdateAttendanceLocationSettingsRequest request, CancellationToken cancellationToken) =>
+        (await attendanceLocation.UpdateAsync(request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>The settings from their date; the date of a saved version replaces it. Ask MSG-LABOR-35 first.</summary>
     [HttpPost("attendance-settings")]

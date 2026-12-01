@@ -62,7 +62,7 @@ internal sealed class AttendanceSheetRepository(OmtsDbContext db) : IAttendanceS
 
     public async Task<IReadOnlyList<EmployeeRequest>> ListRequestsAsync(AttendanceRequestFilter filter, int take, CancellationToken cancellationToken)
     {
-        var query = db.EmployeeRequests.AsNoTracking().Include(r => r.Employee).AsQueryable();
+        var query = db.EmployeeRequests.AsNoTracking().Include(r => r.Employee).Include(r => r.ScanAttempt).ThenInclude(x => x!.WorkDayPlan).Include(r => r.ScanAttempt).ThenInclude(x => x!.Session).AsQueryable();
         query = filter.StatusIds is { Count: > 0 } statuses
             ? query.Where(r => statuses.Contains(r.StatusId))
             : query.Where(r => r.StatusId != StatusIds.EmployeeRequest.Cancelled);

@@ -54,12 +54,13 @@ public sealed record WorkDayPlanAllowed(
 /// <summary>
 /// One person of a plan. <c>hasAccount</c>: the employee has an account and could answer in the Mini App; <c>zaloLinked</c>: that account is linked to Zalo (an invitation reaches the person by ZNS and the Mini App);
 /// <c>assignmentId</c>: the work assignment a confirmed member has. <c>checkInAt</c> and
-/// <c>checkOutAt</c>: the times recorded for the person on the day of the plan, scanned or by hand, with how (<c>checkInMethod</c>, <c>checkOutMethod</c>).
+/// <c>checkOutAt</c>: the times recorded for the person on the day of the plan, scanned or by hand, with how (<c>checkInMethod</c>, <c>checkOutMethod</c>). <c>checkInEvidence</c> and <c>checkOutEvidence</c>: the scan behind a time (distance, where the session got its position, device, who opened it); <c>suspicious</c>: a scan of the person for this plan was refused (<c>refusedScans</c>).
 /// </summary>
 public sealed record WorkDayMemberView(
     Guid Id, Guid EmployeeId, string? Code, string Name, string? PhoneNumber, WorkDayMemberState State, DateTimeOffset InvitedAt, DateTimeOffset? Deadline,
     DateTimeOffset? RespondedAt, string? Reason, string? ConfirmedBy, bool HasAccount, Guid? AssignmentId, string RowVersion,
-    DateTimeOffset? CheckInAt = null, DateTimeOffset? CheckOutAt = null, AttendanceMethod? CheckInMethod = null, AttendanceMethod? CheckOutMethod = null, bool ZaloLinked = false);
+    DateTimeOffset? CheckInAt = null, DateTimeOffset? CheckOutAt = null, AttendanceMethod? CheckInMethod = null, AttendanceMethod? CheckOutMethod = null, bool ZaloLinked = false,
+    AttendanceEvidence? CheckInEvidence = null, AttendanceEvidence? CheckOutEvidence = null, bool Suspicious = false, IReadOnlyList<RefusedScanView>? RefusedScans = null);
 
 /// <summary>People hired outside the system for the day. <c>cashVoucherId</c> and <c>cashVoucherCode</c> are set once the line is paid.</summary>
 public sealed record PlanOutsiderHireView(

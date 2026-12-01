@@ -6,7 +6,9 @@ using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Labor.Work;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Constants;
+using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Labor.AttendanceSheet;
@@ -63,8 +65,18 @@ public sealed class AttendanceRequestSheetService(
             r.Type == EmployeeRequestType.Leave
                 ? []
                 : plansByDay[(r.EmployeeId, r.FromDate)].OrderBy(m => m.Plan.Code, StringComparer.Ordinal)
-                    .Select(m => new SheetRequestPlan(m.PlanId, m.Plan.Code, m.Plan.JobType?.Name ?? string.Empty, m.Plan.Raft?.Code)).ToList())).ToList());
+                    .Select(m => new SheetRequestPlan(m.PlanId, m.Plan.Code, m.Plan.JobType?.Name ?? string.Empty, m.Plan.Raft?.Code)).ToList())
+        {
+            Scan = ScanOf(r),
+        }).ToList());
     }
+
+    /// <summary>The refused scan a request answers, with the distance and where the session got its position, so the reviewer sees what the employee was told.</summary>
+    private static SheetRequestScan? ScanOf(EmployeeRequest request) => request.ScanAttempt is { } scan
+        ? new SheetRequestScan(
+            scan.Id, scan.WorkDayPlanId, scan.WorkDayPlan?.Code ?? string.Empty, scan.At, scan.DistanceMeters, scan.ReasonCode ?? string.Empty, AttendanceScanReasons.Label(scan.ReasonCode),
+            scan.Session?.LocationSource?.ToString(), AttendanceLocationRules.DeviceLabel(scan.DeviceHash))
+        : null;
 
     /// <summary>Approves or rejects each request on its own; the answer says for each whether it was decided and, if not, why.</summary>
     public async Task<Result<IReadOnlyList<ReviewOutcome>>> ReviewAsync(ReviewRequestsRequest request, CancellationToken cancellationToken)

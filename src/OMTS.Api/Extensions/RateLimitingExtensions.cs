@@ -48,6 +48,9 @@ public sealed class RateLimitOptions
 
     /// <summary>Raft form scans, per signed-in account and hour.</summary>
     public int RaftFormScansPerHour { get; set; } = 30;
+
+    /// <summary>Scans of an attendance code, per employee: each one exchanges a location token with Zalo. A person scans once or twice, so 10 a minute is generous. Per employee and not per IP, as a crew shares one Wi-Fi.</summary>
+    public int AttendanceScansPerMinute { get; set; } = 10;
 }
 
 /// <summary>
@@ -73,6 +76,7 @@ public static class RateLimitingExtensions
     public static IServiceCollection AddOmtsRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<RateLimitOptions>().Bind(configuration.GetSection(RateLimitOptions.SectionName));
+        services.AddSingleton<OMTS.Application.Common.Interfaces.IAttendanceScanThrottle, AttendanceScanThrottle>();
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -150,4 +154,28 @@ public static class RateLimitingExtensions
         Array.Clear(bytes, 8, 8);
         return $"{new IPAddress(bytes)}/64";
     }
+}
+
+/// <summary>
+/// One bucket per employee for the scans of attendance codes. It is asked by the service once the employee of the call is known, because the employee app token is read by its own scheme, after the
+/// limiter of the endpoints has run, so a policy on the route could only see the client IP.
+/// </summary>
+internal sealed class AttendanceScanThrottle : OMTS.Application.Common.Interfaces.IAttendanceScanThrottle, IDisposable
+{
+    private readonly PartitionedRateLimiter<Guid> limiter;
+
+    public AttendanceScanThrottle(IOptions<RateLimitOptions> options)
+    {
+        var limit = options.Value.AttendanceScansPerMinute;
+        limiter = PartitionedRateLimiter.Create<Guid, Guid>(employeeId => RateLimitPartition.GetFixedWindowLimiter(
+            employeeId, _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    }
+
+    public bool TryAcquire(Guid employeeId)
+    {
+        using var lease = limiter.AttemptAcquire(employeeId);
+        return lease.IsAcquired;
+    }
+
+    public void Dispose() => limiter.Dispose();
 }
