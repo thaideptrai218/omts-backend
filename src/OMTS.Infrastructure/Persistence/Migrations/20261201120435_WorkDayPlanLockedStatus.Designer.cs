@@ -12,7 +12,7 @@ using OMTS.Infrastructure.Persistence;
 namespace OMTS.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(OmtsDbContext))]
-    [Migration("20261201104800_WorkDayPlanLockedStatus")]
+    [Migration("20261201120435_WorkDayPlanLockedStatus")]
     partial class WorkDayPlanLockedStatus
     {
         /// <inheritdoc />
@@ -5829,6 +5829,40 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             IsFinal = true,
                             SortOrder = 2
                         });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Platform.ZnsCredential", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("AccessToken")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset?>("AccessTokenExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("AuthFailureNotifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RefreshToken")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("ZnsCredentials");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.FarmingInputItem", b =>

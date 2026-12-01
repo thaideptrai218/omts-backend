@@ -549,6 +549,20 @@ public static class DependencyInjection
             http.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<ZaloOptions>>().Value.TimeoutSeconds);
         })
         .ConfigurePrimaryHttpMessageHandler(provider => ZaloProxyHandlerFactory.Create(provider.GetRequiredService<IOptions<ZaloOptions>>().Value));
+        // The token of the Official Account is renewed through its refresh token; the new pair is kept in the database (ZnsCredentials).
+        services.AddHttpClient<IZnsTokenRefresher, ZaloOaTokenClient>((provider, http) =>
+        {
+            http.BaseAddress = new Uri(provider.GetRequiredService<IOptions<ZnsOptions>>().Value.OAuthBaseUrl);
+            http.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<ZaloOptions>>().Value.TimeoutSeconds);
+        })
+        .ConfigurePrimaryHttpMessageHandler(provider => ZaloProxyHandlerFactory.Create(provider.GetRequiredService<IOptions<ZaloOptions>>().Value));
+        services.AddSingleton<ZnsTokenService>();
+        services.AddSingleton<IZnsAccessTokens>(provider => provider.GetRequiredService<ZnsTokenService>());
+        // ZNS leaves through a queue read by a background sender, so a request never waits for Zalo.
+        services.AddSingleton<ZnsQueue>();
+        services.AddSingleton<OMTS.Application.Common.Interfaces.Messaging.IZnsOutbox>(provider => provider.GetRequiredService<ZnsQueue>());
+        services.AddHostedService<ZnsDeliveryHostedService>();
+        services.AddHostedService<ZnsTokenRefreshHostedService>();
         services.AddSingleton<FakeZnsSender>();
         services.AddTransient<OMTS.Application.Common.Interfaces.Messaging.IZnsSender>(provider =>
             provider.GetRequiredService<IOptions<ZaloOptions>>().Value.Provider switch

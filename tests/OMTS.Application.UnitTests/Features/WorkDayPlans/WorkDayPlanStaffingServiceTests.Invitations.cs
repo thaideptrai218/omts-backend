@@ -404,7 +404,7 @@ public sealed partial class WorkDayPlanStaffingServiceTests
     // ---- ZNS and notices ----
 
     [Fact]
-    public async Task An_invitation_rings_the_phone_of_each_invited_employee_with_an_account_when_a_template_is_configured_and_the_deadline_stops_at_the_start()
+    public async Task An_invitation_rings_the_phone_of_each_invited_employee_who_has_one_account_or_not_when_a_template_is_configured_and_the_deadline_stops_at_the_start()
     {
         var f = new Fixture(required: 3);
         f.ZnsSettings.WorkInvitationTemplateId = "123456";
@@ -418,7 +418,9 @@ public sealed partial class WorkDayPlanStaffingServiceTests
         var result = await Build(f, Owner()).Staffing.InviteAsync(f.Plan.Id, new InviteWorkDayPlanRequest([f.Lan.Id, f.Minh.Id, f.Nam.Id], 60), default);
 
         Assert.True(result.IsSuccess);
-        var sent = Assert.Single(f.Zns);
+        // Minh has no account but a phone: the message rings it all the same. Nam has an account and no phone: nothing to ring.
+        Assert.Equal(["84912345678", "84987654321"], f.Zns.Select(m => m.PhoneNumber).Order());
+        var sent = f.Zns.Single(m => m.PhoneNumber == "84912345678");
         Assert.Equal(("84912345678", "123456"), (sent.PhoneNumber, sent.TemplateId));
         Assert.Equal("Lan", sent.Data["employee_name"]);
         Assert.Equal("KNL000001", sent.Data["plan_code"]);

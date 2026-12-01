@@ -152,6 +152,15 @@ public static class NotificationTypes
     /// <summary>A work-day plan the employee is on changed: cancelled, the employee taken off, a new day, time or place, locked ("Đã chốt") or opened again; to the employee. Opens the invitations in the Mini App.</summary>
     public const string WorkDayPlanChanged = "WORK_DAY_PLAN_CHANGED";
 
+    /// <summary>The work order of a locked plan ("Lệnh làm việc"): the Owner locked a plan another person is in charge of; to that person, with the job, the place, the start and the crew. Opens the plan.</summary>
+    public const string WorkDayPlanOrder = "WORK_DAY_PLAN_ORDER";
+
+    /// <summary>Zalo refused the credentials of the Official Account that sends ZNS and they could not be renewed: the invitations of work-day plans are no longer rung to phones; to the Owners, once until it works again.</summary>
+    public const string ZnsAuthFailed = "ZALO_ZNS_AUTH_FAILED";
+
+    /// <summary>An employee got an account because Zalo was linked with the phone number of their profile; to the Owners.</summary>
+    public const string EmployeeAccountCreatedViaZalo = "EMPLOYEE_ACCOUNT_CREATED_VIA_ZALO";
+
     /// <summary>The staffing of a work-day plan moved: it is full, short again, or invitations expired with people still missing; to the person in charge. Opens the plan.</summary>
     public const string WorkDayPlanStaffing = "WORK_DAY_PLAN_STAFFING";
 
@@ -254,6 +263,10 @@ public static class NotificationTypes
         new(HarvestPlanHandedOver, "Harvest plan handed over", Default, [CooperativeOwner],
             NotificationOpenAccess.InZone(PermissionFunctions.HarvestPlans, PermissionAction.View)),
         new(WorkDayPlanInvited, "Work-day plan invited", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
+        new(WorkDayPlanOrder, "Work-day plan order", Default, [CooperativeOwner, ZoneManager],
+            NotificationOpenAccess.InZone(PermissionFunctions.WorkAssignments, PermissionAction.View)),
+        new(ZnsAuthFailed, "Zalo ZNS sign-in failed", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
+        new(EmployeeAccountCreatedViaZalo, "Employee account created through Zalo", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
         new(WorkDayPlanUnsuccessful, "Work-day plan invitation unsuccessful", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
         new(WorkDayPlanChanged, "Work-day plan changed", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
         new(WorkDayPlanStaffing, "Work-day plan staffing", Default, [CooperativeOwner, ZoneManager],
@@ -289,6 +302,9 @@ public static class NotificationTypes
         ["WORK_PLAN_STAFF_RESPONDED"] = NotificationCategories.Work,
         [WorkDayPlanInvited] = NotificationCategories.Work,
         [WorkDayPlanUnsuccessful] = NotificationCategories.Work,
+        [WorkDayPlanOrder] = NotificationCategories.Work,
+        [ZnsAuthFailed] = NotificationCategories.Work,
+        [EmployeeAccountCreatedViaZalo] = NotificationCategories.Work,
         [WorkDayPlanChanged] = NotificationCategories.Work,
         [WorkDayPlanStaffing] = NotificationCategories.Work,
         ["PURCHASE_SHIFT_INVITED"] = NotificationCategories.Work,

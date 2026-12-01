@@ -13,10 +13,37 @@ public class GraphZnsSenderTests
 {
     private static readonly ZnsMessage Message = new("84912345678", "123456", new Dictionary<string, string> { ["employee_name"] = "Lan", ["plan_code"] = "KNL000001" }, "work-invitation-1");
 
-    private static GraphZnsSender Sender(Func<HttpRequestMessage, string, HttpResponseMessage> answer, string token = "oa-token", bool testMode = false)
+    private sealed class FakeTokens(string? current, string? renewed = null) : IZnsAccessTokens
+    {
+        public int Renewals { get; private set; }
+        public int AuthFailures { get; private set; }
+        public int Successes { get; private set; }
+
+        public Task<string?> GetAsync(CancellationToken cancellationToken) => Task.FromResult(current);
+
+        public Task<string?> RenewAsync(CancellationToken cancellationToken)
+        {
+            Renewals++;
+            return Task.FromResult(renewed);
+        }
+
+        public Task ReportSuccessAsync(CancellationToken cancellationToken)
+        {
+            Successes++;
+            return Task.CompletedTask;
+        }
+
+        public Task ReportAuthFailureAsync(CancellationToken cancellationToken)
+        {
+            AuthFailures++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private static GraphZnsSender Sender(Func<HttpRequestMessage, string, HttpResponseMessage> answer, string token = "oa-token", bool testMode = false, FakeTokens? tokens = null)
     {
         var http = new HttpClient(new StubHandler(answer)) { BaseAddress = new Uri("https://business.openapi.zalo.me/") };
-        return new GraphZnsSender(http, Options.Create(new ZnsOptions { AccessToken = token, TestMode = testMode }), NullLogger<GraphZnsSender>.Instance);
+        return new GraphZnsSender(http, Options.Create(new ZnsOptions { TestMode = testMode }), tokens ?? new FakeTokens(token.Length == 0 ? null : token), NullLogger<GraphZnsSender>.Instance);
     }
 
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
@@ -66,6 +93,61 @@ public class GraphZnsSenderTests
 
         Assert.Equal(("ZNS_-119", "UNAVAILABLE", "HTTP_502", "NOT_CONFIGURED"), (refused.ErrorCode, down.ErrorCode, http.ErrorCode, noToken.ErrorCode));
         Assert.All(new[] { refused, down, http, noToken }, r => Assert.False(r.Succeeded));
+    }
+
+    [Fact]
+    public async Task A_refused_token_is_renewed_once_and_the_message_sent_again_and_when_that_fails_the_owners_are_told()
+    {
+        var used = new List<string>();
+        var tokens = new FakeTokens("old", "new");
+        var sender = Sender((request, _) =>
+        {
+            used.Add(request.Headers.GetValues("access_token").Single());
+            return Json(used.Count == 1 ? """{ "error": -124 }""" : """{ "error": 0, "data": { "msg_id": "x" } }""");
+        }, tokens: tokens);
+
+        var result = await sender.SendAsync(Message);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["old", "new"], used);
+        Assert.Equal((1, 0, 1), (tokens.Renewals, tokens.AuthFailures, tokens.Successes));
+
+        var failing = new FakeTokens("old", "new");
+        var refused = await Sender((_, _) => new HttpResponseMessage(HttpStatusCode.Unauthorized), tokens: failing).SendAsync(Message);
+
+        Assert.Equal("ZNS_AUTH", refused.ErrorCode);
+        Assert.Equal((1, 1, 0), (failing.Renewals, failing.AuthFailures, failing.Successes));
+
+        var cannotRenew = new FakeTokens("old");
+        await Sender((_, _) => Json("""{ "error": -216 }"""), tokens: cannotRenew).SendAsync(Message);
+        Assert.Equal((1, 1), (cannotRenew.Renewals, cannotRenew.AuthFailures));
+    }
+
+    [Fact]
+    public async Task The_refresh_posts_the_form_with_the_secret_key_header_and_reads_the_new_pair_and_a_refusal_is_rejected_not_unavailable()
+    {
+        HttpRequestMessage? sent = null;
+        string? form = null;
+        var ok = new ZaloOaTokenClient(
+            new HttpClient(new StubHandler((request, text) => { sent = request; form = text; return Json("""{ "access_token": "a2", "refresh_token": "r2", "expires_in": "90000" }"""); })) { BaseAddress = new Uri("https://oauth.zaloapp.com/") },
+            NullLogger<ZaloOaTokenClient>.Instance);
+
+        var result = await ok.RefreshAsync("app-1", "secret-1", "r1", default);
+
+        Assert.Equal(("a2", "r2", 90_000), (result.AccessToken, result.RefreshToken, result.ExpiresInSeconds));
+        Assert.Equal("/v4/oa/access_token", sent!.RequestUri!.AbsolutePath);
+        Assert.Equal("secret-1", sent.Headers.GetValues("secret_key").Single());
+        Assert.Contains("grant_type=refresh_token", form);
+        Assert.Contains("refresh_token=r1", form);
+        Assert.Contains("app_id=app-1", form);
+
+        var refused = await new ZaloOaTokenClient(new HttpClient(new StubHandler((_, _) => Json("""{ "error": -118, "error_name": "bad" }"""))) { BaseAddress = new Uri("https://oauth.zaloapp.com/") }, NullLogger<ZaloOaTokenClient>.Instance)
+            .RefreshAsync("app-1", "secret-1", "r1", default);
+        var down = await new ZaloOaTokenClient(new HttpClient(new StubHandler((_, _) => throw new HttpRequestException("down"))) { BaseAddress = new Uri("https://oauth.zaloapp.com/") }, NullLogger<ZaloOaTokenClient>.Instance)
+            .RefreshAsync("app-1", "secret-1", "r1", default);
+
+        Assert.Equal((false, true), (refused.Succeeded, refused.Rejected));
+        Assert.Equal((false, false), (down.Succeeded, down.Rejected));
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> answer) : HttpMessageHandler
