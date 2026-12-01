@@ -172,20 +172,29 @@ public sealed class WorkDayPlanGatesTests
     [Theory]
     [InlineData(WorkDayPlanStatus.Staffing)]
     [InlineData(WorkDayPlanStatus.Ready)]
-    public void A_plan_not_locked_yet_cannot_be_recorded_on_its_day_or_before_it(WorkDayPlanStatus status)
+    public void A_plan_not_locked_yet_cannot_be_recorded_on_its_day(WorkDayPlanStatus status)
     {
-        foreach (var workDate in new[] { Today, Today.AddDays(1) })
-        {
-            var plan = Plan(WorkDayPlanKind.Seeding, status);
-            plan.WorkDate = workDate;
+        var plan = Plan(WorkDayPlanKind.Seeding, status);
+        plan.WorkDate = Today;
 
-            var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, today: Today);
+        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, today: Today);
 
-            Assert.Equal(ErrorKind.Conflict, refused!.Kind);
-            Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused));
-            Assert.Equal(plan.Id, refused.Details!["planId"]);
-            Assert.Equal(plan.Code, refused.Details["planCode"]);
-        }
+        Assert.Equal(ErrorKind.Conflict, refused!.Kind);
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused));
+        Assert.Equal(plan.Id, refused.Details!["planId"]);
+        Assert.Equal(plan.Code, refused.Details["planCode"]);
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing)]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    public void A_plan_of_a_later_day_is_answered_by_the_date_check_not_by_the_lock(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Seeding, status);
+        plan.WorkDate = Today.AddDays(1);
+
+        Assert.Null(WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, today: Today));
+        Assert.Equal(WorkDayPlanGateRules.PlanNotRunning, Reason(WorkDayPlanGateRules.LockedDate(plan, null, Today).Error));
     }
 
     [Theory]
