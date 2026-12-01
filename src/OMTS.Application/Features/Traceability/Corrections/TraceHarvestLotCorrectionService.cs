@@ -174,8 +174,8 @@ public sealed class TraceHarvestLotCorrectionService(
         var kept = lot.Photos.Where(p => keep.Contains(p.FileKey)).ToList();
         var (files, photoHint) = HarvestLotFieldReader.ReadPhotos(newPhotos, request.OtherFilePart, kept.Count, kept.Count == keep.Count);
 
-        // The cages and kg of a lot split per product are the sums of its product lines, which write the stock of the products: they are not corrected here.
-        if (lot.ProductLines.Count > 0 && (request.CageCount != lot.CageCount || (request.EstimatedKg is { } sent && sent != lot.EstimatedKg)))
+        // The cages are locked once recorded (HarvestLotCageLock); the kg of a lot split per product are the sums of its product lines, which write the stock of the products: not corrected here.
+        if (lot.ProductLines.Count > 0 && request.EstimatedKg is { } sent && sent != lot.EstimatedKg)
         {
             return AppError.Invalid(HarvestLotFieldReader.CagesField, "The cages and kg of a lot split per product change on its product lines.");
         }
@@ -189,6 +189,12 @@ public sealed class TraceHarvestLotCorrectionService(
         if (HarvestLotFieldReader.Read(fields, raft, facts.Choosable(), lot.KgPerCage, photoHint, out var read, correction) is { } invalid)
         {
             return invalid;
+        }
+
+        // Checked once the fields are valid, so a field the user must fix is named first.
+        if (HarvestLotCageLock.Refusal(lot, fields.CageCount) is { } locked)
+        {
+            return locked;
         }
 
         if (version is not null)

@@ -34,7 +34,7 @@ public class HarvestLot : AuditableEntity, IHasStatus
     /// <summary>The business date (UTC+7) of <see cref="HarvestedAt"/>.</summary>
     public DateOnly HarvestDate { get; set; }
 
-    /// <summary>Cages harvested on the trip, in steps of 0.01 (half a cage is 0.5): the Owner or Zone Manager counts them, so a part of a cage is allowed.</summary>
+    /// <summary>Cages harvested on the trip: whole since the owner decision of 30/11/2026 (a half-full cage is one cage), older lots may hold a half. Locked once recorded: they are the cages weighed at the port.</summary>
     public decimal CageCount { get; set; }
 
     /// <summary>A copy of the average kg per cage at record time; later settings do not change it (BR-HARVEST-02).</summary>

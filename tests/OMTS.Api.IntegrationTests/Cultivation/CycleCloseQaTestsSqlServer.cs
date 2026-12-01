@@ -135,14 +135,14 @@ public class CycleCloseQaTestsSqlServer
             var lot = await s.Owner.HarvestLotAsync(raftId, HarvestFields.OfLanes(1));
             var version = await VersionAsync(s.Manager.Client, cycleId);
 
-            var correction = s.Owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(1) with { Cages = "3" }, "Wrong count", lot.Text("rowVersion"), lot.PhotoKeysOfLot()));
+            var correction = s.Owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(1) with { EstimatedKg = "300" }, "Wrong count", lot.Text("rowVersion"), lot.PhotoKeysOfLot()));
             var close = CloseAsync(s.Manager.Client, cycleId, version);
             await Task.WhenAll(correction, close);
 
             var corrected = await SucceededAsync(await correction, HttpStatusCode.OK);
             var closed = await SucceededAsync(await close, HttpStatusCode.OK);
             await AssertOneWonAsync(s, cycleId, round, corrected, closed);
-            Assert.Equal(corrected ? 3 : 8, await s.Host.QueryAsync(db => db.HarvestLots.Where(l => l.Id == lot.Id()).Select(l => l.CageCount).SingleAsync()));
+            Assert.Equal(corrected ? 300m : 400m, await s.Host.QueryAsync(db => db.HarvestLots.Where(l => l.Id == lot.Id()).Select(l => l.EstimatedKg).SingleAsync()));
         }
     }
 

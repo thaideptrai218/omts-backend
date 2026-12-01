@@ -16,7 +16,7 @@ public class HarvestLotCage : Entity
     public Guid LotId { get; set; }
     public HarvestLot Lot { get; set; } = null!;
 
-    /// <summary>1, 2, … in the order weighed; a removed cage leaves its number unused.</summary>
+    /// <summary>The cage on the scale, 1 … the cages counted at the harvest (owner decision of 30/11/2026); a removed cage frees its number.</summary>
     public int Number { get; set; }
 
     /// <summary>The product of the cage, one of the products of the lot's lines; null for a lot with no product lines.</summary>

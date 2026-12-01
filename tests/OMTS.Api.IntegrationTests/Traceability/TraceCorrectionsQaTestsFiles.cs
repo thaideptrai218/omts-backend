@@ -93,14 +93,14 @@ public class TraceCorrectionsQaTestsFiles
         var log = await (await t.Owner.Client.PutLogTraceAsync(logId, new LogFields { Notes = "after", KeepPhotoKeys = keys, Photos = [Jpeg, Png], Reason = Reason }))
             .ReadAsync(HttpStatusCode.BadGateway);
         api.Faults.UploadsBeforeFailure = 1;
-        var lot = await (await api.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { Cages = "9", Photos = [Jpeg, Png] })).ReadAsync(HttpStatusCode.BadGateway);
+        var lot = await (await api.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { EstimatedKg = "450", Photos = [Jpeg, Png] })).ReadAsync(HttpStatusCode.BadGateway);
         api.Faults.UploadsBeforeFailure = null;
 
         Assert.Equal(("MSG-GEN-03", "MSG-GEN-03"), (log.Text("code"), lot.Text("code")));
         Assert.Equal(logFiles, StoredKeys(api, LogPhotos));
         Assert.Equal(lotFiles, StoredKeys(api, LotPhotos));
         Assert.Equal("before", (await t.Owner.Client.GetLogAsync(logId)).Text("notes"));
-        Assert.Equal(8, (await api.LotRowAsync(t.LotId)).CageCount);
+        Assert.Equal(400m, (await api.LotRowAsync(t.LotId)).EstimatedKg);
         Assert.Empty(await api.AuditRowsAsync(LogAction, logId));
         Assert.Empty(await api.AuditRowsAsync(LotAction, t.LotId));
     }
@@ -115,7 +115,7 @@ public class TraceCorrectionsQaTestsFiles
         api.Faults.FailNextSave(Conflict);
         Assert.Equal("MSG06", await (await t.Owner.Client.PutLogTraceAsync(logId, new LogFields { Notes = "after", KeepPhotoKeys = [], Photos = [Png], Reason = Reason })).ErrorCodeAsync());
         api.Faults.FailNextSave(Conflict);
-        Assert.Equal("MSG06", await (await api.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { Cages = "9", Photos = [Png] })).ErrorCodeAsync());
+        Assert.Equal("MSG06", await (await api.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { EstimatedKg = "450", Photos = [Png] })).ErrorCodeAsync());
 
         Assert.Equal(logFiles, StoredKeys(api, LogPhotos));
         Assert.Equal(lotFiles, StoredKeys(api, LotPhotos));

@@ -17,6 +17,14 @@ internal static class HarvestQuantityRules
     /// <summary>More than 0 and at most <see cref="MaxCages"/>, in steps of 0.01 (the column is decimal(9,2)).</summary>
     public static bool CagesAreValid(decimal? cages) => cages is > 0 and <= MaxCages && decimal.Round(cages.Value, 2) == cages.Value;
 
+    /// <summary>
+    /// The cages of a new harvest are whole (owner decision of 30/11/2026): a half-full cage is still one cage on the scale, only lighter. Lots recorded before keep their halves, and their cages are locked.
+    /// </summary>
+    public static bool CagesAreWhole(decimal? cages) => CagesAreValid(cages) && decimal.Truncate(cages!.Value) == cages.Value;
+
+    /// <summary>The hint of cages refused on a new harvest.</summary>
+    public static string WholeCagesHint => $"Enter a whole number of cages from 1 to {MaxCages:0}; a half-full cage counts as one cage.";
+
     /// <summary>Cages times the kg per cage, to the 2 decimals a quantity has.</summary>
     public static decimal KgOf(decimal cages, decimal kgPerCage) => decimal.Round(cages * kgPerCage, 2, MidpointRounding.AwayFromZero);
 

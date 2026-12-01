@@ -2,6 +2,7 @@ using OMTS.Application.Common;
 using OMTS.Application.Common.Concurrency;
 using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Interfaces.Persistence;
+using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.WaterQuality.Dtos;
 using OMTS.Domain.Constants;
@@ -19,6 +20,8 @@ public sealed class SalesOrderViews(
     ISalesReturnRepository salesReturns,
     SalesOrderAccess access,
     SalesOrderProgress progress,
+    IProductRepository products,
+    ICooperativeRepository cooperatives,
     TimeProvider timeProvider)
 {
     /// <summary>An advance counts as money of the customer once it is Completed or Awaiting confirmation; one waiting for its transfer or cancelled counts nowhere.</summary>
@@ -45,7 +48,7 @@ public sealed class SalesOrderViews(
         var names = await accounts.GetDisplayNamesAsync(ids, cancellationToken);
         AccountRef? Ref(Guid? id) => id is { } value ? new AccountRef(value, names.GetValueOrDefault(value) ?? string.Empty) : null;
 
-        var lines = LineViews(order, delivered);
+        var lines = await WithKgPerCageAsync(LineViews(order, delivered), cancellationToken);
         var holds = SalesOrderRules.HoldsAdvance(order.StatusId);
         var advanceViews = advances.Select(a => new SalesOrderAdvanceView(
             a.Id, a.Code, a.Amount, a.Method, a.StatusId, statusCatalog.DisplayNameOf(a.StatusId), a.PaidAt, a.BankReference, Ref(a.CollectedByAccountId),
@@ -89,6 +92,22 @@ public sealed class SalesOrderViews(
             l.Id, l.LineNumber, l.ProductId, l.Product?.Code ?? string.Empty, l.Product?.Name ?? string.Empty, l.UnitId, l.UnitCode, l.UnitName, l.Factor, l.Quantity,
             l.UnitPrice, l.ListPrice, l.Amount, delivered.GetValueOrDefault(l.Id), l.Note, l.Product?.SizeMinCm, l.Product?.SizeMaxCm,
             l.VatRateId, l.VatRateName, l.VatPercent, l.VatAmount)).ToList();
+
+    /// <summary>Each line with the kg of one cage of its product (<see cref="HarvestLotProductLineService.CageKg"/>): what a harvest plan turns the order into cages with.</summary>
+    private async Task<List<SalesOrderLineView>> WithKgPerCageAsync(List<SalesOrderLineView> lines, CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0)
+        {
+            return lines;
+        }
+
+        var average = (await cooperatives.GetCurrentAsync(cancellationToken))?.AverageKgPerCage;
+        var catalogue = (await products.GetByIdsAsync(lines.Select(l => l.ProductId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
+        return lines.Select(l => l with
+        {
+            KgPerCage = catalogue.TryGetValue(l.ProductId, out var product) ? (average is { } kg ? SalesOrderRequestLine.KgPerCage(product, kg) : HarvestLotProductLineService.CageFactor(product)) : null,
+        }).ToList();
+    }
 
     /// <summary>"x/y" per unit: what is delivered of what was ordered, the lines of one unit added up.</summary>
     private static IReadOnlyList<SalesOrderProgressView> Progress(IEnumerable<SalesOrderLineView> lines) =>

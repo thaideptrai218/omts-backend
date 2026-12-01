@@ -242,9 +242,9 @@ public static class HarvestTestKit
         return await client.PostAsJsonAsync($"/api/harvest-lots/{id}/weigh", new { rowVersion = lot.Text("rowVersion") });
     }
 
-    /// <summary>Weighs one cage of a lot; the answer is the weighing sheet.</summary>
-    public static Task<HttpResponseMessage> PostCageAsync(this HttpClient client, string lotId, string? productId, decimal kg, Guid? clientOperationId = null) =>
-        client.PostAsJsonAsync($"/api/harvest-lots/{lotId}/cages", new { productId, kg, clientOperationId });
+    /// <summary>Weighs one cage of a lot, in the slot <paramref name="number"/> or, left out, the lowest one not weighed yet; the answer is the weighing sheet.</summary>
+    public static Task<HttpResponseMessage> PostCageAsync(this HttpClient client, string lotId, string? productId, decimal kg, Guid? clientOperationId = null, int? number = null) =>
+        client.PostAsJsonAsync($"/api/harvest-lots/{lotId}/cages", new { productId, kg, clientOperationId, number });
 
     public static Task<JsonElement> HarvestScreenAsync(this HttpClient client, Guid raftId) =>
         client.GetFromJsonAsync<JsonElement>($"/api/rafts/{raftId}/harvest-lots");

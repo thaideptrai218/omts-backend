@@ -93,8 +93,8 @@ public class StepPhotosRequiredTests(AuthApiFactory factory) : IClassFixture<Aut
             return 0;
         });
         Assert.Empty(PhotoIds(await owner.GetHarvestLotAsync(lot.Id())));
-        var corrected = await (await factory.SendCorrectionAsync(owner, lot.Id(), HarvestFields.OfLanes(1) with { Cages = "9" })).ReadAsync(HttpStatusCode.OK);
-        Assert.Equal((9m, 0), (corrected.GetProperty("lot").Kg("cageCount"), PhotoIds(corrected.GetProperty("lot")).Count));
+        var corrected = await (await factory.SendCorrectionAsync(owner, lot.Id(), HarvestFields.OfLanes(1) with { EstimatedKg = "450" })).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal((450m, 0), (corrected.GetProperty("lot").Kg("estimatedKg"), PhotoIds(corrected.GetProperty("lot")).Count));
     }
 
     [Fact]

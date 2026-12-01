@@ -71,7 +71,7 @@ public class HarvestLotCorrectionSqlServerTests
 
         Assert.NotEqual(lot.Text("rowVersion"), corrected.GetProperty("lot").Text("rowVersion"));
         Assert.NotEqual(saved.Text("cycleRowVersion"), corrected.Text("cycleRowVersion"));
-        var stale = await (await owner.PutHarvestLotAsync(lot.Id(), Correction(lot, new HarvestFields { Cages = "9", Photos = [Png] }))).ReadAsync(HttpStatusCode.Conflict);
+        var stale = await (await owner.PutHarvestLotAsync(lot.Id(), Correction(lot, new HarvestFields { EstimatedKg = "450", Photos = [Png] }))).ReadAsync(HttpStatusCode.Conflict);
         Assert.Equal(("MSG06", corrected.GetProperty("lot").Text("rowVersion")), (stale.Text("code"), stale.Text("currentRowVersion")));
         Assert.Equal("MSG06", await (await owner.PostRemoveLotAsync(lot.Id(), "mistake", lot.Text("rowVersion"))).ErrorCodeAsync());
         Assert.Equal("MSG06", await (await owner.PostSeedingCompleteAsync(raft.CycleId, saved.Text("cycleRowVersion"))).ErrorCodeAsync());
@@ -99,13 +99,13 @@ public class HarvestLotCorrectionSqlServerTests
             var lot = await owner.HarvestLotAsync(raft.RaftId, new HarvestFields { Lanes = [(round % 5 + 1).ToString()], Photos = [Jpeg] });
             var lanes = lot.Numbers("laneNumbers").Select(n => n.ToString()).ToList();
 
-            var answers = await Task.WhenAll(Enumerable.Range(2, 5).Select(cages =>
-                owner.PutHarvestLotAsync(lot.Id(), Correction(lot, new HarvestFields { Lanes = lanes, Cages = cages.ToString(), Photos = [Png] }))));
+            var answers = await Task.WhenAll(Enumerable.Range(2, 5).Select(step =>
+                owner.PutHarvestLotAsync(lot.Id(), Correction(lot, new HarvestFields { Lanes = lanes, EstimatedKg = (step * 100 + 50).ToString(), Photos = [Png] }))));
 
             await AssertAnsweredAsync(answers);
             Assert.Equal(1, answers.Count(a => a.StatusCode == HttpStatusCode.OK));
-            var cagesSaved = await host.QueryAsync(db => db.HarvestLots.Where(l => l.Id == lot.Id()).Select(l => l.CageCount).SingleAsync());
-            Assert.InRange(cagesSaved, 2, 6);
+            var estimateSaved = await host.QueryAsync(db => db.HarvestLots.Where(l => l.Id == lot.Id()).Select(l => l.EstimatedKg).SingleAsync());
+            Assert.InRange(estimateSaved, 250m, 650m);
             Assert.Equal(1, await host.QueryAsync(db => db.AuditEvents.CountAsync(e => e.Action == "HarvestLot.Corrected" && e.RecordId == lot.Id())));
             await AssertNoFileLeftBehindAsync(host);
         }

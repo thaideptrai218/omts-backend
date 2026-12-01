@@ -124,7 +124,7 @@ public sealed class CycleProductTests
         Assert.Equal(0, await api.LotCountAsync(raft.RaftId));
 
         // A lot holds the oyster of its cycle only: two lines are refused on Product lines, even with the product of the cycle among them.
-        var twoLines = await (await owner.PostHarvestAsync(raft.RaftId, new HarvestFields().WithProducts((product, 5.5m, null), (other, 2.5m, null)))).ReadAsync(HttpStatusCode.BadRequest);
+        var twoLines = await (await owner.PostHarvestAsync(raft.RaftId, new HarvestFields().WithProducts((product, 5m, null), (other, 3m, null)))).ReadAsync(HttpStatusCode.BadRequest);
         Assert.Equal(("MSG-GEN-01", "Product lines"), (twoLines.Text("code"), twoLines.Text("field")));
         Assert.Equal(0, await api.LotCountAsync(raft.RaftId));
 

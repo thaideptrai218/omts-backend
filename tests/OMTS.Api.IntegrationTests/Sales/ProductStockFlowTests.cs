@@ -85,7 +85,10 @@ public class ProductStockFlowTests(AuthApiFactory factory) : IClassFixture<AuthA
 
         // Until it is weighed the lot has no kg on the stock, and a correction of its line writes no row.
         Assert.Equal(0m, await OnHandAsync(client, sale.ProductId));
-        await factory.CorrectLotAsync(client, recorded.Id(), HarvestFields.OfLanes(3).WithProducts((sale.ProductId, 3, 60m)));
+        // The cages of a line are the cages counted at the harvest: locked once recorded, so only the kg of the line move.
+        var locked = await (await factory.SendCorrectionAsync(client, recorded.Id(), HarvestFields.OfLanes(3).WithProducts((sale.ProductId, 3, 60m)))).ReadAsync(HttpStatusCode.Conflict);
+        Assert.Equal(("MSG-GEN-09", "CAGES_LOCKED"), (locked.Text("code"), locked.Text("reasonCode")));
+        await factory.CorrectLotAsync(client, recorded.Id(), HarvestFields.OfLanes(3).WithProducts((sale.ProductId, 4, 60m)));
         Assert.Equal(0m, await OnHandAsync(client, sale.ProductId));
         Assert.Empty((await MovementsAsync(client, sale.ProductId, "?includeReversals=true")).GetProperty("items").EnumerateArray());
 
@@ -101,7 +104,7 @@ public class ProductStockFlowTests(AuthApiFactory factory) : IClassFixture<AuthA
         Assert.Contains(withReversals, i => i.Text("kind") == "Reversal" && i.Kg("quantityKg") == -58.5m);
 
         // A weighed lot keeps its line: the kg are corrected by weighing again.
-        var refused = await factory.SendCorrectionAsync(client, recorded.Id(), HarvestFields.OfLanes(3).WithProducts((sale.ProductId, 3, 70m)));
+        var refused = await factory.SendCorrectionAsync(client, recorded.Id(), HarvestFields.OfLanes(3).WithProducts((sale.ProductId, 4, 70m)));
         Assert.Equal("Product lines", await refused.FieldAsync(HttpStatusCode.BadRequest, "MSG-GEN-01"));
 
         await factory.RemoveLotAsync(client, recorded.Id());

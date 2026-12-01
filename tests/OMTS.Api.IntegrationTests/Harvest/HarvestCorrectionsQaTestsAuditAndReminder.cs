@@ -37,15 +37,15 @@ public class HarvestCorrectionsQaTestsAuditAndReminder
         var lot = await manager.Client.HarvestLotAsync(raft.RaftId, new HarvestFields { Finished = ["2"], Photos = [Jpeg] });
         var keys = lot.PhotoKeysOfLot();
 
-        await (await api.SendCorrectionAsync(manager.Client, lot.Id(), new HarvestFields { Finished = ["2"], Cages = "9" }, "  Counted again  ", keys)).ReadAsync(HttpStatusCode.OK);
+        await (await api.SendCorrectionAsync(manager.Client, lot.Id(), new HarvestFields { Finished = ["2"], EstimatedKg = "450" }, "  Counted again  ", keys)).ReadAsync(HttpStatusCode.OK);
 
         var row = Assert.Single(await AuditRowsAsync(api, "HarvestLot.Corrected", lot.Id()));
         Assert.Equal(("Counted again", manager.Account.Id, raft.ZoneId, lot.Text("lotCode"), "HarvestLot"), (row.Reason, row.ActorAccountId, row.ZoneId, row.RecordCode, row.RecordType));
         using var before = JsonDocument.Parse(row.Before!);
         using var after = JsonDocument.Parse(row.After!);
-        Assert.Equal(["CageCount", "EstimatedKg"], before.RootElement.EnumerateObject().Select(p => p.Name).Order());
-        Assert.Equal(["CageCount", "EstimatedKg"], after.RootElement.EnumerateObject().Select(p => p.Name).Order());
-        Assert.Equal((8, 400m, 9, 450m), (before.RootElement.GetProperty("CageCount").GetInt32(), before.RootElement.GetProperty("EstimatedKg").GetDecimal(), after.RootElement.GetProperty("CageCount").GetInt32(), after.RootElement.GetProperty("EstimatedKg").GetDecimal()));
+        Assert.Equal(["EstimatedKg"], before.RootElement.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["EstimatedKg"], after.RootElement.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal((400m, 450m), (before.RootElement.GetProperty("EstimatedKg").GetDecimal(), after.RootElement.GetProperty("EstimatedKg").GetDecimal()));
     }
 
     // A correction changing nothing: the same lanes in another order, the same estimate at another scale, the same photos in another order. Nothing to write under GBR-02, and the client list says so.
@@ -124,7 +124,7 @@ public class HarvestCorrectionsQaTestsAuditAndReminder
         await api.UpdateAsync<HarvestLot>(lot.Id(), l => (l.PublishedAt, l.WithdrawnAt) = (published ? at : null, withdrawn ? at.AddDays(1) : null));
         var state = (await owner.GetHarvestLotAsync(lot.Id())).Text("originState");
 
-        var saved = (await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "9" })).GetProperty("lot");
+        var saved = (await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "450" })).GetProperty("lot");
 
         Assert.Equal(state, saved.Text("originState"));
         var row = Assert.Single(await AuditRowsAsync(api, "HarvestLot.Corrected", lot.Id()));
@@ -183,7 +183,7 @@ public class HarvestCorrectionsQaTestsAuditAndReminder
             Assert.True((await api.CorrectLotAsync(first.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1))).Flag("everySeededLaneHarvested"));
         }
 
-        await api.CorrectLotAsync(first.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1) with { Cages = "9" });
+        await api.CorrectLotAsync(first.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1) with { EstimatedKg = "450" });
 
         Assert.Equal(1, await RemindersAsync(api, raft.CycleId, first.Account.Id));
         Assert.Equal(1, await RemindersAsync(api, raft.CycleId, second.Account.Id));
@@ -227,8 +227,8 @@ public class HarvestCorrectionsQaTestsAuditAndReminder
         var lot = await manager.Client.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(1));
         var notice = Assert.Single(await api.NoticesAsync("HARVEST_LOT_RECORDED", lot.Id()));
 
-        await api.CorrectLotAsync(manager.Client, lot.Id(), new HarvestFields { Cages = "9" });
-        await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "10" });
+        await api.CorrectLotAsync(manager.Client, lot.Id(), new HarvestFields { EstimatedKg = "450" });
+        await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "500" });
 
         var after = Assert.Single(await api.NoticesAsync("HARVEST_LOT_RECORDED", lot.Id()));
         Assert.Equal(notice.Body, after.Body);

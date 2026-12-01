@@ -28,7 +28,7 @@ public class LotTraceCorrectionMarksTests(AuthApiFactory factory) : IClassFixtur
         (await t.Manager.Client.PutSeedingTraceAsync(t.SessionId, t.Session.SeedingCorrection(date: earlier, ownerApproved: true))).EnsureSuccessStatusCode();
         await t.Owner.Client.RecordLogAsync(t.CycleId, new LogFields { Notes = "Buoys fine" });
         await t.Owner.Client.CloseCycleAsync(t.CycleId);
-        (await factory.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { Cages = "10" }, reason: "Two cages were counted twice")).EnsureSuccessStatusCode();
+        (await factory.SendLotTraceAsync(t.Owner.Client, t.LotId, HarvestFields.OfLanes(1) with { EstimatedKg = "450" }, reason: "The estimate was written wrong")).EnsureSuccessStatusCode();
         var sessionRow = Assert.Single(await factory.AuditRowsAsync(TraceCorrectionTestKit.SeedingAction, t.SessionId));
         var lotRow = Assert.Single(await factory.AuditRowsAsync(TraceCorrectionTestKit.LotAction, t.LotId));
 
@@ -40,15 +40,15 @@ public class LotTraceCorrectionMarksTests(AuthApiFactory factory) : IClassFixtur
         Assert.Equal(sessionRow.OccurredAt, DateTimeOffset.Parse(sessionMark.At));
         Assert.Equal(t.Manager.Account.DisplayName, session.GetProperty("corrections")[0].Text("actorName"));
         var lotMark = Assert.Single(Marks(trace));
-        Assert.Equal(((Guid?)t.Owner.Account.Id, "Two cages were counted twice"), (lotMark.Actor, lotMark.Reason));
+        Assert.Equal(((Guid?)t.Owner.Account.Id, "The estimate was written wrong"), (lotMark.Actor, lotMark.Reason));
         Assert.Equal(lotRow.OccurredAt, DateTimeOffset.Parse(lotMark.At));
 
         // BR-TRACE-05: the trace shows the data as corrected, and the cycle is Closed.
-        Assert.Equal((earlier, 10, "Closed"), (session.Date("seedingDate"), trace.GetProperty("cageCount").GetDecimal(), trace.Text("cycleStatus")));
+        Assert.Equal((earlier, 8, "Closed"), (session.Date("seedingDate"), trace.GetProperty("cageCount").GetDecimal(), trace.Text("cycleStatus")));
 
         // TRACE-02.2: the marks are in the file too.
         var sheets = await (await t.Manager.Client.GetTraceExportAsync(t.LotId)).SheetsAsync();
-        Assert.EndsWith("Two cages were counted twice", sheets["Lot"][1][17]);
+        Assert.EndsWith("The estimate was written wrong", sheets["Lot"][1][17]);
         Assert.EndsWith(TraceCorrectionTestKit.Reason, sheets["Backward"][1][12]);
     }
 

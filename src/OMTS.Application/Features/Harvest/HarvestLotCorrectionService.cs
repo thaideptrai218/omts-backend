@@ -159,6 +159,12 @@ public sealed class HarvestLotCorrectionService(
             return lineError;
         }
 
+        // Checked once the fields are valid, so a field the user must fix is named first.
+        if (HarvestLotCageLock.Refusal(lot, fields.CageCount) is { } locked)
+        {
+            return locked;
+        }
+
         if (lines is not null && HarvestProductMatch.Refusal(lot.Cycle, lines) is { } wrongProduct)
         {
             return wrongProduct;

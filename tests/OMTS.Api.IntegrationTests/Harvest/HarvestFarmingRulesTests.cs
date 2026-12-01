@@ -10,33 +10,50 @@ using static OMTS.Api.IntegrationTests.Farming.FarmingTestKit;
 namespace OMTS.Api.IntegrationTests.Harvest;
 
 /// <summary>
-/// PM decision 11/11/2026 on the farming flow: fractional cages, kg worked out from them, the target yield as a plan only (no cap), "finish harvest" on a lane, the lane
+/// PM decision 11/11/2026 on the farming flow, with whole cages only since 30/11/2026: kg worked out from the cages, the target yield as a plan only (no cap), "finish harvest" on a lane, the lane
 /// facts of the screen, finishing an empty seeding, the checks on map pins and the plan figures of the yield report.
 /// </summary>
 public class HarvestFarmingRulesTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
     [Fact]
-    public async Task Half_a_cage_is_saved_and_the_kg_is_worked_out_and_returned_with_the_cages()
+    public async Task One_cage_is_the_least_a_harvest_counts_and_the_kg_is_worked_out_and_returned_with_the_cages()
     {
         var raft = await factory.SeededRaftAsync();
 
-        var lot = await raft.Owner.Client.HarvestLotAsync(raft.RaftId, new HarvestFields { Cages = "0.5" });
+        var lot = await raft.Owner.Client.HarvestLotAsync(raft.RaftId, new HarvestFields { Cages = "1" });
 
-        Assert.Equal((0.5m, 25m, 50m), (lot.Kg("cageCount"), lot.Kg("estimatedKg"), lot.Kg("kgPerCage")));
+        Assert.Equal((1m, 50m, 50m), (lot.Kg("cageCount"), lot.Kg("estimatedKg"), lot.Kg("kgPerCage")));
         var again = await raft.Owner.Client.GetHarvestLotAsync(lot.Id());
-        Assert.Equal(0.5m, again.Kg("cageCount"));
+        Assert.Equal(1m, again.Kg("cageCount"));
     }
 
     [Theory]
-    [InlineData("8.25", "412.5")]
+    [InlineData("8", "400")]
     [InlineData("100000", "5000000")]
-    public async Task Cages_with_two_decimals_up_to_100000_are_accepted(string cages, string kg)
+    public async Task Whole_cages_up_to_100000_are_accepted(string cages, string kg)
     {
         var raft = await factory.SeededRaftAsync();
 
         var lot = await raft.Owner.Client.HarvestLotAsync(raft.RaftId, new HarvestFields { Cages = cages });
 
         Assert.Equal(decimal.Parse(kg, System.Globalization.CultureInfo.InvariantCulture), lot.Kg("estimatedKg"));
+    }
+
+    // A half-full cage is still one cage on the scale (owner decision of 30/11/2026): a new harvest counts whole cages.
+    [Theory]
+    [InlineData("0.5")]
+    [InlineData("2.5")]
+    [InlineData("4.5")]
+    [InlineData("8.25")]
+    public async Task A_part_of_a_cage_is_refused_on_a_new_harvest_with_the_whole_cage_hint(string cages)
+    {
+        var raft = await factory.SeededRaftAsync();
+
+        var answer = await (await raft.Owner.Client.PostHarvestAsync(raft.RaftId, new HarvestFields { Cages = cages })).ReadAsync(HttpStatusCode.BadRequest);
+
+        Assert.Equal(("MSG-GEN-01", "Number of cages"), (answer.Text("code"), answer.Text("field")));
+        Assert.Contains("whole number of cages", answer.Text("hint"));
+        Assert.Equal(0, await factory.LotCountAsync(raft.RaftId));
     }
 
     [Theory]
@@ -137,7 +154,7 @@ public class HarvestFarmingRulesTests(AuthApiFactory factory) : IClassFixture<Au
         var lot = await owner.HarvestLotAsync(raft.RaftId, new HarvestFields { Cages = "10" }); // 500 kg
         await factory.UpdateAsync<CultivationCycle>(raft.CycleId, c => c.TargetYieldKg = 450m);
 
-        var raised = await factory.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Cages = "12" }, "recount");
+        var raised = await factory.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Cages = "10", EstimatedKg = "600" }, "recount");
 
         Assert.Equal(HttpStatusCode.OK, raised.StatusCode);
     }
@@ -294,17 +311,17 @@ public class HarvestFarmingRulesTests(AuthApiFactory factory) : IClassFixture<Au
         var raft = await factory.SeededRaftAsync(1);
         var owner = raft.Owner.Client;
         await factory.UpdateAsync<CultivationCycle>(raft.CycleId, c => c.TargetYieldKg = 1000m);
-        await owner.HarvestLotAsync(raft.RaftId, new HarvestFields { Cages = "4.5" }); // 225 kg
+        await owner.HarvestLotAsync(raft.RaftId, new HarvestFields { Cages = "5" }); // 250 kg
 
         var report = await owner.GetFromJsonAsync<JsonElement>($"/api/harvest-yield?groupBy=cycle&zoneIds={raft.ZoneId}");
 
         var group = report.GetProperty("groups").EnumerateArray().Single(g => g.GetProperty("cycleId").GetGuid() == raft.CycleId);
-        Assert.Equal((4.5m, 225m, 1000m, 775m, 225m), (group.Kg("harvestedCages"), group.Kg("harvestedKg"), group.Kg("targetYieldKg"), group.Kg("remainingKg"), group.Kg("availableKg")));
+        Assert.Equal((5m, 250m, 1000m, 750m, 250m), (group.Kg("harvestedCages"), group.Kg("harvestedKg"), group.Kg("targetYieldKg"), group.Kg("remainingKg"), group.Kg("availableKg")));
         Assert.Equal("kg", group.Text("seedUnit"));
         Assert.True(group.Kg("seedQuantity") > 0);
         Assert.Equal(0m, group.Kg("soldKg"));
-        Assert.Equal(4.5m, group.GetProperty("lots")[0].Kg("cageCount"));
-        Assert.Equal(4.5m, report.GetProperty("totals").Kg("harvestedCages"));
+        Assert.Equal(5m, group.GetProperty("lots")[0].Kg("cageCount"));
+        Assert.Equal(5m, report.GetProperty("totals").Kg("harvestedCages"));
     }
 
     [Fact]
@@ -313,21 +330,21 @@ public class HarvestFarmingRulesTests(AuthApiFactory factory) : IClassFixture<Au
         var raft = await factory.SeededRaftAsync(1);
         var owner = raft.Owner.Client;
         await factory.UpdateAsync<CultivationCycle>(raft.CycleId, c => c.TargetYieldKg = 1000m);
-        await owner.HarvestLotAsync(raft.RaftId, new HarvestFields { Cages = "2.5" });
+        await owner.HarvestLotAsync(raft.RaftId, new HarvestFields { Cages = "3" });
         var manager = await factory.ManagerAsync(raft.ZoneId);
 
         var summary = await manager.Client.GetFromJsonAsync<JsonElement>($"/api/cultivation-cycles/{raft.CycleId}/summary");
         var preview = await manager.Client.GetFromJsonAsync<JsonElement>($"/api/cultivation-cycles/{raft.CycleId}/close/preview");
         var ownerPreview = await owner.GetFromJsonAsync<JsonElement>($"/api/cultivation-cycles/{raft.CycleId}/close/preview");
 
-        Assert.Equal((2.5m, 125m, 875m), (summary.Kg("harvestedCages"), summary.Kg("kgHarvested"), summary.Kg("remainingKg")));
+        Assert.Equal((3m, 150m, 850m), (summary.Kg("harvestedCages"), summary.Kg("kgHarvested"), summary.Kg("remainingKg")));
         Assert.Equal(summary.GetRawText(), preview.GetProperty("summary").GetRawText());
         Assert.True(preview.GetProperty("isEarly").GetBoolean());
         Assert.True(preview.GetProperty("needsOwnerApproval").GetBoolean());
         Assert.False(ownerPreview.GetProperty("needsOwnerApproval").GetBoolean());
         var closed = await owner.PostAsJsonAsync($"/api/cultivation-cycles/{raft.CycleId}/close", new { assessment = "Done", rowVersion = ownerPreview.Text("cycleRowVersion") });
         var closedBody = await closed.ReadAsync(HttpStatusCode.OK);
-        Assert.Equal(125m, closedBody.GetProperty("summary").Kg("kgHarvested"));
+        Assert.Equal(150m, closedBody.GetProperty("summary").Kg("kgHarvested"));
     }
 
     private static async Task<MultipartFormDataContent> WithConfirmationAsync(Guid raftId, HarvestFields fields, string confirm, string? reason)

@@ -192,12 +192,12 @@ public sealed class HarvestPlanReadService(
                 ? new EligibleLaneView(lane.Id, lane.LaneNumber, EligibleLaneState.InAnotherPlan, planCode)
                 : new EligibleLaneView(lane.Id, lane.LaneNumber, EligibleLaneState.Free, null);
 
-    /// <summary>Cages for a line of the order: its quantity when the line is in Lồng; else the kg of the line over the kg of one Lồng of the product, rounded up to a hundredth of a cage; null without a Lồng unit.</summary>
+    /// <summary>Cages for a line of the order: its quantity when the line is in Lồng; else the kg of the line over the kg of one Lồng of the product, to a hundredth of a cage and never rounded up (owner decision of 30/11/2026: cages are an estimate); null without a Lồng unit.</summary>
     internal static decimal? CagesOf(SalesOrderLine line, Product? product)
     {
         if (HarvestLotProductLineService.IsCageUnit(line.UnitName))
         {
-            return RoundUpToCages(line.Quantity);
+            return CagesToHundredth(line.Quantity);
         }
 
         var cage = product?.Units.FirstOrDefault(u => !u.IsBase && HarvestLotProductLineService.IsCageUnit(u.Unit?.Name));
@@ -206,8 +206,8 @@ public sealed class HarvestPlanReadService(
             return null;
         }
 
-        return RoundUpToCages(line.Quantity * line.Factor / cage.Factor);
+        return CagesToHundredth(line.Quantity * line.Factor / cage.Factor);
     }
 
-    private static decimal? RoundUpToCages(decimal value) => value > 0 && value <= HarvestQuantityRules.MaxCages ? Math.Ceiling(value * 100m) / 100m : null;
+    private static decimal? CagesToHundredth(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero) is var cages && HarvestQuantityRules.CagesAreValid(cages) ? cages : null;
 }

@@ -9,7 +9,7 @@ namespace OMTS.Application.Features.Harvest;
 
 /// <summary>
 /// The weighing sheet of a lot as the cooperative and the trader of the lot both see it (owner decision of 24/11/2026): the cooperative's cages, the official weighing, beside the trader's own cages,
-/// compared by position, and the trader's agreement to the completed weighing. The lot must be read with its product lines and the cages of both sides.
+/// compared cage number by cage number, and the trader's agreement to the completed weighing. The lot must be read with its product lines and the cages of both sides.
 /// </summary>
 public sealed class LotWeighingSheetBuilder(IHarvestLotRepository lots, IStatusCatalog statusCatalog)
 {
@@ -40,7 +40,8 @@ public sealed class LotWeighingSheetBuilder(IHarvestLotRepository lots, IStatusC
             [.. traderCages.Select(c => new LotTraderCageView(c.Id, c.Number, c.Kg, c.WeighedAt))], traderCages.Sum(c => c.Kg),
             agreed ? new LotWeighingAgreement(lot.WeighingAgreedAt!.Value, lot.WeighingAgreedKg!.Value) : null,
             orders.Trader is not null && !agreed,
-            traderView && open && lot.WeighedKg is not null && !needsCompleting && !agreed);
+            traderView && open && lot.WeighedKg is not null && !needsCompleting && !agreed,
+            LotCageSlots.Of(lot));
     }
 
     /// <summary>The cages differ from the last completed weighing; a lot with no cage (weighed before cages, or not started) has nothing to complete.</summary>

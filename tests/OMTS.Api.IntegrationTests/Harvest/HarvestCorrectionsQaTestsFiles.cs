@@ -50,7 +50,7 @@ public class HarvestCorrectionsQaTestsFiles
         await (await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Lanes = ["1"] }, "Wrong photo", versionOfBothForms, [keys[0]]))).ReadAsync(HttpStatusCode.OK);
         var current = await VersionMovedByTheSaveAsync(api, lot.Id(), versionOfBothForms);
 
-        var second = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Lanes = ["1"], Cages = "9" }, "Counted again", versionOfBothForms, keys));
+        var second = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Lanes = ["1"], EstimatedKg = "450" }, "Counted again", versionOfBothForms, keys));
 
         var answer = await second.ReadAsync(HttpStatusCode.Conflict);
         Assert.Equal(("MSG06", current), (answer.Text("code"), answer.Text("currentRowVersion")));
@@ -71,7 +71,7 @@ public class HarvestCorrectionsQaTestsFiles
         var current = await VersionMovedByTheSaveAsync(api, lot.Id(), versionOfBothForms);
         await owner.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(1).FinishedLanes(1));
 
-        var second = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(1, 2).FinishedLanes(1) with { Cages = "9" }, "Counted again", versionOfBothForms, keys));
+        var second = await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(1, 2).FinishedLanes(1) with { EstimatedKg = "450" }, "Counted again", versionOfBothForms, keys));
 
         var answer = await second.ReadAsync(HttpStatusCode.Conflict);
         Assert.Equal(("MSG06", current), (answer.Text("code"), answer.Text("currentRowVersion")));

@@ -41,7 +41,7 @@ public class HarvestLotCorrectionReminderTests(AuthApiFactory factory) : IClassF
         var lot = await manager.Client.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(1).FinishedLanes(1));
         Assert.Equal(1, await RemindersAsync(raft.CycleId, manager.Account.Id));
 
-        var saved = await factory.CorrectLotAsync(manager.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1) with { Cages = "9" });
+        var saved = await factory.CorrectLotAsync(manager.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1) with { EstimatedKg = "450" });
 
         Assert.True(saved.GetProperty("everySeededLaneHarvested").GetBoolean());
         Assert.Equal(1, await RemindersAsync(raft.CycleId, manager.Account.Id));
@@ -93,7 +93,7 @@ public class HarvestLotCorrectionReminderTests(AuthApiFactory factory) : IClassF
         var lot = await manager.Client.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(1).FinishedLanes(1));
         await owner.RecordSeedingAsync(raft.CycleId, raft.Lot.Session([2]));
 
-        await factory.CorrectLotAsync(manager.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1) with { Cages = "9" });
+        await factory.CorrectLotAsync(manager.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1) with { EstimatedKg = "450" });
 
         Assert.NotNull(await MarkerAsync(raft.CycleId));
     }
@@ -114,7 +114,7 @@ public class HarvestLotCorrectionReminderTests(AuthApiFactory factory) : IClassF
         Assert.Equal(1, await RemindersAsync(raft.CycleId, manager.Account.Id));
 
         await manager.Client.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(2).FinishedLanes(2));
-        await factory.CorrectLotAsync(manager.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1) with { Cages = "9" });
+        await factory.CorrectLotAsync(manager.Client, lot.Id(), HarvestFields.OfLanes(1).FinishedLanes(1) with { EstimatedKg = "450" });
 
         Assert.Equal(2, await RemindersAsync(raft.CycleId, manager.Account.Id));
     }

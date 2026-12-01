@@ -140,12 +140,12 @@ public class HarvestLotCorrectionPhotoTests
         var stored = StoredKeys(api, Category).ToList();
         api.Faults.UploadsBeforeFailure = 1;
 
-        var answer = await (await api.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Cages = "9", Photos = [Jpeg, Png] })).ReadAsync(HttpStatusCode.BadGateway);
+        var answer = await (await api.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "450", Photos = [Jpeg, Png] })).ReadAsync(HttpStatusCode.BadGateway);
 
         Assert.Equal(("MSG-GEN-03", "MSG05"), (answer.Text("code"), answer.Text("legacyCode")));
         Assert.Equal(stored, StoredKeys(api, Category));
         var read = await owner.GetHarvestLotAsync(lot.Id());
-        Assert.Equal((8, lot.PhotoKeysOfLot()[0]), (read.GetProperty("cageCount").GetDecimal(), read.PhotoKeysOfLot()[0]));
+        Assert.Equal((400m, lot.PhotoKeysOfLot()[0]), (read.Kg("estimatedKg"), read.PhotoKeysOfLot()[0]));
     }
 
     [Fact]
@@ -182,13 +182,13 @@ public class HarvestLotCorrectionPhotoTests
         var owner = raft.Owner.Client;
         var lot = await owner.HarvestLotAsync(raft.RaftId);
 
-        var pending = await HeldAsync(api, owner, lot.Id(), new HarvestFields { Cages = "9" });
-        await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "7" });
+        var pending = await HeldAsync(api, owner, lot.Id(), new HarvestFields { EstimatedKg = "450" });
+        await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "350" });
         api.Hold.Release();
 
         Assert.Equal("MSG06", await (await pending).ErrorCodeAsync());
         await api.AssertNoOrphanLotPhotosAsync(Category);
-        Assert.Equal(7, (await owner.GetHarvestLotAsync(lot.Id())).GetProperty("cageCount").GetDecimal());
+        Assert.Equal(350m, (await owner.GetHarvestLotAsync(lot.Id())).Kg("estimatedKg"));
     }
 
     [Fact]

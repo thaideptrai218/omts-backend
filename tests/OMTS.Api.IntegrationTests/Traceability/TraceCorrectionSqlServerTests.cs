@@ -108,8 +108,8 @@ public class TraceCorrectionSqlServerTests
             var version = (await owner.GetFromJsonAsync<JsonElement>($"/api/harvest-lots/{lot.Id()}")).Text("rowVersion");
 
             var answers = await Task.WhenAll(
-                owner.PutLotTraceAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(1) with { Cages = "9" }, TraceCorrectionTestKit.Reason, version)),
-                owner.PutLotTraceAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(1, 2) with { Cages = "10" }, TraceCorrectionTestKit.Reason, version)));
+                owner.PutLotTraceAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(1) with { EstimatedKg = "450" }, TraceCorrectionTestKit.Reason, version)),
+                owner.PutLotTraceAsync(lot.Id(), new HarvestCorrection(HarvestFields.OfLanes(1, 2) with { EstimatedKg = "500" }, TraceCorrectionTestKit.Reason, version)));
 
             var saved = 0;
             foreach (var answer in answers)

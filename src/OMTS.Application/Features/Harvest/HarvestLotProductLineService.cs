@@ -28,8 +28,9 @@ public sealed class HarvestLotProductLineService(
     private const int MaxLines = 50;
 
     /// <summary>Checks the lines and works out their kg; null lines when the form sent none. MSG-GEN-01 names the first invalid field.</summary>
+    /// <param name="wholeCages">A new harvest: the cages of each line are whole (<see cref="HarvestQuantityRules.CagesAreWhole"/>).</param>
     internal async Task<(IReadOnlyList<ResolvedProductLine>? Lines, AppError? Error)> ResolveAsync(
-        IReadOnlyList<HarvestProductLineInput>? inputs, bool unreadable, decimal kgPerCage, IReadOnlySet<Guid> alreadyOnLot, CancellationToken cancellationToken)
+        IReadOnlyList<HarvestProductLineInput>? inputs, bool unreadable, decimal kgPerCage, IReadOnlySet<Guid> alreadyOnLot, CancellationToken cancellationToken, bool wholeCages = false)
     {
         if (unreadable)
         {
@@ -62,7 +63,7 @@ public sealed class HarvestLotProductLineService(
                 continue;
             }
 
-            if (input.CageCount is not { } cages || !HarvestQuantityRules.CagesAreValid(cages))
+            if (input.CageCount is not { } cages || !(wholeCages ? HarvestQuantityRules.CagesAreWhole(cages) : HarvestQuantityRules.CagesAreValid(cages)))
             {
                 invalid.Add($"{field} cages");
                 continue;
@@ -82,11 +83,10 @@ public sealed class HarvestLotProductLineService(
     }
 
     /// <summary>The kg of one cage of a product: the factor of its lồng unit, else the kg per cage of the lot.</summary>
-    internal static decimal CageKg(Product product, decimal kgPerCage)
-    {
-        var cage = product.Units.FirstOrDefault(u => !u.IsBase && IsCageUnit(u.Unit?.Name));
-        return cage?.Factor ?? kgPerCage;
-    }
+    internal static decimal CageKg(Product product, decimal kgPerCage) => CageFactor(product) ?? kgPerCage;
+
+    /// <summary>The factor of the product's Lồng unit; null when it has none.</summary>
+    internal static decimal? CageFactor(Product product) => product.Units.FirstOrDefault(u => !u.IsBase && IsCageUnit(u.Unit?.Name))?.Factor;
 
     /// <summary>"Lồng" in any letter case and with or without the accents.</summary>
     internal static bool IsCageUnit(string? name) =>

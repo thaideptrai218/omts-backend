@@ -6,4 +6,5 @@ namespace OMTS.Application.Features.Harvest;
 /// </param>
 /// <param name="ProductId">The product of the cage, one of the products of the lot's lines. Left out, the product of the lot's only line (a lot holds one line), or none for a lot with no lines.</param>
 /// <param name="Kg">Above 0, at most 3 decimals.</param>
-public sealed record AddLotCageRequest(Guid? ClientOperationId, Guid? ProductId, decimal? Kg);
+/// <param name="Number">The cage on the scale, 1 … the cages counted at the harvest, not weighed yet. Left out, the lowest cage not weighed yet.</param>
+public sealed record AddLotCageRequest(Guid? ClientOperationId, Guid? ProductId, decimal? Kg, int? Number = null);

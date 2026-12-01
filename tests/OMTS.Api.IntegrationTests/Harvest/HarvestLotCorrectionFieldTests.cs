@@ -34,9 +34,9 @@ public class HarvestLotCorrectionFieldTests
         Assert.Equal(HttpStatusCode.OK, (await api.SendCorrectionAsync(owner, lot.Id(), new HarvestFields(), new string('x', 1000))).StatusCode);
     }
 
-    // HARVEST-01.1 step 2 and BR-HARVEST-02: the lot's own kg per cage, never the setting of today, and a hand-changed estimate is not overwritten when the cages stay.
+    // HARVEST-01.1 step 2 and BR-HARVEST-02: the lot's own kg per cage, never the setting of today; the cages are locked, so a hand-set estimate stays until another one is sent.
     [Fact]
-    public async Task The_kg_per_cage_never_changes_and_the_estimate_follows_the_cages_of_the_lot_unless_sent()
+    public async Task The_kg_per_cage_never_changes_and_the_estimate_stays_unless_sent_while_the_cages_are_locked()
     {
         using var api = new AuthApiFactory();
         var raft = await api.SeededRaftAsync();
@@ -48,11 +48,13 @@ public class HarvestLotCorrectionFieldTests
         var sameCages = (await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "10" })).GetProperty("lot");
         Assert.Equal((40m, 333m), (sameCages.Kg("kgPerCage"), sameCages.Kg("estimatedKg")));
 
-        var moreCages = (await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "12" })).GetProperty("lot");
-        Assert.Equal((40m, 480m), (moreCages.Kg("kgPerCage"), moreCages.Kg("estimatedKg")));
+        var byHand = (await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "10", EstimatedKg = "500.5" })).GetProperty("lot");
+        Assert.Equal((10m, 40m, 500.5m), (byHand.GetProperty("cageCount").GetDecimal(), byHand.Kg("kgPerCage"), byHand.Kg("estimatedKg")));
 
-        var byHand = (await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "15", EstimatedKg = "500.5" })).GetProperty("lot");
-        Assert.Equal((15m, 40m, 500.5m), (byHand.GetProperty("cageCount").GetDecimal(), byHand.Kg("kgPerCage"), byHand.Kg("estimatedKg")));
+        var moreCages = await (await api.SendCorrectionAsync(owner, lot.Id(), new HarvestFields { Cages = "12" })).ReadAsync(HttpStatusCode.Conflict);
+        Assert.Equal(("MSG-GEN-09", "CAGES_LOCKED"), (moreCages.Text("code"), moreCages.Text("reasonCode")));
+        var read = await owner.GetHarvestLotAsync(lot.Id());
+        Assert.Equal((10m, 40m, 500.5m), (read.GetProperty("cageCount").GetDecimal(), read.Kg("kgPerCage"), read.Kg("estimatedKg")));
     }
 
     [Fact]
@@ -91,7 +93,7 @@ public class HarvestLotCorrectionFieldTests
         var lot = await owner.HarvestLotAsync(raftId, HarvestFields.OfLanes(1));
 
         api.Clock.At = InVietnam(10, 28);
-        var correction = new HarvestCorrection(new HarvestFields { Lanes = ["1", "2", "3", "4", "5"], Cages = "9" }, "Wrong count", await api.LotVersionAsync(lot.Id()), lot.PhotoKeysOfLot());
+        var correction = new HarvestCorrection(new HarvestFields { Lanes = ["1", "2", "3", "4", "5"], EstimatedKg = "450" }, "Wrong count", await api.LotVersionAsync(lot.Id()), lot.PhotoKeysOfLot());
         var form = correction.ToForm();
         form.Add(new StringContent("2026-10-01"), "harvestDate");
         form.Add(new StringContent("2026-10-01T00:00:00+07:00"), "harvestedAt");
@@ -103,7 +105,7 @@ public class HarvestLotCorrectionFieldTests
         Assert.Equal(new DateOnly(2026, 10, 26), saved.Date("harvestDate"));
         Assert.Equal(InVietnam(10, 26), saved.GetProperty("harvestedAt").GetDateTimeOffset());
         Assert.Equal(50m, saved.Kg("kgPerCage"));
-        Assert.Equal(9, saved.GetProperty("cageCount").GetDecimal());
+        Assert.Equal(450m, saved.Kg("estimatedKg"));
     }
 
     [Fact]
@@ -172,7 +174,7 @@ public class HarvestLotCorrectionFieldTests
         Assert.Equal(("Lanes", "Lanes 2 cannot be harvested now."), (refused.Text("field"), refused.Text("hint")));
     }
 
-    // BR-HARVEST-01: a lane the earlier lot holds stays on it after a later lot finishes it, so correcting its cages is not refused; marking it finished in the earlier lot is.
+    // BR-HARVEST-01: a lane the earlier lot holds stays on it after a later lot finishes it, so correcting its estimate is not refused; marking it finished in the earlier lot is.
     [Fact]
     public async Task A_lane_a_later_lot_holds_stays_on_the_earlier_lot_but_cannot_be_marked_finished_there()
     {
@@ -184,8 +186,8 @@ public class HarvestLotCorrectionFieldTests
         await owner.HarvestLotAsync(raftId, HarvestFields.OfLanes(4).FinishedLanes(4));
         await owner.HarvestLotAsync(raftId, HarvestFields.OfLanes(5));
 
-        var cages = await api.CorrectLotAsync(owner, first.Id(), HarvestFields.OfLanes(4, 5) with { Cages = "9" });
-        Assert.Equal(9, cages.GetProperty("lot").GetProperty("cageCount").GetDecimal());
+        var estimate = await api.CorrectLotAsync(owner, first.Id(), HarvestFields.OfLanes(4, 5) with { EstimatedKg = "450" });
+        Assert.Equal(450m, estimate.GetProperty("lot").Kg("estimatedKg"));
 
         var refused = await (await api.SendCorrectionAsync(owner, first.Id(), HarvestFields.OfLanes(4, 5).FinishedLanes(5))).ReadAsync(HttpStatusCode.BadRequest);
         Assert.Equal(("Finished lanes", "Lanes 5 are in a later harvest lot and cannot be marked finished in this one."), (refused.Text("field"), refused.Text("hint")));
@@ -200,9 +202,9 @@ public class HarvestLotCorrectionFieldTests
         var lot = await owner.HarvestLotAsync(raft.RaftId);
         var current = await api.LotVersionAsync(lot.Id());
 
-        var stale = await (await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Cages = "9" }, RowVersion: AcsTestKit.StaleRowVersion, Keep: lot.PhotoKeysOfLot()))).ReadAsync(HttpStatusCode.Conflict);
+        var stale = await (await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { EstimatedKg = "450" }, RowVersion: AcsTestKit.StaleRowVersion, Keep: lot.PhotoKeysOfLot()))).ReadAsync(HttpStatusCode.Conflict);
         Assert.Equal(("MSG06", current), (stale.Text("code"), stale.GetProperty("currentRowVersion").GetString()));
-        var missing = await (await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { Cages = "9" }, Keep: lot.PhotoKeysOfLot()))).ReadAsync(HttpStatusCode.BadRequest);
+        var missing = await (await owner.PutHarvestLotAsync(lot.Id(), new HarvestCorrection(new HarvestFields { EstimatedKg = "450" }, Keep: lot.PhotoKeysOfLot()))).ReadAsync(HttpStatusCode.BadRequest);
         Assert.Equal(("MSG-GEN-01", "RowVersion"), (missing.Text("code"), missing.Text("field")));
         Assert.Equal("MSG06", await (await owner.PostRemoveLotAsync(lot.Id(), "mistake", AcsTestKit.StaleRowVersion)).ErrorCodeAsync());
         Assert.Equal("RowVersion", (await (await owner.PostRemoveLotAsync(lot.Id(), "mistake", null)).ReadAsync(HttpStatusCode.BadRequest)).Text("field"));
@@ -222,15 +224,16 @@ public class HarvestLotCorrectionFieldTests
         await api.CorrectLotAsync(manager.Client, lot.Id(), new HarvestFields { Cages = "8" });
         Assert.Equal(0, await api.QueryAsync(db => db.AuditEvents.CountAsync(e => e.Action == "HarvestLot.Corrected")));
 
-        await api.CorrectLotAsync(manager.Client, lot.Id(), new HarvestFields { Cages = "9" });
+        await api.CorrectLotAsync(manager.Client, lot.Id(), new HarvestFields { Cages = "8", EstimatedKg = "450" });
 
         var row = await api.QueryAsync(db => db.AuditEvents.SingleAsync(e => e.Action == "HarvestLot.Corrected" && e.RecordId == lot.Id()));
         Assert.Equal(("Wrong count at sea", lot.Text("lotCode"), raft.ZoneId, manager.Account.Id), (row.Reason, row.RecordCode, row.ZoneId, row.ActorAccountId));
         using var after = JsonDocument.Parse(row.After!);
-        Assert.Equal(9, after.RootElement.GetProperty("CageCount").GetInt32());
         Assert.Equal(450m, after.RootElement.GetProperty("EstimatedKg").GetDecimal());
         Assert.False(after.RootElement.TryGetProperty("LotCode", out _));
-        Assert.Contains("\"CageCount\":8", row.Before!);
+        Assert.False(after.RootElement.TryGetProperty("CageCount", out _));
+        using var before = JsonDocument.Parse(row.Before!);
+        Assert.Equal(400m, before.RootElement.GetProperty("EstimatedKg").GetDecimal());
         Assert.Single(await api.NoticesAsync("HARVEST_LOT_RECORDED", lot.Id()));
     }
 
@@ -245,8 +248,8 @@ public class HarvestLotCorrectionFieldTests
         await api.UpdateAsync<HarvestLot>(published.Id(), l => l.PublishedAt = DateTimeOffset.UtcNow);
         var plain = await owner.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(2));
 
-        var saved = await api.CorrectLotAsync(owner, published.Id(), new HarvestFields { Cages = "9" });
-        await api.CorrectLotAsync(owner, plain.Id(), HarvestFields.OfLanes(2) with { Cages = "9" });
+        var saved = await api.CorrectLotAsync(owner, published.Id(), new HarvestFields { EstimatedKg = "450" });
+        await api.CorrectLotAsync(owner, plain.Id(), HarvestFields.OfLanes(2) with { EstimatedKg = "450" });
 
         Assert.Equal("Published", saved.GetProperty("lot").Text("originState"));
         var rows = await api.QueryAsync(db => db.AuditEvents.Where(e => e.Action == "HarvestLot.Corrected").ToDictionaryAsync(e => e.RecordId!.Value, e => e.After!));

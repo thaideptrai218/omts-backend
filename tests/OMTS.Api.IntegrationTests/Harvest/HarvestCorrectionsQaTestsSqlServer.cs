@@ -139,7 +139,7 @@ public class HarvestCorrectionsQaTestsSqlServer(ITestOutputHelper output)
         Assert.Equal(2, await host.QueryAsync(db => db.HarvestLotLanes.CountAsync(l => l.LotId == lot.Id())));
 
         // The stale form is told who saved, as NFR-09 and MSG06 say: lanes alone also count as a save of that person.
-        var stale = await (await owner.PutHarvestLotAsync(lot.Id(), Correction(lot, new HarvestFields { Cages = "9" }))).ReadAsync(HttpStatusCode.Conflict);
+        var stale = await (await owner.PutHarvestLotAsync(lot.Id(), Correction(lot, new HarvestFields { EstimatedKg = "450" }))).ReadAsync(HttpStatusCode.Conflict);
         Assert.Equal(("MSG06", saved.Text("rowVersion")), (stale.Text("code"), stale.Text("currentRowVersion")));
         Assert.Contains(host.Owner.Account.DisplayName, stale.Text("detail"));
     }
@@ -159,7 +159,7 @@ public class HarvestCorrectionsQaTestsSqlServer(ITestOutputHelper output)
         var second = await manager.Client.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(1));
         var reason = new string('x', 990) + "Đếm sai số";
 
-        await (await owner.PutHarvestLotAsync(second.Id(), Correction(second, new HarvestFields { Cages = "9" }, reason))).ReadAsync(HttpStatusCode.OK);
+        await (await owner.PutHarvestLotAsync(second.Id(), Correction(second, new HarvestFields { EstimatedKg = "450" }, reason))).ReadAsync(HttpStatusCode.OK);
         var current = await owner.GetHarvestLotAsync(second.Id());
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PostRemoveLotAsync(second.Id(), $"  {reason}  ", current.Text("rowVersion"))).StatusCode);
         var third = await owner.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(1));
@@ -201,10 +201,10 @@ public class HarvestCorrectionsQaTestsSqlServer(ITestOutputHelper output)
         await using var _ = host;
         var raft = await SeededAsync(owner, zoneId, "R1");
         var lot = await owner.HarvestLotAsync(raft.RaftId, HarvestFields.OfLanes(1));
-        for (var cages = 1; cages <= 3; cages++)
+        for (var round = 1; round <= 3; round++)
         {
             var read = await owner.GetHarvestLotAsync(lot.Id());
-            await (await owner.PutHarvestLotAsync(lot.Id(), Correction(read, new HarvestFields { Cages = cages.ToString() }))).ReadAsync(HttpStatusCode.OK);
+            await (await owner.PutHarvestLotAsync(lot.Id(), Correction(read, new HarvestFields { EstimatedKg = (round * 100).ToString() }))).ReadAsync(HttpStatusCode.OK);
         }
 
         using (var scope = host.Api.Services.CreateScope())
@@ -363,11 +363,11 @@ public class HarvestCorrectionsQaTestsSqlServer(ITestOutputHelper output)
 
         var pending = held.PostRemoveLotAsync(lot.Id(), "mistake", lot.Text("rowVersion"));
         await hold.Reached;
-        await (await owner.PutHarvestLotAsync(lot.Id(), Correction(lot, new HarvestFields { Lanes = ["1"], Cages = "9" }))).ReadAsync(HttpStatusCode.OK);
+        await (await owner.PutHarvestLotAsync(lot.Id(), Correction(lot, new HarvestFields { Lanes = ["1"], EstimatedKg = "450" }))).ReadAsync(HttpStatusCode.OK);
         hold.Release();
 
         Assert.Equal("MSG06", await (await pending).ErrorCodeAsync());
-        Assert.Equal(9, await host.QueryAsync(db => db.HarvestLots.Where(l => l.Id == lot.Id()).Select(l => l.CageCount).SingleAsync()));
+        Assert.Equal(450m, await host.QueryAsync(db => db.HarvestLots.Where(l => l.Id == lot.Id()).Select(l => l.EstimatedKg).SingleAsync()));
         await AssertFilesMatchAsync(host);
     }
 
@@ -473,7 +473,7 @@ public class HarvestCorrectionsQaTestsSqlServer(ITestOutputHelper output)
 
             var answer = removeIt
                 ? await owner.PostRemoveLotAsync(lot.Id(), "mistake", lot.Text("rowVersion"))
-                : await owner.PutHarvestLotAsync(lot.Id(), Correction(lot, HarvestFields.OfLanes(1) with { Cages = "9" }));
+                : await owner.PutHarvestLotAsync(lot.Id(), Correction(lot, HarvestFields.OfLanes(1) with { EstimatedKg = "450" }));
             Assert.True(answer.IsSuccessStatusCode, $"{(int)answer.StatusCode}");
 
             await Assert.ThrowsAsync<ConcurrencyConflictException>(() => scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync());
@@ -495,7 +495,7 @@ public class HarvestCorrectionsQaTestsSqlServer(ITestOutputHelper output)
 
             var pending = removeIt
                 ? held.PostRemoveLotAsync(lot.Id(), "mistake", lot.Text("rowVersion"))
-                : held.PutHarvestLotAsync(lot.Id(), Correction(lot, HarvestFields.OfLanes(1) with { Cages = "9" }));
+                : held.PutHarvestLotAsync(lot.Id(), Correction(lot, HarvestFields.OfLanes(1) with { EstimatedKg = "450" }));
             await hold.Reached;
             using (var scope = host.Api.Services.CreateScope())
             {

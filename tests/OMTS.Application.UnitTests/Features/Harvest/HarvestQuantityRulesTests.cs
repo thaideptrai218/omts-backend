@@ -22,6 +22,15 @@ public class HarvestQuantityRulesTests
     public void Cages_are_missing_when_null() => Assert.False(HarvestQuantityRules.CagesAreValid(null));
 
     [Theory]
+    [InlineData("1", true)]
+    [InlineData("20", true)]
+    [InlineData("19.5", false)] // a half-full cage is one cage (owner decision of 30/11/2026)
+    [InlineData("0", false)]
+    [InlineData("100001", false)]
+    public void A_new_harvest_counts_whole_cages(string cages, bool valid) =>
+        Assert.Equal(valid, HarvestQuantityRules.CagesAreWhole(decimal.Parse(cages, System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Theory]
     [InlineData(8, 50, 400)]
     [InlineData(0.5, 50, 25)]
     [InlineData(2.25, 50.5, 113.63)] // 113.625 rounds away from zero to 2 decimals

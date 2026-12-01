@@ -142,8 +142,8 @@ public class HarvestCorrectionsQaTestsForSale
         await api.UpdateAsync<HarvestLot>(lot.Id(), l => l.PublishedAt = DateTimeOffset.UtcNow);
         api.Sales.Figures[lot.Id()] = new OMTS.Application.Features.Harvest.LotSalesFigures(100m, 0m, 0m, 0m);
 
-        await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { Cages = "6" });
-        // The correction moves the estimate (6 cages of 50 kg); the kg of a weighed lot are the weighing's, so the Owner weighs it again at the corrected kg.
+        await api.CorrectLotAsync(owner, lot.Id(), new HarvestFields { EstimatedKg = "300" });
+        // The correction moves the estimate to 300 kg; the kg of a weighed lot are the weighing's, so the Owner weighs it again at the corrected kg.
         (await owner.PostWeighAsync(await owner.GetHarvestLotAsync(lot.Id()), 300m)).EnsureSuccessStatusCode();
 
         var item = (await owner.LotsForSaleAsync(raft.ZoneId)).GetProperty("lots")[0];
@@ -159,7 +159,7 @@ public class HarvestCorrectionsQaTestsForSale
         var manager = await api.ManagerAsync(raft.ZoneId);
         var lot = await manager.Client.HarvestLotAsync(raft.RaftId);
 
-        var saved = await api.CorrectLotAsync(manager.Client, lot.Id(), new HarvestFields { Cages = "9" });
+        var saved = await api.CorrectLotAsync(manager.Client, lot.Id(), new HarvestFields { EstimatedKg = "450" });
 
         Assert.Equal(
             new[] { "cycleRowVersion", "everySeededLaneHarvested", "lot", "message", "messageCode", "orderCagesHarvested", "orderCagesTotal", "orderComplete", "warnings" },

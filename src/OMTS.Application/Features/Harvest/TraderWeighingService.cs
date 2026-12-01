@@ -57,7 +57,7 @@ public sealed class TraderWeighingService(
         return lot is not null && await IsTraderOfAsync(lot, cancellationToken) ? await SheetOfAsync(lot, cancellationToken) : AppError.NotFound;
     }
 
-    /// <summary>Weighs one more of the trader's cages: the next number and the kg. A <c>clientOperationId</c> already saved on the lot answers the sheet as it is.</summary>
+    /// <summary>Weighs one of the trader's cages: the number asked for or the lowest not weighed yet (<see cref="LotCageSlots"/>) and the kg. A <c>clientOperationId</c> already saved on the lot answers the sheet as it is.</summary>
     public async Task<Result<LotWeighingSheet>> AddCageAsync(Guid lotId, AddTraderCageRequest request, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
@@ -78,16 +78,21 @@ public sealed class TraderWeighingService(
 
             var check = new FieldCheck();
             check.Check(InvoiceMoney.IsKg(request.Kg), KgField);
-            check.Check(lot.TraderCages.Count < HarvestLotCage.MaxCages, HarvestLotWeighingService.CagesField);
             if (!check.IsValid)
             {
                 return check.ToError();
             }
 
+            var number = LotCageSlots.Next(lot.TraderCages.Select(c => c.Number), LotCageSlots.Of(lot), request.Number);
+            if (!number.IsSuccess)
+            {
+                return number.Error!;
+            }
+
             var cage = new HarvestLotTraderCage
             {
                 LotId = lot.Id,
-                Number = lot.TraderCages.Select(c => c.Number).DefaultIfEmpty(0).Max() + 1,
+                Number = number.Value,
                 Kg = request.Kg!.Value,
                 WeighedAt = timeProvider.GetUtcNow(),
                 WeighedByAccountId = Trader(),
