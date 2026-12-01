@@ -100,6 +100,12 @@ public sealed class SalesReturnService(
 
         var customer = chosen.Value ?? invoice!.Customer!;
         var plan = await money.PlanAsync(invoice!, customer, forWrite: true, cancellationToken);
+        // BF-05.1: without a refund method nothing is paid back now; the Accountant is told (MSG-CLAIM-05) and pays it back or keeps it for the next invoices.
+        if (request.Refund?.Method is null)
+        {
+            plan = plan.KeptOwedBack();
+        }
+
         var refundInvalid = await refundVouchers.InvalidFieldsAsync(request.Refund, plan.Split.RefundPart, cancellationToken);
         if (refundInvalid.Count > 0)
         {

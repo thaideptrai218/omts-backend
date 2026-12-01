@@ -6,6 +6,12 @@ namespace OMTS.Application.Features.Sales.Refunds;
 public sealed record SalesRefundSplit(decimal DebtPart, decimal RefundPart)
 {
     public decimal Total => DebtPart + RefundPart;
+
+    /// <summary>
+    /// Nothing paid back now (BF-05.1, decision of 01/12/2026): the whole value lowers the debt, and what goes below zero is money the cooperative owes the customer, which the Accountant pays back
+    /// or keeps for the next invoices (DEBT-02.3).
+    /// </summary>
+    public SalesRefundSplit KeptOwedBack() => new(Total, 0m);
 }
 
 /// <summary>

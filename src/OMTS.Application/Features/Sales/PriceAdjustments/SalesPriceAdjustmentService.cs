@@ -31,6 +31,7 @@ public sealed class SalesPriceAdjustmentService(
     SalesInvoiceAdvanceTrimmer trimmer,
     CustomerDebtReader debts,
     SalesRefundVouchers refundVouchers,
+    SalesInvoiceOwedBackNotifier owedBack,
     SalesPriceAdjustmentViews views,
     IDocumentNumberAllocator numbers,
     IInvoiceSalesReturnCheck returnsOfInvoices,
@@ -43,6 +44,9 @@ public sealed class SalesPriceAdjustmentService(
 {
     public const string RecordedAction = "SalesPriceAdjustment.Recorded";
     public const string CancelledAction = "SalesPriceAdjustment.Cancelled";
+
+    /// <summary>The action of MSG-SALE-18 when a price cut leaves money owed back: "The Owner cut the price of invoice …".</summary>
+    private const string PriceCutActionText = "cut the price of";
 
     private sealed record Target(QualityClaim Claim, SalesInvoice Invoice);
 
@@ -101,6 +105,13 @@ public sealed class SalesPriceAdjustmentService(
         }
 
         var plan = planned.Value!;
+        // BF-05.1: without a refund method nothing is paid back now; the part the debt cannot take stays owed back and the Accountant is told (MSG-SALE-18).
+        var keptOwedBack = request.Refund?.Method is null;
+        if (keptOwedBack)
+        {
+            plan = plan with { Split = plan.Split.KeptOwedBack(), DebtAfter = plan.DebtAfter - plan.Split.RefundPart };
+        }
+
         var refundInvalid = await refundVouchers.InvalidFieldsAsync(request.Refund, plan.Split.RefundPart, cancellationToken);
         if (refundInvalid.Count > 0)
         {
@@ -143,6 +154,10 @@ public sealed class SalesPriceAdjustmentService(
 
         var voucher = await refundVouchers.StageAsync(customer, plan.Split.RefundPart, request.Refund, adjustment.Code, null, adjustment.Id, cancellationToken);
         claimResolutions.Resolve(claim, nameof(SalesPriceAdjustment), adjustment.Code);
+        if (keptOwedBack)
+        {
+            await owedBack.NotifyAsync(invoice, [new CustomerDebtAfterChange(customer, plan.DebtAfter)], PriceCutActionText, cancellationToken);
+        }
         audit.Record(new AuditEntry(RecordedAction, SalesPriceAdjustmentRules.RecordType)
         {
             RecordId = adjustment.Id,
