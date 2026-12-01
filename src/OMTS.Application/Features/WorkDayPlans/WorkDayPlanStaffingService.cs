@@ -11,6 +11,7 @@ using OMTS.Application.Features.Employees;
 using OMTS.Application.Features.Labor;
 using OMTS.Application.Features.Labor.Work;
 using OMTS.Domain.Constants;
+using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
 
@@ -20,7 +21,7 @@ namespace OMTS.Application.Features.WorkDayPlans;
 /// The people of a work-day plan. The Owner, or the Zone Manager of the plan's zone, invites employees (each with a deadline to answer), confirms for a person with a reason, takes a person off and sets the number of
 /// people needed. A confirmed person has the first assignment of the plan's day on its place with the job type of its kind, by the rules of <see cref="WorkAssignmentService"/> (an open pay period, MSG-LABOR-06 for a person on
 /// another raft or plan with a move prompt, MSG-LABOR-07 for a person who checked in). Every change settles the status of the plan (<see cref="WorkDayPlanSettler"/>): full when the confirmed people plus the people hired
-/// outside reach the number needed; a plan short of people cannot run.
+/// outside reach the number needed; a plan short of people cannot run. An invited employee answers in the Mini App (<see cref="AnswerAsync"/>).
 /// </summary>
 public sealed class WorkDayPlanStaffingService(
     IWorkDayPlanRepository plans,
@@ -297,6 +298,115 @@ public sealed class WorkDayPlanStaffingService(
         return await views.DetailAsync(plan, cancellationToken);
     }
 
+    // ---- The invited employee answers ----
+
+    /// <summary>
+    /// The places of the employee profile linked to the caller's account on the plans of today or later, in any state: the invitations to answer in the Mini App (owner decision of 30/11/2026). 403 for an
+    /// account with no employee profile.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<MyWorkDayInvitation>>> MyInvitationsAsync(CancellationToken cancellationToken)
+    {
+        var employee = await CallerEmployeeAsync(cancellationToken);
+        if (employee is null)
+        {
+            return AppError.Forbidden;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var today = timeProvider.Today();
+        var mine = await plans.ListPlansOfEmployeeAsync(employee.Id, today, cancellationToken);
+        return Result<IReadOnlyList<MyWorkDayInvitation>>.Success(
+            mine.SelectMany(p => p.Members.Where(m => m.EmployeeId == employee.Id).Select(m => InvitationOf(p, m, now, today))).ToList());
+    }
+
+    /// <summary>
+    /// The invited employee accepts or declines in the Mini App (owner decision of 30/11/2026; until then the answer went by phone or Zalo and was confirmed on behalf). Only the caller's own place on the plan is
+    /// answered. Accepting gives the assignment of the day as confirming does and may fill the plan; declining keeps the optional reason. The person in charge is told. An invitation that ended meanwhile (the plan
+    /// full or over, the deadline passed) becomes Unsuccessful and the answer shows it. The same answer sent again changes nothing; another answer to an invitation answered or ended, or of a day that has
+    /// passed, is 409 NOT_PENDING. 400 MSG-GEN-01 <c>Answer</c> or <c>Reason</c>; 403 for an account with no employee profile; 404 when the employee is not on the plan; 409 BUSY_ELSEWHERE for an employee
+    /// who already works elsewhere that day (the person in charge moves them by confirming on their behalf).
+    /// </summary>
+    public async Task<Result<MyWorkDayInvitation>> AnswerAsync(Guid planId, AnswerWorkDayInvitationRequest request, CancellationToken cancellationToken)
+    {
+        var reason = request.Reason?.Trim();
+        if (request.Accept is not { } accept)
+        {
+            return AppError.InvalidFields(["Answer"]);
+        }
+
+        if (reason is { Length: > WorkDayPlanRules.MaxReasonLength })
+        {
+            return AppError.InvalidFields(["Reason"]);
+        }
+
+        var employee = await CallerEmployeeAsync(cancellationToken);
+        if (employee is null)
+        {
+            return AppError.Forbidden;
+        }
+
+        var plan = await plans.GetForEditAsync(planId, cancellationToken);
+        var member = plan?.Members.FirstOrDefault(m => m.EmployeeId == employee.Id);
+        if (plan is null || member is null)
+        {
+            return AppError.NotFound;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var today = timeProvider.Today();
+        if (member.State != WorkDayMemberState.Invited)
+        {
+            return member.State == (accept ? WorkDayMemberState.Accepted : WorkDayMemberState.Declined)
+                ? InvitationOf(plan, member, now, today)
+                : Refused($"Lời mời vào kế hoạch {plan.Code} đã được trả lời hoặc đã kết thúc nên không thể trả lời lại.", "NOT_PENDING");
+        }
+
+        if (plan.WorkDate < today)
+        {
+            return Refused($"Ngày {plan.WorkDate:dd/MM/yyyy} của kế hoạch {plan.Code} đã qua nên không thể trả lời lời mời.", "NOT_PENDING");
+        }
+
+        if (accept && WorkDayPlanRules.CanAnswer(plan, member, now))
+        {
+            var job = await JobOfAsync(plan, cancellationToken);
+            if (!job.IsSuccess)
+            {
+                return job.Error!;
+            }
+
+            var staged = await work.StageAcceptedInvitationAsync(plan, job.Value, member.EmployeeId, cancellationToken);
+            if (!staged.IsSuccess)
+            {
+                return staged.Error!.Message.Code == MessageCodes.Labor06
+                    ? Refused($"Ngày {plan.WorkDate:dd/MM/yyyy} bạn đã có việc ở nơi khác. Hãy báo người phụ trách kế hoạch {plan.Code} nếu muốn chuyển sang kế hoạch này.", "BUSY_ELSEWHERE")
+                    : staged.Error!;
+            }
+
+            member.WorkAssignmentId = staged.Value!.Id;
+        }
+
+        var answer = WorkDayPlanRules.Answer(plan, member, accept, string.IsNullOrEmpty(reason) ? null : reason, now);
+        unitOfWork.MarkChanged(member);
+        var action = answer != WorkDayAnswer.Taken ? "WorkDayPlan.MemberUnsuccessful" : accept ? "WorkDayPlan.MemberAccepted" : "WorkDayPlan.MemberDeclined";
+        audit.Record(new AuditEntry(action, RecordType)
+        {
+            RecordId = plan.Id,
+            RecordCode = plan.Code,
+            ZoneId = plan.ZoneId,
+            Before = new { Employee = member.Employee.FullName, State = nameof(WorkDayMemberState.Invited) },
+            After = new { Employee = member.Employee.FullName, State = member.State.ToString() },
+            Reason = member.Reason,
+        });
+        var settlement = await settler.SettleAsync(plan, cancellationToken);
+        if (answer == WorkDayAnswer.Taken && !settlement.BecameReady)
+        {
+            await notifier.AnsweredAsync(plan, member, user.AccountId, cancellationToken);
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return InvitationOf(plan, member, now, today);
+    }
+
     // ---- Warnings for the picker ----
 
     /// <summary>
@@ -481,6 +591,30 @@ public sealed class WorkDayPlanStaffingService(
             await settler.SettleAsync(other.Plan, cancellationToken);
         }
     }
+
+    /// <summary>The employee profile linked to the caller's account; null for an account without one.</summary>
+    private async Task<Employee?> CallerEmployeeAsync(CancellationToken cancellationToken) =>
+        user.AccountId is { } accountId ? await employees.GetByAccountIdAsync(accountId, cancellationToken) : null;
+
+    private static MyWorkDayInvitation InvitationOf(WorkDayPlan plan, WorkDayPlanMember member, DateTimeOffset now, DateOnly today) => new(
+        plan.Id,
+        plan.Code,
+        plan.Kind,
+        plan.JobType is { } job ? new WorkDayPlanJobTypeRef(job.Id, job.Name) : null,
+        plan.Status,
+        plan.WorkDate,
+        plan.StartsAt,
+        plan.ExpectedEndAt,
+        new WorkDayPlanZoneRef(plan.Zone.Id, plan.Zone.Code, plan.Zone.Name),
+        plan.Raft is { } raft ? new WorkDayPlanRaftRef(raft.Id, raft.Code) : null,
+        new WorkDayPlanAccountRef(plan.ResponsibleAccountId, plan.ResponsibleAccount.DisplayName),
+        plan.Note,
+        member.State,
+        member.InvitedAt,
+        member.Deadline,
+        member.RespondedAt,
+        member.Reason,
+        plan.WorkDate >= today && WorkDayPlanRules.CanAnswer(plan, member, now));
 
     private static AppError PastDay(WorkDayPlan plan) =>
         Refused($"Ngày {plan.WorkDate:dd/MM/yyyy} của kế hoạch {plan.Code} đã qua nên không thể chọn hay đổi nhân công.", "PAST_DAY");

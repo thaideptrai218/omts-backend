@@ -119,7 +119,7 @@ public static class WorkDayPlanRules
         }
 
         member.RespondedAt = now;
-        if (!Open(plan.Status) || IsFull(plan) || member.Deadline is { } deadline && now > deadline)
+        if (!CanAnswer(plan, member, now))
         {
             member.State = WorkDayMemberState.Unsuccessful;
             return WorkDayAnswer.TooLate;
@@ -129,6 +129,10 @@ public static class WorkDayPlanRules
         member.Reason = accept ? null : reason;
         return WorkDayAnswer.Taken;
     }
+
+    /// <summary>An answer to the invitation would still be taken: it is pending, the plan is open and not full, and the deadline has not passed.</summary>
+    public static bool CanAnswer(WorkDayPlan plan, WorkDayPlanMember member, DateTimeOffset now) =>
+        member.State == WorkDayMemberState.Invited && Open(plan.Status) && !IsFull(plan) && !(member.Deadline is { } deadline && now > deadline);
 
     /// <summary>Invitations past their deadline end as Expired; returns the members changed.</summary>
     public static IReadOnlyList<WorkDayPlanMember> ExpireOverdue(WorkDayPlan plan, DateTimeOffset now)

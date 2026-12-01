@@ -59,6 +59,12 @@ public interface IWorkDayPlanRepository
     /// <summary>The members of these employees on the plans of the day other than <paramref name="exceptPlanId"/>, with their plan, tracked.</summary>
     Task<IReadOnlyList<WorkDayPlanMember>> ListMembersOnDayAsync(IReadOnlyCollection<Guid> employeeIds, DateOnly day, Guid exceptPlanId, CancellationToken ct);
 
+    /// <summary>
+    /// The plans of <paramref name="from"/> or later this employee is on, in any status and any member state, with their zone, raft, job type, person in charge, members and outsider lines, untracked, by date
+    /// then code.
+    /// </summary>
+    Task<IReadOnlyList<WorkDayPlan>> ListPlansOfEmployeeAsync(Guid employeeId, DateOnly from, CancellationToken ct);
+
     /// <summary>The outsider lines of the plans of the days that are not cancelled, with their plan, untracked.</summary>
     Task<IReadOnlyList<PlanOutsiderHire>> ListOutsiderHiresAsync(DateOnly from, DateOnly to, CancellationToken ct);
 

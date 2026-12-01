@@ -106,6 +106,15 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<WorkDayPlan>> ListPlansOfEmployeeAsync(Guid employeeId, DateOnly from, CancellationToken ct) =>
+        await db.Set<WorkDayPlan>().AsNoTracking()
+            .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.JobType).Include(p => p.ResponsibleAccount)
+            .Include(p => p.Members).Include(p => p.OutsiderHires)
+            .Where(p => p.WorkDate >= from && p.Members.Any(m => m.EmployeeId == employeeId))
+            .OrderBy(p => p.WorkDate).ThenBy(p => p.Code)
+            .AsSplitQuery()
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<PlanOutsiderHire>> ListOutsiderHiresAsync(DateOnly from, DateOnly to, CancellationToken ct) =>
         await db.Set<PlanOutsiderHire>().AsNoTracking().Include(h => h.Plan)
             .Where(h => h.Plan.WorkDate >= from && h.Plan.WorkDate <= to && h.Plan.Status != WorkDayPlanStatus.Cancelled)

@@ -154,6 +154,18 @@ public sealed record ConfirmWorkDayMemberRequest(string? Reason, bool MoveExisti
 
 public sealed record RemoveWorkDayMemberRequest(string? Reason);
 
+/// <summary>The invited employee answers: <c>accept</c> true takes the work, false declines it with an optional <c>reason</c> (at most 500 characters).</summary>
+public sealed record AnswerWorkDayInvitationRequest(bool? Accept, string? Reason);
+
+/// <summary>
+/// An invitation of the caller's employee profile to a work-day plan, as the employee reads it: the plan (its work, place, day, times and person in charge) and the invitation (<c>state</c>, <c>deadline</c>, the
+/// answer). <c>canAnswer</c>: the invitation is still waiting, the plan is open and short of people, the deadline and the day have not passed.
+/// </summary>
+public sealed record MyWorkDayInvitation(
+    Guid PlanId, string PlanCode, WorkDayPlanKind Kind, WorkDayPlanJobTypeRef? JobType, WorkDayPlanStatus PlanStatus, DateOnly WorkDate, DateTimeOffset? StartsAt, DateTimeOffset? ExpectedEndAt,
+    WorkDayPlanZoneRef Zone, WorkDayPlanRaftRef? Raft, WorkDayPlanAccountRef Responsible, string? Note,
+    WorkDayMemberState State, DateTimeOffset InvitedAt, DateTimeOffset? Deadline, DateTimeOffset? RespondedAt, string? Reason, bool CanAnswer);
+
 public sealed record SetWorkDayRequiredPeopleRequest(int? RequiredPeople, string? RowVersion);
 
 public sealed record SaveOutsiderHireRequest(int? People, decimal? RatePerSession, string? PayeeName, string? Note, string? RowVersion = null);
