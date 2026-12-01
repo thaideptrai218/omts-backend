@@ -25,11 +25,13 @@ namespace OMTS.Application.Features.Auth;
 /// "Liên kết tài khoản" of the Zalo Mini App, its only way in: no password or verification code on mobile.
 /// The Zalo phone number (already verified by Zalo) finds the account the cooperative created and the Zalo user
 /// id is kept on it, so the Mini App gets a session again without asking for the number. A trader whose number
-/// has no account sends a request instead; the account opens once the Cooperative Owner approves it.
+/// has no account sends a request instead; the account opens once the Cooperative Owner approves it. A number that has no account but belongs to exactly one working employee without an account (the cooperative
+/// recorded the person and their phone) gets an employee account on the spot: no web rights, only the employee area of the Mini App (owner decision of 01/12/2026).
 /// </summary>
 public sealed class ZaloLinkService(
     IZaloOpenApi zalo,
     IAccountRepository accounts,
+    IEmployeeRepository employees,
     ILoginSessionRepository sessions,
     AuthService authService,
     TraderCustomerLinker customerLinker,
@@ -44,7 +46,7 @@ public sealed class ZaloLinkService(
     private const int MaxSaveAttempts = 5;
 
     /// <summary>
-    /// Links the account that uses the Zalo phone number and opens a session for it. 404 ZALO_PHONE_NOT_FOUND
+    /// Links the account that uses the Zalo phone number and opens a session for it; a working employee with that number and no account gets one first (see the class). 404 ZALO_PHONE_NOT_FOUND
     /// (with <c>maskedPhone</c>) creates nothing: the Mini App then offers <see cref="RequestTraderAccessAsync"/>.
     /// </summary>
     public async Task<Result<ZaloLinked>> LinkAsync(ZaloLinkRequest request, ClientInfo client, CancellationToken cancellationToken)
@@ -57,6 +59,13 @@ public sealed class ZaloLinkService(
 
         var (zaloId, phone) = identity.Value;
         var account = await accounts.FindByPhoneAsync(phone, cancellationToken);
+        if (account is null && await accounts.FindByZaloAccountIdAsync(zaloId, cancellationToken) is not null)
+        {
+            // This Zalo user already belongs to another account: no new account is made for them.
+            return AppError.Conflict(UserMessages.ZaloAlreadyLinked);
+        }
+
+        account ??= await CreateEmployeeAccountAsync(phone, cancellationToken);
         if (account is null)
         {
             return new AppError(ErrorKind.NotFound, UserMessages.ZaloPhoneNotFound, new Dictionary<string, object?>
@@ -90,6 +99,55 @@ public sealed class ZaloLinkService(
         var created = await authService.CreateSessionAsync(
             account, request.ClientType, request.DeviceName, client, AuthMethod.ZaloMiniApp, request.DeviceId, cancellationToken);
         return created.IsSuccess ? ZaloLinked.From(created.Value!, hidden) : created.Error!;
+    }
+
+    /// <summary>
+    /// The account of the one working employee who has this phone number and no account: a Staff account in the employee's name, active, with no password anyone knows and no right on the web (the employee area of the
+    /// Mini App only), linked to the employee profile and saved at once so the link that follows finds the employee behind it. Null when no employee fits (none, one that left, one that has an account already), or when
+    /// the number was taken meanwhile.
+    /// </summary>
+    private async Task<Account?> CreateEmployeeAccountAsync(string phone, CancellationToken cancellationToken)
+    {
+        var found = await employees.FindEmployedWithPhoneAsync(phone, null, cancellationToken);
+        if (found is not { AccountId: null } || await employees.GetForEditAsync(found.Id, cancellationToken) is not { AccountId: null, StatusId: StatusIds.Employee.Working } employee)
+        {
+            return null;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var account = new Account
+        {
+            SubjectType = SubjectType.Staff,
+            StatusId = StatusIds.Account.Active,
+            Username = await usernames.NewEmployeeUsernameAsync(cancellationToken),
+            DisplayName = employee.FullName,
+            PhoneNumber = phone,
+            // Zalo verified the number.
+            PhoneVerifiedAt = now,
+            PasswordHash = UnusablePasswordHash(),
+        };
+        accounts.Add(account);
+        employee.AccountId = account.Id;
+        audit.Record(new AuditEntry("Account.Created", nameof(Account))
+        {
+            RecordId = account.Id,
+            RecordCode = account.Username,
+            ActorAccountId = account.Id,
+            After = new { account.DisplayName, account.Username, account.PhoneNumber, account.SubjectType, EmployeeId = employee.Id, EmployeeCode = employee.Code },
+            Reason = "Employee linked Zalo with the phone number of the employee profile.",
+        });
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DuplicateRecordException)
+        {
+            // A parallel link made the account (or took the number) first: read it as the normal path does.
+            unitOfWork.DiscardChanges();
+            return await accounts.FindByPhoneAsync(phone, cancellationToken);
+        }
+
+        return account;
     }
 
     /// <summary>

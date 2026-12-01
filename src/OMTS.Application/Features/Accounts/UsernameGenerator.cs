@@ -20,11 +20,16 @@ public sealed partial class UsernameGenerator(IAccountRepository accounts)
     }
 
     /// <summary>"tr" + 8 random digits, unique.</summary>
-    public async Task<string> NewTraderUsernameAsync(CancellationToken cancellationToken)
+    public Task<string> NewTraderUsernameAsync(CancellationToken cancellationToken) => NewAsync("tr", cancellationToken);
+
+    /// <summary>"nv" + 8 random digits, unique: the account an employee gets when they link Zalo.</summary>
+    public Task<string> NewEmployeeUsernameAsync(CancellationToken cancellationToken) => NewAsync("nv", cancellationToken);
+
+    private async Task<string> NewAsync(string prefix, CancellationToken cancellationToken)
     {
         while (true)
         {
-            var username = $"tr{RandomNumberGenerator.GetInt32(0, 100_000_000):D8}";
+            var username = $"{prefix}{RandomNumberGenerator.GetInt32(0, 100_000_000):D8}";
             if (!await accounts.UsernameExistsAsync(username, null, cancellationToken))
             {
                 return username;

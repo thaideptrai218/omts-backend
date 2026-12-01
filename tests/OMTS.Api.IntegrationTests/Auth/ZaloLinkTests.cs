@@ -87,6 +87,66 @@ public class ZaloLinkTests(AuthApiFactory factory) : IClassFixture<AuthApiFactor
     }
 
     [Fact]
+    public async Task A_working_employee_with_no_account_gets_an_employee_account_when_the_zalo_number_matches_their_profile()
+    {
+        var phone = NewPhone();
+        var employee = await AddEmployeeProfileAsync(phone, StatusIds.Employee.Working);
+        var zaloId = NewCode();
+
+        var response = await LinkAsync(zaloId, "84" + phone[1..]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var linked = await factory.QueryAsync(db => db.Employees.AsNoTracking().Include(e => e.Account).SingleAsync(e => e.Id == employee));
+        Assert.NotNull(linked.Account);
+        Assert.Equal((SubjectType.Staff, zaloId, phone, "Employee " + phone), (linked.Account!.SubjectType, linked.Account.ZaloAccountId, linked.Account.PhoneNumber, linked.FullName));
+        Assert.StartsWith("nv", linked.Account.Username);
+        // No right on the web: no grant at all, only the employee area reads (the invitations answer for the profile).
+        Assert.False(await factory.QueryAsync(db => db.AccessGrants.AnyAsync(g => g.AccountId == linked.Account.Id)));
+        Assert.Equal(HttpStatusCode.OK, (await Authorized(body).GetAsync("/api/me/work-day-invitations")).StatusCode);
+
+        // Opening the Mini App again goes by the Zalo user: no second account.
+        var again = await LinkAsync(zaloId, phone);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(1, await factory.QueryAsync(db => db.Accounts.CountAsync(a => a.PhoneNumber == phone)));
+    }
+
+    [Fact]
+    public async Task An_employee_who_left_or_one_whose_number_is_not_on_a_profile_still_gets_the_phone_not_found_answer()
+    {
+        var left = NewPhone();
+        await AddEmployeeProfileAsync(left, StatusIds.Employee.Left);
+
+        var response = await LinkAsync(NewCode(), left);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("ZALO_PHONE_NOT_FOUND", await response.CompatibilityCodeAsync());
+        Assert.False(await factory.QueryAsync(db => db.Accounts.AnyAsync(a => a.PhoneNumber == left)));
+    }
+
+    [Fact]
+    public async Task A_zalo_user_already_linked_to_another_account_gets_no_new_employee_account()
+    {
+        var taken = await factory.AddAccountAsync(NewCode(), Password, SubjectType.Trader);
+        var zaloId = NewCode();
+        Assert.Equal(HttpStatusCode.OK, (await LinkAsync(zaloId, taken.PhoneNumber!)).StatusCode);
+        var phone = NewPhone();
+        await AddEmployeeProfileAsync(phone, StatusIds.Employee.Working);
+
+        var response = await LinkAsync(zaloId, phone);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.False(await factory.QueryAsync(db => db.Accounts.AnyAsync(a => a.PhoneNumber == phone)));
+    }
+
+    private async Task<Guid> AddEmployeeProfileAsync(string phone, int statusId)
+    {
+        var employee = new Employee { Code = "NV" + NewCode()[..8], FullName = "Employee " + phone, PhoneNumber = phone, StatusId = statusId };
+        await factory.UseDbAsync(db => db.Employees.Add(employee));
+        return employee.Id;
+    }
+
+    [Fact]
     public async Task A_number_that_is_not_vietnamese_is_refused()
     {
         var response = await LinkAsync(NewCode(), "6591234567");
