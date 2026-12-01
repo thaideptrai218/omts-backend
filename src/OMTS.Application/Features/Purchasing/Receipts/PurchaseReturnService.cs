@@ -7,6 +7,7 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Purchasing.Items;
 using OMTS.Application.Features.Purchasing.Payments;
 using OMTS.Domain.Constants;
@@ -38,6 +39,7 @@ public sealed class PurchaseReturnService(
     PurchaseDocumentCodeService codes,
     InputStockLedger ledger,
     ICurrentUser currentUser,
+    DocumentStampPolicy stamp,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
     AuditLogService audit,
@@ -52,6 +54,7 @@ public sealed class PurchaseReturnService(
 
     public async Task<Result<PurchaseReceiptView>> CreateAsync(Guid receiptId, CreatePurchaseReturnRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var receipt = await receipts.GetForEditAsync(receiptId, cancellationToken);
         if (receipt is null)
         {
@@ -118,6 +121,7 @@ public sealed class PurchaseReturnService(
     /// <summary>Saves a Draft, or records the return in the same save when <c>complete</c> is set.</summary>
     public async Task<Result<PurchaseReturnView>> CreateAsync(SavePurchaseReturnRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var (sources, invalid) = await SourcesAsync(request, cancellationToken);
         if (invalid is not null)
         {
@@ -161,6 +165,7 @@ public sealed class PurchaseReturnService(
     /// </summary>
     public async Task<Result<PurchaseReturnView>> UpdateAsync(Guid returnId, SavePurchaseReturnRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var purchaseReturn = await receipts.GetReturnForEditAsync(returnId, cancellationToken);
         if (purchaseReturn is null)
         {
@@ -617,7 +622,8 @@ public sealed class PurchaseReturnService(
         purchaseReturn.ZoneId = request.ZoneId ?? sources.Receipt?.ZoneId;
         purchaseReturn.Reason = request.Reason?.Trim() ?? string.Empty;
         purchaseReturn.Discount = request.Discount;
-        PurchaseReturnRules.SetReturned(purchaseReturn, request.ReturnedAt ?? timeProvider.GetUtcNow());
+        // A Draft saved again keeps the time it has when none is sent; a new return (no time yet) takes the time now.
+        PurchaseReturnRules.SetReturned(purchaseReturn, request.ReturnedAt ?? (purchaseReturn.ReturnedAt == default ? timeProvider.GetUtcNow() : purchaseReturn.ReturnedAt));
     }
 
     private static List<PurchaseReturnLine> BuildLines(SavePurchaseReturnRequest request, ReturnSources sources) =>

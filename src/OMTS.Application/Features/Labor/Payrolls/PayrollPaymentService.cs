@@ -7,6 +7,7 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.CashBook;
 using OMTS.Application.Features.Labor.Work;
 using OMTS.Application.Features.Purchasing.Payments;
@@ -36,6 +37,7 @@ public sealed class PayrollPaymentService(
     ICashVoucherTypeRepository voucherTypes,
     CashVoucherCodeService codes,
     ICurrentUser currentUser,
+    DocumentStampPolicy stamp,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider)
@@ -48,6 +50,7 @@ public sealed class PayrollPaymentService(
 
     public async Task<Result<PayrollPaymentResult>> PaySheetAsync(Guid payrollId, PayPayrollRequest request, string? requestKey, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var invalid = InvalidFields(request.PaidAt, request.Method, request.Note, requestKey);
         if (!await AccountAllowedAsync(request.Method, request.CashAccountId, cancellationToken))
         {
@@ -120,6 +123,7 @@ public sealed class PayrollPaymentService(
     /// <summary>Pays an employee: the oldest Finalized payslips first (kind Wage, one voucher each), what is left over an Advance. Returns the id of the first voucher.</summary>
     public async Task<Result<StandalonePaymentResult>> PayEmployeeAsync(StandalonePayrollPaymentRequest request, string? requestKey, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var invalid = InvalidFields(request.PaidAt, request.Method, request.Note, requestKey);
         if (!await AccountAllowedAsync(request.Method, request.CashAccountId, cancellationToken))
         {
@@ -211,6 +215,7 @@ public sealed class PayrollPaymentService(
     /// </summary>
     public async Task<Result<PayrollPaymentDetail>> UpdateAsync(Guid voucherId, UpdatePayrollPaymentRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var payment = await payments.GetByVoucherForEditAsync(voucherId, cancellationToken);
         if (payment is null)
         {

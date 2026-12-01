@@ -7,6 +7,7 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Purchasing.Payments;
 using OMTS.Application.Features.Sales.Customers;
 using OMTS.Application.Features.Sales.Debts;
@@ -28,6 +29,7 @@ public sealed class CustomerDebtAdjustmentService(
     IAccountRepository accounts,
     IDocumentNumberAllocator numbers,
     ICurrentUser currentUser,
+    DocumentStampPolicy stamp,
     RowVersionGuard rowVersions,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -37,6 +39,7 @@ public sealed class CustomerDebtAdjustmentService(
 
     public async Task<Result<CustomerDebtAdjustmentSaved>> RecordAsync(RecordCustomerDebtAdjustmentRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var invalid = new List<string>();
         var customer = request.CustomerId is { } customerId ? await customers.GetForEditAsync(customerId, cancellationToken) : null;

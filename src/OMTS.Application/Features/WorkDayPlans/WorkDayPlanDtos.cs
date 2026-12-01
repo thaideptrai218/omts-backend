@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Authorization;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.WorkDayPlans;
@@ -157,8 +158,12 @@ public sealed record SetWorkDayRequiredPeopleRequest(int? RequiredPeople, string
 
 public sealed record SaveOutsiderHireRequest(int? People, decimal? RatePerSession, string? PayeeName, string? Note, string? RowVersion = null);
 
-/// <summary>Pay an outsider line: <c>method</c> Cash or BankTransfer (<c>cashAccountId</c> for a bank transfer), <c>paidAt</c> not in the future (default now), <c>paidById</c> an Owner or staff account (default the caller).</summary>
-public sealed record PayOutsiderHireRequest(DateTimeOffset? PaidAt, PaymentMethod? Method, Guid? CashAccountId = null, Guid? PaidById = null, string? Note = null);
+/// <summary>Pay an outsider line: <c>method</c> Cash or BankTransfer (<c>cashAccountId</c> for a bank transfer), <c>paidAt</c> not in the future (default now), <c>paidById</c> an Owner or staff account (default the caller). Only the Owner may send <c>paidAt</c> and <c>paidById</c>; from any other account they are ignored.</summary>
+public sealed record PayOutsiderHireRequest(DateTimeOffset? PaidAt, PaymentMethod? Method, Guid? CashAccountId = null, Guid? PaidById = null, string? Note = null) : IStampedRequest<PayOutsiderHireRequest>
+{
+    /// <summary>What an account other than the Owner sends: no payer and no time, so the payment is the caller's at the time now.</summary>
+    public PayOutsiderHireRequest WithoutStamp(DateTimeOffset now) => this with { PaidAt = null, PaidById = null };
+}
 
 /// <summary>The people the person in charge can be for a place: the Owner and the Zone Managers of the zone.</summary>
 public sealed record WorkDayPlanResponsible(Guid AccountId, string Name, bool IsCaller);

@@ -8,6 +8,7 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Purchasing.Items;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Platform;
@@ -32,6 +33,7 @@ public sealed class PurchaseReceiptService(
     PurchaseDocumentCodeService codes,
     InputStockLedger ledger,
     ICurrentUser currentUser,
+    DocumentStampPolicy stamp,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
     AuditLogService audit,
@@ -54,6 +56,7 @@ public sealed class PurchaseReceiptService(
     /// </summary>
     public async Task<Result<PurchaseReceiptView>> CreateAsync(SavePurchaseReceiptRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         // The PN number a generated code took stays with the request over the rounds below: a lost round spends no further number, so the codes of parallel receipts stay consecutive.
         string? generatedCode = null;
         for (var attempt = 1; ; attempt++)
@@ -122,6 +125,7 @@ public sealed class PurchaseReceiptService(
     /// </summary>
     public async Task<Result<PurchaseReceiptView>> UpdateAsync(Guid receiptId, SavePurchaseReceiptRequest request, CancellationToken cancellationToken)
     {
+        request = await stamp.ForCallerAsync(request, cancellationToken);
         var receipt = await receipts.GetForEditAsync(receiptId, cancellationToken);
         if (receipt is null)
         {

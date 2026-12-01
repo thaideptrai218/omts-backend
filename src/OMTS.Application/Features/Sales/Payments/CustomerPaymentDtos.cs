@@ -1,4 +1,6 @@
+using OMTS.Application.Common;
 using OMTS.Application.Features.AccessManagement.Dtos;
+using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.CashBook;
 using OMTS.Application.Features.Sales.Debts;
 using OMTS.Application.Features.WaterQuality.Dtos;
@@ -18,7 +20,7 @@ public sealed record CustomerPaymentAllocationInput(Guid? InvoiceId, decimal? Am
 /// <param name="ConfirmAboveDebt">Yes to MSG-DEBT-04 (payments only).</param>
 /// <param name="ConfirmDuplicateBankReference">Yes to MSG-DEBT-05.</param>
 /// <param name="DeduplicationKey">A repeated key returns the first payment and creates nothing (NFR-04).</param>
-/// <param name="PaidAt">When the money was paid, never later than now. Without it: the payment date at the time now when it is today, or at the start of an earlier day.</param>
+/// <param name="PaidAt">When the money was paid, never later than now. Without it: the payment date at the time now when it is today, or at the start of an earlier day. Only the Owner may send <paramref name="PaidAt"/>, <paramref name="PaymentDate"/> and <paramref name="CollectedByAccountId"/> to the payment endpoints; from any other account they are ignored (the caller, now).</param>
 /// <param name="Code">The code the user types: 1–30 ASCII letters, digits, "-", "_" or "."; unique among customer payments regardless of case. Empty: the next PT code.</param>
 /// <param name="DiscountAmount">Debt written off with the payment, with no money received (payments only); it covers invoices like money does.</param>
 /// <param name="CashAccountId">A transfer: the Bank account of the cash book the money came into or was paid from. Required to make a VietQR code.</param>
@@ -41,7 +43,11 @@ public sealed record RecordCustomerPaymentRequest(
     string? Code = null,
     decimal DiscountAmount = 0m,
     Guid? CashAccountId = null,
-    IReadOnlyList<CustomerPaymentAllocationInput>? Allocations = null);
+    IReadOnlyList<CustomerPaymentAllocationInput>? Allocations = null) : IStampedRequest<RecordCustomerPaymentRequest>
+{
+    /// <summary>What an account other than the Owner sends: no collector and no time, so the payment is the caller's at the time now (its date is today).</summary>
+    public RecordCustomerPaymentRequest WithoutStamp(DateTimeOffset now) => this with { CollectedByAccountId = null, PaidAt = null, PaymentDate = BusinessClock.ToBusinessDate(now) };
+}
 
 /// <summary>DEBT-02.4: the reason is required. <paramref name="RowVersion"/>, when sent, must be the version shown.</summary>
 public sealed record CancelCustomerPaymentRequest(string? Reason, string? RowVersion = null);
@@ -144,7 +150,11 @@ public sealed record CustomerPaymentSettled(CustomerPaymentDetails Payment, Cust
 /// <summary>A debt adjustment: above 0 the customer owes more, below 0 less.</summary>
 /// <param name="Amount">Signed whole VND, never 0.</param>
 /// <param name="OccurredAt">When it takes effect, never later than now; now when left out.</param>
-public sealed record RecordCustomerDebtAdjustmentRequest(Guid? CustomerId, decimal? Amount, string? Reason, DateTimeOffset? OccurredAt = null);
+public sealed record RecordCustomerDebtAdjustmentRequest(Guid? CustomerId, decimal? Amount, string? Reason, DateTimeOffset? OccurredAt = null) : IStampedRequest<RecordCustomerDebtAdjustmentRequest>
+{
+    /// <summary>What an account other than the Owner sends: no time, so the adjustment is made at the time now.</summary>
+    public RecordCustomerDebtAdjustmentRequest WithoutStamp(DateTimeOffset now) => this with { OccurredAt = null };
+}
 
 public sealed record CustomerDebtAdjustmentView(
     Guid Id, string Code, CustomerDebtCustomer Customer, decimal Amount, DateTimeOffset OccurredAt, DateOnly AdjustmentDate, string Reason, AccountRef? RecordedBy,

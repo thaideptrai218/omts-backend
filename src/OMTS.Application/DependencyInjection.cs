@@ -338,6 +338,7 @@ public static class DependencyInjection
 
         // INP – suppliers, farming inputs, purchase receipts, returns and supplier payments
         services.AddScoped<ZoneAccessGuard>();
+        services.AddScoped<DocumentStampPolicy>();
         services.AddScoped<SupplierService>();
         services.AddScoped<SupplierFileService>();
         services.AddScoped<FarmingInputItemService>();

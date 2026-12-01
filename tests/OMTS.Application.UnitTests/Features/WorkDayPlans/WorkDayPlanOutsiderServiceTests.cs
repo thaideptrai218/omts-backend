@@ -100,6 +100,7 @@ public sealed class WorkDayPlanOutsiderServiceTests
                 StubProxy.Create<IAccountRepository>(h => h["ListActiveInternalAsync"] = _ => (IReadOnlyList<Account>)new List<Account>()),
                 new CashVoucherCodeService(StubProxy.Create<IDocumentNumberAllocator>(h => h["NextAsync"] = _ => 7L), vouchers),
                 access,
+                new DocumentStampPolicy(new ZoneAccessGuard(user, permissions), clock),
                 new WorkDayPlanViews(accounts, plans, access, clock),
                 new WorkDayPlanSettler(notifier, audit, uow, user, clock),
                 new RowVersionGuard(accounts, uow),

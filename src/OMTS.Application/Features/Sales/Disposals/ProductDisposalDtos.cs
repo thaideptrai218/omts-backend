@@ -1,3 +1,5 @@
+using OMTS.Application.Features.Authorization;
+
 namespace OMTS.Application.Features.Sales.Disposals;
 
 /// <summary>A line as entered: the product, the harvest lot of the disposal's zone it is taken from, and the kg.</summary>
@@ -7,7 +9,7 @@ public sealed record ProductDisposalLineInput(Guid? ProductId, Guid? HarvestLotI
 /// Saves a disposal as a Draft or, with <see cref="Complete"/>, completes it in the same call; a Completed disposal stays editable (<see cref="RowVersion"/> required) and its kg are written again.
 /// A disposal belongs to one zone (required); every line names a harvest lot of that zone and a product the lot was split into. To complete it needs a reason and at least one line.
 /// <see cref="Code"/>: 1–30 ASCII letters, digits, "-", "_" or "."; unique regardless of case; empty = the next XHS code, or the stored one on an update.
-/// <see cref="DisposedAt"/> is when the oysters left, never later than now; empty = now, or the stored time on an update.
+/// <see cref="DisposedAt"/> is when the oysters left, never later than now; empty = now, or the stored time on an update. Only the Owner may send it; from any other account it is ignored.
 /// </summary>
 public sealed record SaveProductDisposalRequest(
     string? Code,
@@ -17,7 +19,11 @@ public sealed record SaveProductDisposalRequest(
     string? Notes,
     IReadOnlyList<ProductDisposalLineInput>? Lines,
     bool Complete = false,
-    string? RowVersion = null);
+    string? RowVersion = null) : IStampedRequest<SaveProductDisposalRequest>
+{
+    /// <summary>What an account other than the Owner sends: no time, so a new disposal is made at the time now and an edit keeps its time.</summary>
+    public SaveProductDisposalRequest WithoutStamp(DateTimeOffset now) => this with { DisposedAt = null };
+}
 
 public sealed record CompleteProductDisposalRequest(string? RowVersion = null);
 
