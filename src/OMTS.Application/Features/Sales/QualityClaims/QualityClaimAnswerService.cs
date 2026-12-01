@@ -11,8 +11,9 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.Sales.QualityClaims;
 
 /// <summary>
-/// CLAIM-02, the trader's side (BF-05.1, decision of 01/12/2026): once the Owner has accepted the claim, the trader whose profile it names chooses, while it is the trader's turn (Offer made), to send all
-/// the goods back, to ask for a price cut of an amount (the Owner then approves it or answers, <see cref="QualityClaimResponseService"/>), to accept the Owner's suggestion as it stands, or to decline. A
+/// CLAIM-02, the trader's side (BF-05.1, decisions of 01/12/2026): once the Owner has accepted the claim, the trader whose profile it names chooses, while it is the trader's turn (Offer made), to send
+/// all the goods back, to ask for a price cut of at most half the invoice (the Owner then approves it or answers, <see cref="QualityClaimResponseService"/>), to accept the Owner's answer as it stands, or
+/// not to agree, which sends the goods back as well. A
 /// claim of another trader is not found. No move changes the invoice or the customer debt: the return (CLAIM-03) or the price cut (SALE-07) that an agreement leads to is run by the Owner. Each move is a
 /// row of the exchange, audited with the trader as the actor, and the Owners are told (MSG-CLAIM-07).
 /// </summary>
@@ -31,21 +32,16 @@ public sealed class QualityClaimAnswerService(
     public Task<Result<QualityClaimSaved>> AcceptAsync(Guid accountId, Guid claimId, AnswerQualityClaimOffer entry, CancellationToken cancellationToken) =>
         AnswerAsync(accountId, claimId, entry.Note, QualityClaimStep.AcceptedOffer, claim => claim.Offer is null ? AppError.Invalid("Offer") : null, cancellationToken);
 
-    /// <summary>Declines: the claim ends without a return or a price cut, and a new claim of the invoice may follow.</summary>
+    /// <summary>Does not agree (decision of 01/12/2026): the goods come back, so the claim is Accepted with a return, as when the trader chooses one.</summary>
     public Task<Result<QualityClaimSaved>> DeclineAsync(Guid accountId, Guid claimId, AnswerQualityClaimOffer entry, CancellationToken cancellationToken) =>
-        AnswerAsync(accountId, claimId, entry.Note, QualityClaimStep.Declined, _ => null, cancellationToken);
+        AnswerAsync(accountId, claimId, entry.Note, QualityClaimStep.Declined, SendsTheGoodsBack, cancellationToken);
 
     /// <summary>Chooses to send all the goods back, whatever the Owner suggested: the claim is Accepted with a return, which the Owner carries out when the oysters are back (CLAIM-03).</summary>
     public Task<Result<QualityClaimSaved>> ChooseReturnAsync(Guid accountId, Guid claimId, AnswerQualityClaimOffer entry, CancellationToken cancellationToken) =>
-        AnswerAsync(accountId, claimId, entry.Note, QualityClaimStep.ChoseReturn, claim =>
-        {
-            claim.Offer = QualityClaimOffer.ReturnAllGoods;
-            claim.OfferAmount = null;
-            return null;
-        }, cancellationToken);
+        AnswerAsync(accountId, claimId, entry.Note, QualityClaimStep.ChoseReturn, SendsTheGoodsBack, cancellationToken);
 
     /// <summary>
-    /// Asks for a price cut of the whole invoice: <c>amount</c> above 0, at most the invoice total, whole VND (400 MSG-GEN-01 on <c>Price cut amount</c> otherwise). The claim waits for the Owner
+    /// Asks for a price cut of the whole invoice: <c>amount</c> above 0, at most half the invoice total, whole VND (400 MSG-GEN-01 on <c>Price cut amount</c> otherwise). The claim waits for the Owner
     /// (Price cut requested), who approves the amount or answers with another one.
     /// </summary>
     public Task<Result<QualityClaimSaved>> ProposePriceCutAsync(Guid accountId, Guid claimId, ProposeQualityClaimPriceCut entry, CancellationToken cancellationToken) =>
@@ -60,6 +56,13 @@ public sealed class QualityClaimAnswerService(
             claim.OfferAmount = entry.Amount;
             return null;
         }, cancellationToken);
+
+    private static AppError? SendsTheGoodsBack(QualityClaim claim)
+    {
+        claim.Offer = QualityClaimOffer.ReturnAllGoods;
+        claim.OfferAmount = null;
+        return null;
+    }
 
     /// <param name="apply">Checks the move against the claim and sets the offer it stands on; an error refuses the move and nothing is saved.</param>
     private async Task<Result<QualityClaimSaved>> AnswerAsync(

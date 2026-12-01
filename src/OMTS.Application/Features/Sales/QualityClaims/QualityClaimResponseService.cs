@@ -14,8 +14,8 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.Sales.QualityClaims;
 
 /// <summary>
-/// CLAIM-02 – only the Cooperative Owner responds (API filter), once, while the claim is Awaiting response (BR-CLAIM-02): a rejection, or an acceptance that leaves the trader to choose a return or ask
-/// for a price cut, with a suggestion of the Owner if one is given (BF-05.1, decision of 01/12/2026; <see cref="QualityClaimAnswerService"/>). A price cut the trader asks for comes back here: the Owner
+/// CLAIM-02 – only the Cooperative Owner responds (API filter), once, while the claim is Awaiting response (BR-CLAIM-02): a rejection, or an acceptance alone, which leaves the trader to choose a
+/// return or ask for a price cut (BF-05.1, decisions of 01/12/2026; <see cref="QualityClaimAnswerService"/>). A price cut the trader asks for comes back here: the Owner
 /// approves it or answers with another offer or none, and the trader's turn starts again (<see cref="QualityClaimExchange"/>). Nothing here changes the invoice or the customer debt: a return is
 /// CLAIM-03 and a price cut SALE-07, which the Owner runs once both sides agree. The response is saved first; the trader is told afterwards, and a message that is not accepted undoes nothing (GFR-06).
 /// </summary>
@@ -34,7 +34,10 @@ public sealed class QualityClaimResponseService(
 {
     private const int MaxNoteLength = 1000;
 
-    /// <summary>CLAIM-02.0: 409 MSG-CLAIM-03 when the invoice was cancelled or has a sales return; it can still be rejected.</summary>
+    /// <summary>
+    /// CLAIM-02.0: the acceptance alone (decision of 01/12/2026: the Owner only accepts, the trader chooses). An offer sent with it, as the earlier form of the web does, is not checked and not kept,
+    /// so that form still answers 200. 409 MSG-CLAIM-03 when the invoice was cancelled or has a sales return; it can still be rejected.
+    /// </summary>
     public async Task<Result<QualityClaimView>> AcceptAsync(Guid claimId, AcceptQualityClaim entry, CancellationToken cancellationToken)
     {
         var (claim, refused) = await LoadForAsync(claimId, entry.RowVersion, QualityClaimRules.AllowsResponse, cancellationToken);
@@ -44,19 +47,18 @@ public sealed class QualityClaimResponseService(
         }
 
         var note = PurchaseRequestRules.CleanText(entry.Note);
-        if (InvalidOfferAndNote(entry, note, claim!.Invoice.Total) is { Count: > 0 } invalid)
+        if (note?.Length > MaxNoteLength)
         {
-            return AppError.InvalidFields(invalid);
+            return AppError.Invalid("Note");
         }
 
-        if (await CannotBeAcceptedAsync(claim.Invoice, cancellationToken) is { } refusal)
+        if (await CannotBeAcceptedAsync(claim!.Invoice, cancellationToken) is { } refusal)
         {
             return refusal;
         }
 
-        // No offer leaves the choice to the trader; one is a suggestion the trader may accept as it stands (BF-05.1).
-        claim.Offer = entry.Offer;
-        claim.OfferAmount = entry.Offer == QualityClaimOffer.PriceCutWholeInvoice ? entry.PriceCutAmount : null;
+        claim.Offer = null;
+        claim.OfferAmount = null;
         return await SaveResponseAsync(claim, StatusIds.QualityClaim.OfferMade, note, "QualityClaim.OfferMade", cancellationToken);
     }
 
@@ -105,8 +107,8 @@ public sealed class QualityClaimResponseService(
     }
 
     /// <summary>
-    /// BF-05.1: the Owner does not agree to the price cut the trader asked for and answers with another offer (another amount, or a return suggested) or none: Price cut requested → Offer made, the
-    /// trader chooses again. Same fields and checks as accepting.
+    /// BF-05.1: the Owner does not agree to the price cut the trader asked for and answers with another offer (another amount, at most half the invoice, or a return suggested) or none: Price cut
+    /// requested → Offer made, the trader chooses again.
     /// </summary>
     public async Task<Result<QualityClaimView>> CounterAsync(Guid claimId, AcceptQualityClaim entry, CancellationToken cancellationToken)
     {

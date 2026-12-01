@@ -43,9 +43,8 @@ public sealed class QualityClaimsController(QualityClaimReadService reads, Quali
         (await reads.GetAsync(id, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// Accepts the claim with an optional <c>note</c> and <c>rowVersion</c>; the claim is then Offer made and the trader chooses a return or asks for a price cut (BF-05.1). An <c>offer</c> is optional:
-    /// <c>ReturnAllGoods</c>, or <c>PriceCutWholeInvoice</c> with its <c>priceCutAmount</c> (above 0, at most the invoice total, whole VND), is a suggestion the trader may accept as it stands. Changes nothing
-    /// on the invoice or the debt; push and SMS to the trader.
+    /// Accepts the claim with an optional <c>note</c> and <c>rowVersion</c>; the claim is then Offer made and the trader chooses a return or asks for a price cut (BF-05.1). The Owner only accepts
+    /// (decision of 01/12/2026): an <c>offer</c> or <c>priceCutAmount</c> sent by an older client is ignored. Changes nothing on the invoice or the debt; push and SMS to the trader.
     /// </summary>
     [HttpPost("{id:guid}/accept")]
     [RequireCooperativeOwner]
@@ -71,7 +70,7 @@ public sealed class QualityClaimsController(QualityClaimReadService reads, Quali
         (await responses.ApprovePriceCutAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// BF-05.1: does not agree to the price cut the trader asked for and answers with the fields of an acceptance: another <c>offer</c> (a price cut with its <c>priceCutAmount</c>, or a return) or none,
+    /// BF-05.1: does not agree to the price cut the trader asked for and answers with another <c>offer</c> (a price cut with its <c>priceCutAmount</c>, at most half the invoice, or a return) or none,
     /// an optional <c>note</c> and <c>rowVersion</c>. The claim is Offer made again and the trader chooses; push to the trader (MSG-CLAIM-08).
     /// </summary>
     [HttpPost("{id:guid}/counter-offer")]

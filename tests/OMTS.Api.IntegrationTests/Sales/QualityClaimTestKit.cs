@@ -77,11 +77,11 @@ public static class QualityClaimTestKit
     public static async Task<JsonElement> ClaimAsStaffAsync(this HttpClient staff, Guid claimId) =>
         await (await staff.GetAsync($"/api/quality-claims/{claimId}")).ReadAsync(HttpStatusCode.OK);
 
-    /// <summary>The Owner proposes an offer; a price cut offer carries its own amount (30,000 unless given).</summary>
+    /// <summary>The Owner accepts; an <paramref name="offer"/> named by a test is sent as an older client would and is not kept (BF-05.1, 01/12/2026).</summary>
     public const decimal DefaultCutAmount = 30_000m;
 
     public static Task<HttpResponseMessage> AcceptClaimAsync(
-        this HttpClient owner, Guid claimId, string? rowVersion, string offer = "ReturnAllGoods", string? note = "The cooperative is sorry", decimal? priceCutAmount = null) =>
+        this HttpClient owner, Guid claimId, string? rowVersion, string? offer = null, string? note = "The cooperative is sorry", decimal? priceCutAmount = null) =>
         owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/accept", new { offer, note, rowVersion, priceCutAmount = priceCutAmount ?? (offer == "PriceCutWholeInvoice" ? DefaultCutAmount : (decimal?)null) });
 
     public static Task<HttpResponseMessage> AcceptOfferAsync(this HttpClient trader, Guid claimId, string? note = null) =>

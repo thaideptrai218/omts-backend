@@ -4,16 +4,15 @@ Owner decisions of 30/11/2026. Read this and you can build the screens without r
 
 ## 0. The exchange after a claim is accepted (BF-05.1, decision of 01/12/2026)
 
-The Owner no longer picks the remedy alone. Accepting a claim hands the choice to the trader, and a price cut is negotiated:
+The Owner no longer picks the remedy. The Owner **only accepts** (or rejects); the trader chooses a return or asks for a price cut of **at most half the invoice total**, which is negotiated; a trader who **does not agree** sends the goods back (decisions of 01/12/2026):
 
 ```mermaid
 stateDiagram-v2
     [*] --> AwaitingResponse: trader sends the claim (CLAIM-01)
     AwaitingResponse --> Rejected: Owner rejects, with a reason
-    AwaitingResponse --> OfferMade: Owner accepts (suggestion optional)
-    OfferMade --> Accepted: trader chooses a return\nor accepts the suggestion
+    AwaitingResponse --> OfferMade: Owner accepts (no offer)
+    OfferMade --> Accepted: trader chooses a return,\naccepts the Owner's answer,\nor does not agree (a return)
     OfferMade --> PriceCutRequested: trader asks for a price cut of X
-    OfferMade --> OfferDeclined: trader declines
     PriceCutRequested --> Accepted: Owner approves X
     PriceCutRequested --> OfferMade: Owner answers with Y,\na return, or none
     Accepted --> Resolved: Owner records the return (CLAIM-03)\nor the price adjustment (SALE-07)
@@ -22,17 +21,18 @@ stateDiagram-v2
 
 | Who | Call | From → to | Round `step` |
 |---|---|---|---|
-| Owner | `POST /api/quality-claims/{id}/accept` `{ offer?, priceCutAmount?, note?, rowVersion }` | 3701 → 3704 | `Accepted` |
+| Owner | `POST /api/quality-claims/{id}/accept` `{ note?, rowVersion }` | 3701 → 3704 (no offer; an `offer` sent is ignored) | `Accepted` |
 | Owner | `POST /api/quality-claims/{id}/reject` `{ note, rowVersion }` | 3701 → 3702 | (none) |
 | Trader | `POST /api/me/quality-claims/{id}/choose-return` `{ note? }` | 3704 → 3703 (offer `ReturnAllGoods`) | `ChoseReturn` |
 | Trader | `POST /api/me/quality-claims/{id}/propose-price-cut` `{ amount, note? }` | 3704 → 3707 (offer `PriceCutWholeInvoice`, `offerAmount` = amount) | `ProposedPriceCut` |
-| Trader | `POST /api/me/quality-claims/{id}/accept-offer` `{ note? }` | 3704 → 3703 (the Owner's suggestion as it stands; 400 `Offer` when there is none) | `AcceptedOffer` |
-| Trader | `POST /api/me/quality-claims/{id}/decline-offer` `{ note? }` | 3704 → 3705 | `Declined` |
+| Trader | `POST /api/me/quality-claims/{id}/accept-offer` `{ note? }` | 3704 → 3703 (the Owner's answer to a price cut as it stands; 400 `Offer` when there is none) | `AcceptedOffer` |
+| Trader | `POST /api/me/quality-claims/{id}/decline-offer` `{ note? }` | 3704 → 3703 with `ReturnAllGoods`: not agreeing sends the goods back | `Declined` |
 | Owner | `POST /api/quality-claims/{id}/approve-price-cut` `{ note?, rowVersion }` | 3707 → 3703 (the amount the trader asked for) | `ApprovedPriceCut` |
 | Owner | `POST /api/quality-claims/{id}/counter-offer` `{ offer?, priceCutAmount?, note?, rowVersion }` | 3707 → 3704 | `Countered` |
 
-- **Offer at acceptance.** `offer` is optional: none leaves the trader to choose; `ReturnAllGoods`, or `PriceCutWholeInvoice` with `priceCutAmount`, is a suggestion the trader may accept as it stands (the web's current accept form still works this way).
-- **Amounts.** A price cut, asked for or answered, is above 0, at most the invoice total and whole VND (400 MSG-GEN-01 `Price cut amount`). There is no limit on the number of rounds.
+- **Acceptance.** The Owner only accepts: the claim carries no offer and the trader chooses. An `offer` or `priceCutAmount` sent with it (the web's current form sends one) is neither checked nor kept, so that form still answers 200.
+- **Amounts.** A price cut, asked for by the trader or answered by the Owner, is above 0, whole VND and **at most half the invoice total** (rounded down to the dong; 400 MSG-GEN-01 `Price cut amount`). There is no limit on the number of rounds.
+- **Not agreeing.** `decline-offer` no longer ends the claim: the goods come back, the claim is Accepted with `ReturnAllGoods`, exactly as with `choose-return` (the round says `Declined`). Offer declined (3705) is no longer reached; older claims keep it.
 - **Whose turn.** 3701 and 3707 wait for the Owner (they come first in the staff list; `counts.priceCutRequested` is new), 3704 waits for the trader. A move made out of turn answers 409 MSG-GEN-09 with the status that stands. The invoice takes no new claim while its claim is 3701, 3704 or 3707.
 - **History.** Both views of a claim carry `rounds: [{ sortOrder, step, byTrader, offer, amount, note, at }]`, the moves after the acceptance in order; `offer` and `offerAmount` of the claim are the offer that stands now.
 - **Notices.** The trader's move goes to the Owners as `QUALITY_CLAIM_TRADER_ANSWER` (MSG-CLAIM-07, params `customer_name`, `claim_code`, `invoice_code`, `step`, `offer`, `offer_amount`, `note`). The Owner's answer to a price cut goes to the trader as `QUALITY_CLAIM_COOPERATIVE_ANSWER` (MSG-CLAIM-08, params `cooperative_short_name`, `invoice_code`, `step`, `offer`, `offer_amount`, `note`), in the app only. The acceptance and the rejection still send MSG-CLAIM-02 by push and SMS; with no offer its `offer` param is null.
@@ -60,9 +60,9 @@ Migration `QualityClaimExchange`: the table `QualityClaimRounds`, the status `PR
 |---|---|---|
 | 3701 | Awaiting response | The Owner has not answered (the badge) |
 | 3702 | Rejected | The Owner rejected it (final) |
-| 3704 | Offer made | The Owner accepted (with a suggestion or none) or answered a price cut; the trader's turn |
+| 3704 | Offer made | The Owner accepted (no offer) or answered a price cut; the trader's turn |
 | 3707 | Price cut requested | The trader asked for a price cut of `offerAmount`; the Owner's turn (new, 01/12/2026) |
-| 3705 | Offer declined | The trader declined (final) |
+| 3705 | Offer declined | The trader declined (final); no longer reached since 01/12/2026, not agreeing is a return |
 | 3703 | Accepted | Both sides agreed (a return, or a price cut of `offerAmount`); the Owner can now carry it out |
 | 3706 | Resolved | A return or price adjustment that stands carries it out (new) |
 

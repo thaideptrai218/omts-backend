@@ -5,7 +5,7 @@ using OMTS.Domain.Enums;
 
 namespace OMTS.Application.UnitTests.Features.Sales;
 
-/// <summary>BF-05.1 (decision of 01/12/2026): the exchange after a quality claim is accepted.</summary>
+/// <summary>BF-05.1 (decisions of 01/12/2026): the exchange after a quality claim is accepted; a price cut is at most half the invoice, and not agreeing sends the goods back.</summary>
 public class QualityClaimExchangeTests
 {
     private const int Awaiting = StatusIds.QualityClaim.AwaitingResponse;
@@ -18,7 +18,7 @@ public class QualityClaimExchangeTests
     [InlineData(QualityClaimStep.ChoseReturn, OfferMade, Accepted)]
     [InlineData(QualityClaimStep.AcceptedOffer, OfferMade, Accepted)]
     [InlineData(QualityClaimStep.ProposedPriceCut, OfferMade, PriceCutRequested)]
-    [InlineData(QualityClaimStep.Declined, OfferMade, StatusIds.QualityClaim.OfferDeclined)]
+    [InlineData(QualityClaimStep.Declined, OfferMade, Accepted)] // not agreeing sends the goods back
     [InlineData(QualityClaimStep.ApprovedPriceCut, PriceCutRequested, Accepted)]
     [InlineData(QualityClaimStep.Countered, PriceCutRequested, OfferMade)]
     public void Each_move_goes_from_one_status_to_the_next(QualityClaimStep step, int from, int to)
@@ -56,11 +56,12 @@ public class QualityClaimExchangeTests
 
     [Theory]
     [InlineData(1, true)]
-    [InlineData(300_000, true)]
+    [InlineData(150_000, true)] // half the invoice
     [InlineData(0, false)]
     [InlineData(-1, false)]
-    [InlineData(300_001, false)] // above the invoice total
-    public void A_price_cut_is_above_zero_and_at_most_the_invoice_total(int amount, bool valid)
+    [InlineData(150_001, false)] // above half
+    [InlineData(300_000, false)]
+    public void A_price_cut_is_above_zero_and_at_most_half_the_invoice_total(int amount, bool valid)
     {
         Assert.Equal(valid, QualityClaimExchange.ValidPriceCut(amount, 300_000m));
     }
@@ -68,6 +69,7 @@ public class QualityClaimExchangeTests
     [Fact]
     public void A_price_cut_is_whole_dong_and_needs_an_amount()
     {
+        Assert.Equal(150_250m, QualityClaimExchange.MaxPriceCut(300_501m)); // half, rounded down to the dong
         Assert.False(QualityClaimExchange.ValidPriceCut(1_000.5m, 300_000m));
         Assert.False(QualityClaimExchange.ValidPriceCut(null, 300_000m));
     }
@@ -79,6 +81,7 @@ public class QualityClaimExchangeTests
         Assert.Empty(QualityClaimExchange.InvalidOffer(QualityClaimOffer.ReturnAllGoods, null, 300_000m));
         Assert.Empty(QualityClaimExchange.InvalidOffer(QualityClaimOffer.PriceCutWholeInvoice, 50_000m, 300_000m));
         Assert.Equal(["Price cut amount"], QualityClaimExchange.InvalidOffer(QualityClaimOffer.PriceCutWholeInvoice, null, 300_000m));
+        Assert.Equal(["Price cut amount"], QualityClaimExchange.InvalidOffer(QualityClaimOffer.PriceCutWholeInvoice, 200_000m, 300_000m)); // above half
         Assert.Equal(["Price cut amount"], QualityClaimExchange.InvalidOffer(QualityClaimOffer.ReturnAllGoods, 50_000m, 300_000m));
         Assert.Equal(["Price cut amount"], QualityClaimExchange.InvalidOffer(null, 50_000m, 300_000m));
         Assert.Equal(["Offer"], QualityClaimExchange.InvalidOffer((QualityClaimOffer)7, null, 300_000m));

@@ -7,14 +7,15 @@ namespace OMTS.Application.Features.Sales.QualityClaims;
 /// <summary>
 /// The exchange that follows the acceptance of a quality claim (BF-05.1, decision of 01/12/2026), in one place: from which status each move is made and the status it leads to.
 /// <code>
-/// Awaiting response ──Accepted (Owner)──────────────▶ Offer made          (the trader's turn: the Owner's suggestion, or none)
+/// Awaiting response ──Accepted (Owner)──────────────▶ Offer made          (the trader's turn; the acceptance carries no offer)
 /// Offer made        ──ChoseReturn (trader)──────────▶ Accepted            (the oysters come back: CLAIM-03 carries it out)
-/// Offer made        ──AcceptedOffer (trader)────────▶ Accepted            (the Owner's suggestion as it stands)
+/// Offer made        ──AcceptedOffer (trader)────────▶ Accepted            (the Owner's answer to a price cut as it stands)
 /// Offer made        ──ProposedPriceCut (trader)─────▶ Price cut requested (the Owner's turn)
-/// Offer made        ──Declined (trader)─────────────▶ Offer declined      (ends; a new claim may follow)
+/// Offer made        ──Declined (trader)─────────────▶ Accepted            (not agreeing means the goods come back: a return)
 /// Price cut requested ──ApprovedPriceCut (Owner)────▶ Accepted            (SALE-07 carries the agreed amount out)
 /// Price cut requested ──Countered (Owner)───────────▶ Offer made          (another amount, a return suggested, or none: the trader chooses again)
 /// </code>
+/// Decisions of 01/12/2026: the Owner only accepts (no offer), a price cut is at most half the invoice total, and a trader who does not agree sends the goods back.
 /// Accepted becomes Resolved when the return or the price adjustment is recorded (<see cref="QualityClaimResolutions"/>). Pure, so it is unit tested and the services cannot disagree.
 /// </summary>
 public static class QualityClaimExchange
@@ -25,7 +26,7 @@ public static class QualityClaimExchange
         [QualityClaimStep.ChoseReturn] = (StatusIds.QualityClaim.OfferMade, StatusIds.QualityClaim.Accepted),
         [QualityClaimStep.AcceptedOffer] = (StatusIds.QualityClaim.OfferMade, StatusIds.QualityClaim.Accepted),
         [QualityClaimStep.ProposedPriceCut] = (StatusIds.QualityClaim.OfferMade, StatusIds.QualityClaim.PriceCutRequested),
-        [QualityClaimStep.Declined] = (StatusIds.QualityClaim.OfferMade, StatusIds.QualityClaim.OfferDeclined),
+        [QualityClaimStep.Declined] = (StatusIds.QualityClaim.OfferMade, StatusIds.QualityClaim.Accepted),
         [QualityClaimStep.ApprovedPriceCut] = (StatusIds.QualityClaim.PriceCutRequested, StatusIds.QualityClaim.Accepted),
         [QualityClaimStep.Countered] = (StatusIds.QualityClaim.PriceCutRequested, StatusIds.QualityClaim.OfferMade),
     };
@@ -46,12 +47,18 @@ public static class QualityClaimExchange
     /// <summary>Whose turn it is: the Owner's on a new claim or a price cut asked for, the trader's while an offer waits; nobody's once agreed or ended.</summary>
     public static bool WaitsForTrader(int statusId) => statusId == StatusIds.QualityClaim.OfferMade;
 
-    /// <summary>A price cut amount: above 0, at most the invoice total, whole VND (PM answer 12/11).</summary>
-    public static bool ValidPriceCut(decimal? amount, decimal invoiceTotal) => amount is > 0m && amount <= invoiceTotal && decimal.Round(amount.Value) == amount;
+    /// <summary>The largest share of the invoice total a price cut may take (decision of 01/12/2026).</summary>
+    public const decimal MaxPriceCutShare = 0.5m;
+
+    /// <summary>The largest price cut of an invoice: half its total, whole VND.</summary>
+    public static decimal MaxPriceCut(decimal invoiceTotal) => decimal.Floor(invoiceTotal * MaxPriceCutShare);
+
+    /// <summary>A price cut amount: above 0, whole VND (PM answer 12/11), at most half the invoice total (decision of 01/12/2026).</summary>
+    public static bool ValidPriceCut(decimal? amount, decimal invoiceTotal) => amount is > 0m && amount <= MaxPriceCut(invoiceTotal) && decimal.Round(amount.Value) == amount;
 
     /// <summary>
-    /// The invalid fields (MSG-GEN-01) of an offer the Owner puts forward when accepting or answering a price cut: an offer is optional (none leaves the choice to the trader) but must be known; a price
-    /// cut needs a valid amount and a return none.
+    /// The invalid fields (MSG-GEN-01) of an offer the Owner puts forward when answering a price cut: an offer is optional (none leaves the choice to the trader) but must be known; a price cut needs a
+    /// valid amount (<see cref="ValidPriceCut"/>) and a return none.
     /// </summary>
     public static List<string> InvalidOffer(QualityClaimOffer? offer, decimal? amount, decimal invoiceTotal)
     {

@@ -37,7 +37,7 @@ public class QualityClaimExchangeFlowTests
         Assert.Equal(["Offer"], await (await trader.AcceptOfferAsync(claimId)).InvalidFieldsAsync());
 
         // The trader asks for 100,000; the Owner is told and answers with 60,000.
-        Assert.Equal(["Price cut amount"], await (await trader.ProposePriceCutAsync(claimId, 400_000m)).InvalidFieldsAsync()); // above the invoice total
+        Assert.Equal(["Price cut amount"], await (await trader.ProposePriceCutAsync(claimId, 150_001m)).InvalidFieldsAsync()); // above half the invoice
         var asked = await (await trader.ProposePriceCutAsync(claimId, 100_000m, "Hàu chết nhiều")).ReadAsync(HttpStatusCode.OK);
         Assert.Equal(StatusIds.QualityClaim.PriceCutRequested, asked.GetProperty("claim").GetProperty("statusId").GetInt32());
         Assert.Single((await api.NotificationRowsAsync(claimId)).InList().OfType(NotificationTypes.QualityClaimTraderAnswer));
@@ -62,14 +62,16 @@ public class QualityClaimExchangeFlowTests
     }
 
     [Fact]
-    public async Task The_trader_may_choose_a_return_whatever_the_owner_suggested_and_the_invoice_takes_no_new_claim_meanwhile()
+    public async Task The_owner_only_accepts_the_trader_may_choose_a_return_and_the_invoice_takes_no_new_claim_meanwhile()
     {
         using var api = new QualityClaimApiFactory();
         var world = await api.ClaimWorldAsync();
         var owner = world.Sale.Owner.Client;
         var trader = world.Trader.Client;
         var claimId = (await trader.SubmitClaimAsync(world.InvoiceId)).Id();
-        await (await owner.AcceptClaimAsync(claimId, await RowVersionAsync(world, claimId), offer: "PriceCutWholeInvoice", priceCutAmount: 50_000m)).ReadAsync(HttpStatusCode.OK);
+        // An older client still sends an offer: the acceptance does not keep it.
+        var accepted = await (await owner.AcceptClaimAsync(claimId, await RowVersionAsync(world, claimId), offer: "PriceCutWholeInvoice", priceCutAmount: 50_000m)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal(JsonValueKind.Null, accepted.GetProperty("offer").ValueKind);
 
         // The exchange keeps the invoice under its claim.
         await (await trader.PostClaimAsync(world.InvoiceId)).ProblemAsync(HttpStatusCode.Conflict, "MSG-GEN-09");
@@ -85,7 +87,7 @@ public class QualityClaimExchangeFlowTests
     }
 
     [Fact]
-    public async Task The_owner_may_answer_a_price_cut_with_none_so_the_trader_chooses_again_and_may_then_decline()
+    public async Task The_owner_may_answer_a_price_cut_with_none_so_the_trader_chooses_again_and_not_agreeing_sends_the_goods_back()
     {
         using var api = new QualityClaimApiFactory();
         var world = await api.ClaimWorldAsync();
@@ -93,13 +95,12 @@ public class QualityClaimExchangeFlowTests
         var trader = world.Trader.Client;
         var claimId = (await trader.SubmitClaimAsync(world.InvoiceId)).Id();
         await (await owner.AcceptLeavingChoiceAsync(claimId, await RowVersionAsync(world, claimId))).ReadAsync(HttpStatusCode.OK);
-        await (await trader.ProposePriceCutAsync(claimId, 200_000m)).ReadAsync(HttpStatusCode.OK);
+        await (await trader.ProposePriceCutAsync(claimId, 150_000m)).ReadAsync(HttpStatusCode.OK);
 
         var none = await (await owner.CounterOfferAsync(claimId, await RowVersionAsync(world, claimId), null, note: "Mức này cao quá")).ReadAsync(HttpStatusCode.OK);
         Assert.Equal((StatusIds.QualityClaim.OfferMade, JsonValueKind.Null), (none.GetProperty("statusId").GetInt32(), none.GetProperty("offer").ValueKind));
 
-        var declined = await (await trader.DeclineOfferAsync(claimId)).ReadAsync(HttpStatusCode.OK);
-        Assert.Equal(StatusIds.QualityClaim.OfferDeclined, declined.GetProperty("claim").GetProperty("statusId").GetInt32());
-        await trader.SubmitClaimAsync(world.InvoiceId); // a declined claim leaves the invoice open to a new one
+        var declined = (await (await trader.DeclineOfferAsync(claimId)).ReadAsync(HttpStatusCode.OK)).GetProperty("claim");
+        Assert.Equal((StatusIds.QualityClaim.Accepted, QualityClaimOffer.ReturnAllGoods), (declined.GetProperty("statusId").GetInt32(), declined.ReadOffer()));
     }
 }

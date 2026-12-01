@@ -1351,7 +1351,7 @@ public static class UserMessages
     {
         var result = !accepted
             ? "not accepted"
-            : offer is null ? "accepted: choose a return of all the goods or ask for a price cut of the whole invoice in the app"
+            : offer is null ? "accepted: choose a return of all the goods or ask for a price cut of up to half the invoice in the app"
             : offer == "ReturnAllGoods" ? "accepted: the cooperative offers a return of all the goods" : offerAmount is { } cut ? $"accepted: the cooperative offers a price cut of {Vnd(cut)} VND on the whole invoice"
             : "accepted: the cooperative offers a price cut of the whole invoice";
         var callText = $"Please call {cooperativePhone ?? "the cooperative"}.";
@@ -1380,7 +1380,7 @@ public static class UserMessages
             "ChoseReturn" => "chose to send all the goods back",
             "ProposedPriceCut" => $"asks for a price cut of {cut} on the whole invoice",
             "AcceptedOffer" => offer == "ReturnAllGoods" ? "accepted to send all the goods back" : $"accepted the price cut of {cut}",
-            _ => "declined the offer",
+            _ => "did not agree to the price cut and sends all the goods back",
         };
         return new UserMessage(Claim07, $"{customerName} {what} on quality claim {claimCode} (invoice {invoiceCode}).{(note is null ? "" : " " + note)}")
         {
