@@ -67,9 +67,10 @@ public static class WorkDayPlanGateRules
 
     /// <summary>
     /// The plan a record is saved from: of the kind of the record and at its place (the raft; the zone alone for a nursery batch). A plan short of people is allowed; a plan that is over is always refused. A nursery
-    /// plan for a care day of a running batch makes no batch.
+    /// plan for a care day of a running batch makes no batch. With <paramref name="today"/> given (the cooperative's date, as the attendance gate reads it), a plan still Staffing or Ready whose work date is today or later
+    /// is refused too (409 PLAN_NOT_LOCKED): work is recorded only from a locked plan. A plan of a past day keeps the old behaviour.
     /// </summary>
-    public static AppError? ForRecord(WorkDayPlan plan, WorkDayPlanKind kind, Guid zoneId, Guid? raftId, NurseryPlanAction? nurseryAction = null)
+    public static AppError? ForRecord(WorkDayPlan plan, WorkDayPlanKind kind, Guid zoneId, Guid? raftId, NurseryPlanAction? nurseryAction = null, DateOnly? today = null)
     {
         var details = new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id };
         if (plan.Kind != kind)
@@ -91,6 +92,7 @@ public static class WorkDayPlanGateRules
         {
             WorkDayPlanStatus.Completed or WorkDayPlanStatus.Cancelled => Refused(
                 $"Kế hoạch {plan.Code} đang ở trạng thái {WorkDayPlanRules.StatusName(plan.Status)} nên không thể ghi nhận thêm.", PlanClosed, details),
+            WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready when today is { } day && plan.WorkDate >= day => NotLocked(plan),
             _ => null,
         };
     }

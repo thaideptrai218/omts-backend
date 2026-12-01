@@ -167,6 +167,95 @@ public sealed class WorkDayPlanGatesTests
         }
     }
 
+    private static readonly DateOnly Today = new(2026, 11, 29);
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing)]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    public void A_plan_not_locked_yet_cannot_be_recorded_on_its_day_or_before_it(WorkDayPlanStatus status)
+    {
+        foreach (var workDate in new[] { Today, Today.AddDays(1) })
+        {
+            var plan = Plan(WorkDayPlanKind.Seeding, status);
+            plan.WorkDate = workDate;
+
+            var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, today: Today);
+
+            Assert.Equal(ErrorKind.Conflict, refused!.Kind);
+            Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused));
+            Assert.Equal(plan.Id, refused.Details!["planId"]);
+            Assert.Equal(plan.Code, refused.Details["planCode"]);
+        }
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Locked)]
+    [InlineData(WorkDayPlanStatus.InProgress)]
+    public void A_locked_or_running_plan_is_recorded_on_its_day(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Harvest, status);
+        plan.WorkDate = Today;
+
+        Assert.Null(WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Harvest, Zone.Id, Raft.Id, today: Today));
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing)]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    public void A_plan_of_a_past_day_keeps_the_old_behaviour_whatever_its_status(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Nursery, status);
+        plan.WorkDate = Today.AddDays(-1);
+
+        Assert.Null(WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Nursery, Zone.Id, null, today: Today));
+    }
+
+    [Fact]
+    public async Task The_recording_gate_reads_today_from_the_cooperative_clock()
+    {
+        var plan = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Ready);
+        plan.WorkDate = Today;
+        var h = new Harness { Stored = plan };
+
+        var refused = await h.Gates(require: true).ForRecordAsync(plan.Id, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, default);
+        plan.Status = WorkDayPlanStatus.Locked;
+        var allowed = await h.Gates(require: true).ForRecordAsync(plan.Id, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, default);
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused.Error));
+        Assert.Null(allowed.Error);
+    }
+
+    [Fact]
+    public void A_harvest_lot_from_a_line_whose_plan_is_not_locked_is_refused_on_the_day()
+    {
+        var plan = Plan(WorkDayPlanKind.Harvest, WorkDayPlanStatus.Ready);
+        plan.WorkDate = Today;
+        var line = new HarvestPlanLine { Raft = Raft, RaftId = Raft.Id, WorkDayPlan = plan };
+        var gates = new Harness().Gates(require: true);
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(gates.ForHarvestLine(line, null).Error));
+        plan.Status = WorkDayPlanStatus.Locked;
+        Assert.Null(gates.ForHarvestLine(line, null).Error);
+    }
+
+    [Fact]
+    public async Task A_nursery_completion_from_a_plan_not_locked_is_refused_on_the_day()
+    {
+        var plan = Plan(WorkDayPlanKind.Nursery, WorkDayPlanStatus.Ready);
+        plan.WorkDate = Today;
+        plan.NurseryAction = NurseryPlanAction.Complete;
+        var batch = new OMTS.Domain.Entities.Cultivation.NurseryBatch { Code = "NU000001", ZoneId = Zone.Id };
+        plan.NurseryBatchId = batch.Id;
+        var h = new Harness { Stored = plan };
+
+        var refused = await h.Gates(require: true).ForNurseryCompletionAsync(plan.Id, batch, default);
+        plan.Status = WorkDayPlanStatus.Locked;
+        var allowed = await h.Gates(require: true).ForNurseryCompletionAsync(plan.Id, batch, default);
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused.Error));
+        Assert.Same(plan, allowed.Plan);
+    }
+
     [Fact]
     public async Task A_record_without_a_plan_needs_one_unless_the_requirement_is_off()
     {
