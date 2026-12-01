@@ -21,7 +21,7 @@ public class GraphZnsSenderTests
 
         public Task<string?> GetAsync(CancellationToken cancellationToken) => Task.FromResult(current);
 
-        public Task<string?> RenewAsync(CancellationToken cancellationToken)
+        public Task<string?> RenewAsync(string? refused, CancellationToken cancellationToken)
         {
             Renewals++;
             return Task.FromResult(renewed);

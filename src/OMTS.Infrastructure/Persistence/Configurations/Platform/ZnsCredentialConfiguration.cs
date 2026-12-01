@@ -12,6 +12,7 @@ internal sealed class ZnsCredentialConfiguration : IEntityTypeConfiguration<ZnsC
         builder.Property(x => x.Key).HasMaxLength(20);
         builder.Property(x => x.AccessToken).HasMaxLength(2000);
         builder.Property(x => x.RefreshToken).HasMaxLength(2000);
+        builder.Property(x => x.RejectedRefreshTokenHash).HasMaxLength(64);
         builder.Property(x => x.RowVersion).IsRowVersion();
     }
 }

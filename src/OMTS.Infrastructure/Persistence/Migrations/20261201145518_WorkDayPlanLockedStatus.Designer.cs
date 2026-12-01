@@ -12,7 +12,7 @@ using OMTS.Infrastructure.Persistence;
 namespace OMTS.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(OmtsDbContext))]
-    [Migration("20261201120435_WorkDayPlanLockedStatus")]
+    [Migration("20261201145518_WorkDayPlanLockedStatus")]
     partial class WorkDayPlanLockedStatus
     {
         /// <inheritdoc />
@@ -5850,6 +5850,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<string>("RefreshToken")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("RejectedRefreshTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()

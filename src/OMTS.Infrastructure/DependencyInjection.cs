@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -556,6 +557,13 @@ public static class DependencyInjection
             http.Timeout = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<ZaloOptions>>().Value.TimeoutSeconds);
         })
         .ConfigurePrimaryHttpMessageHandler(provider => ZaloProxyHandlerFactory.Create(provider.GetRequiredService<IOptions<ZaloOptions>>().Value));
+        // The stored tokens of the Official Account are protected with Data Protection; its keys must outlive the server, so DataProtection:KeysPath names a folder that stays (a container volume).
+        var dataProtection = services.AddDataProtection().SetApplicationName("omts");
+        if (configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+        {
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+        }
+
         services.AddSingleton<ZnsTokenService>();
         services.AddSingleton<IZnsAccessTokens>(provider => provider.GetRequiredService<ZnsTokenService>());
         // ZNS leaves through a queue read by a background sender, so a request never waits for Zalo.

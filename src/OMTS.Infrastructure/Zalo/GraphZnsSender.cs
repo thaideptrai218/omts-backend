@@ -29,7 +29,7 @@ internal sealed class GraphZnsSender(HttpClient http, IOptions<ZnsOptions> optio
         var result = await PostAsync(message, token, cancellationToken);
         if (result.ErrorCode == "ZNS_AUTH")
         {
-            var renewed = await tokens.RenewAsync(cancellationToken);
+            var renewed = await tokens.RenewAsync(token, cancellationToken);
             if (renewed is not null && renewed != token)
             {
                 result = await PostAsync(message, renewed, cancellationToken);

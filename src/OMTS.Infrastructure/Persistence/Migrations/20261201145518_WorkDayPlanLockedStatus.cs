@@ -31,6 +31,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     RefreshToken = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true),
                     UpdatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                     AuthFailureNotifiedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
+                    RejectedRefreshTokenHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: true),
                     RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
