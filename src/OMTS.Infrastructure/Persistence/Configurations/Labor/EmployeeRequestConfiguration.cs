@@ -11,6 +11,8 @@ internal sealed class EmployeeRequestConfiguration : IEntityTypeConfiguration<Em
     {
         builder.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId);
         builder.ReferencesAccount(nameof(EmployeeRequest.ReviewedByAccountId));
+        builder.HasOne(x => x.ScanAttempt).WithMany().HasForeignKey(x => x.ScanAttemptId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.ScanAttemptId);
         builder.Property(x => x.Reason).HasMaxLength(Lengths.Reason);
         builder.Property(x => x.ReviewNote).HasMaxLength(Lengths.Reason);
 

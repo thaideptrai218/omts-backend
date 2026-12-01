@@ -2524,6 +2524,15 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("AllowNegativeInputQuantity")
                         .HasColumnType("bit");
 
+                    b.Property<int>("AttendanceRadiusMeters")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("AttendanceRequireLocation")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("AttendanceSessionMinutes")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("AverageKgPerCage")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
@@ -2674,6 +2683,10 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Cooperatives", t =>
                         {
+                            t.HasCheckConstraint("CK_Cooperative_AttendanceRadiusMeters", "[AttendanceRadiusMeters] BETWEEN 10 AND 5000");
+
+                            t.HasCheckConstraint("CK_Cooperative_AttendanceSessionMinutes", "[AttendanceSessionMinutes] BETWEEN 1 AND 240");
+
                             t.HasCheckConstraint("CK_Cooperative_AverageKgPerCage", "[AverageKgPerCage] > 0");
 
                             t.HasCheckConstraint("CK_Cooperative_CustomerMaxDebtAmount", "[CustomerMaxDebtAmount] IS NULL OR [CustomerMaxDebtAmount] > 0");
@@ -3309,6 +3322,176 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("AttendanceAbsences");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceScanAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DeviceHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int?>("DistanceMeters")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsCheckIn")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ReasonCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkDayPlanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("EmployeeId", "Date");
+
+                    b.HasIndex("SessionId", "DeviceHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AttendanceScanAttempts_Session_Device_Accepted")
+                        .HasFilter("[Outcome] = 'Accepted' AND [DeviceHash] IS NOT NULL");
+
+                    b.HasIndex("WorkDayPlanId", "EmployeeId");
+
+                    b.ToTable("AttendanceScanAttempts", t =>
+                        {
+                            t.HasCheckConstraint("CK_AttendanceScanAttempts_Outcome", "[Outcome] IN ('Accepted', 'Refused')");
+
+                            t.HasCheckConstraint("CK_AttendanceScanAttempts_Reason", "([Outcome] = 'Accepted' AND [ReasonCode] IS NULL) OR ([Outcome] = 'Refused' AND [ReasonCode] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("AccuracyMeters")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsCheckIn")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LocationSource")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("OpenedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("OriginLatitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal?>("OriginLongitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<int>("RadiusMeters")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("RequireLocation")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkDayPlanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OpenedByAccountId");
+
+                    b.HasIndex("WorkDayPlanId", "IsCheckIn")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AttendanceSessions_Plan_Action_Open")
+                        .HasFilter("[ClosedAt] IS NULL");
+
+                    b.ToTable("AttendanceSessions", t =>
+                        {
+                            t.HasCheckConstraint("CK_AttendanceSessions_Origin", "([OriginLatitude] IS NULL AND [OriginLongitude] IS NULL) OR ([OriginLatitude] BETWEEN -90 AND 90 AND [OriginLongitude] BETWEEN -180 AND 180)");
+
+                            t.HasCheckConstraint("CK_AttendanceSessions_Period", "[ExpiresAt] > [OpenedAt]");
+
+                            t.HasCheckConstraint("CK_AttendanceSessions_Radius", "[RadiusMeters] >= 1");
+                        });
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceSettingsVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3598,6 +3781,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("ScanAttemptId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("SentAt")
                         .HasColumnType("datetimeoffset");
 
@@ -3621,6 +3807,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ReviewedByAccountId");
+
+                    b.HasIndex("ScanAttemptId");
 
                     b.HasIndex("EmployeeId", "ClientOperationId")
                         .IsUnique()
@@ -10616,6 +10804,50 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("WorkDayPlan");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceScanAttempt", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Labor.AttendanceSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Labor.WorkDayPlan", "WorkDayPlan")
+                        .WithMany()
+                        .HasForeignKey("WorkDayPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("Session");
+
+                    b.Navigation("WorkDayPlan");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceSession", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Labor.WorkDayPlan", "WorkDayPlan")
+                        .WithMany()
+                        .HasForeignKey("WorkDayPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("WorkDayPlan");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.AttendanceSettingsVersion", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
@@ -10706,6 +10938,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ReviewedByAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("OMTS.Domain.Entities.Labor.AttendanceScanAttempt", "ScanAttempt")
+                        .WithMany()
+                        .HasForeignKey("ScanAttemptId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Platform.Status", "Status")
                         .WithMany()
                         .HasForeignKey("StatusId")
@@ -10713,6 +10950,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Employee");
+
+                    b.Navigation("ScanAttempt");
 
                     b.Navigation("Status");
                 });

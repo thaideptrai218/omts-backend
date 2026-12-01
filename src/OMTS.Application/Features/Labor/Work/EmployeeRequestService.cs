@@ -33,6 +33,7 @@ public sealed class EmployeeRequestService(
     IAttendanceRepository attendances,
     IRaftRepository rafts,
     IPayrollRepository payrolls,
+    IAttendanceSessionRepository scans,
     IAccountRepository accounts,
     INotificationDispatcher notifications,
     ZoneAccessGuard zones,
@@ -89,6 +90,11 @@ public sealed class EmployeeRequestService(
             return AppError.InvalidFields(check.Invalid);
         }
 
+        if (request.ScanAttemptId is { } scanId && !await AnswersOwnRefusedScanAsync(scanId, employee.Id, type, from, cancellationToken))
+        {
+            return AppError.Invalid("Scan attempt");
+        }
+
         var existing = request.ClientOperationId is { } operationId
             ? await requests.FindByClientOperationAsync(employee.Id, operationId, cancellationToken)
             : null;
@@ -110,7 +116,7 @@ public sealed class EmployeeRequestService(
         var saved = new EmployeeRequest
         {
             EmployeeId = employee.Id, Type = type, FromDate = from, ToDate = to, RequestedTime = time, Reason = reason,
-            SentAt = timeProvider.GetUtcNow(), ClientOperationId = request.ClientOperationId,
+            SentAt = timeProvider.GetUtcNow(), ClientOperationId = request.ClientOperationId, ScanAttemptId = request.ScanAttemptId,
         };
         requests.Add(saved);
         audit.Record(new AuditEntry("EmployeeRequest.Submitted", nameof(EmployeeRequest))
@@ -146,6 +152,12 @@ public sealed class EmployeeRequestService(
         var sentMessage = WorkMessages.RequestSent("Your request");
         return EmployeeRequestViews.Of(saved, statusCatalog) with { Message = sentMessage.Text, MessageCode = sentMessage.Code };
     }
+
+    /// <summary>A scan a request answers must be the employee's own refused scan, of the same day, for the same action as the missed time (a check-in scan for a missed check-in).</summary>
+    private async Task<bool> AnswersOwnRefusedScanAsync(Guid scanAttemptId, Guid employeeId, EmployeeRequestType type, DateOnly day, CancellationToken cancellationToken) =>
+        type != EmployeeRequestType.Leave
+        && await scans.GetAttemptAsync(scanAttemptId, cancellationToken) is { Outcome: AttendanceScanOutcome.Refused } attempt
+        && attempt.EmployeeId == employeeId && attempt.Date == day && attempt.IsCheckIn == (type == EmployeeRequestType.MissedCheckIn);
 
     /// <summary>LABOR-10.2: the employee cancels their own request while it is Awaiting review; it stays in the list as Cancelled. Ask MSG-LABOR-24 first.</summary>
     public async Task<Result<EmployeeRequestView>> CancelAsync(Guid id, CancellationToken cancellationToken)

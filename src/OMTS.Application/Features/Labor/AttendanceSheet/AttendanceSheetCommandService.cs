@@ -27,6 +27,7 @@ public sealed class AttendanceSheetCommandService(
     IAttendanceSheetRepository sheet,
     IWorkAssignmentRepository assignments,
     IWorkDayPlanRepository workPlans,
+    IAttendanceSessionRepository scans,
     SheetAccess access,
     PayPeriodLock payPeriods,
     ICurrentUser currentUser,
@@ -347,6 +348,15 @@ public sealed class AttendanceSheetCommandService(
         var inChanged = !SameMinute(checkIn, record?.CheckInAt) && !SameMinute(checkIn, expected.Start);
         var outChanged = !SameMinute(checkOut, record?.CheckOutAt) && !SameMinute(checkOut, expected.End);
         if ((inChanged || outChanged) && note is null)
+        {
+            return AppError.Invalid("Reason");
+        }
+
+        // A time typed in after a scan of the same person for the same plan was refused needs a reason, so the person in charge says why the refusal does not stand.
+        if (note is null && target.Plan is { } scanned
+            && (checkIn is not null && !SameMinute(checkIn, record?.CheckInAt) || checkOut is not null && !SameMinute(checkOut, record?.CheckOutAt))
+            && (await scans.ListRefusedOfPlanAsync(target.Employee.Id, scanned.Id, cancellationToken)).Any(
+                a => AttendanceScanReasons.IsSuspicious(a.ReasonCode) && (a.IsCheckIn ? checkIn is not null && !SameMinute(checkIn, record?.CheckInAt) : checkOut is not null && !SameMinute(checkOut, record?.CheckOutAt))))
         {
             return AppError.Invalid("Reason");
         }

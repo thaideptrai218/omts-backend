@@ -163,6 +163,10 @@ public sealed record EmployeeRequestView(
     DateTimeOffset SentAt,
     DateTimeOffset? ReviewedAt)
 {
+    /// <summary>The refused scan of an attendance code the request answers, when it was sent from the scan result.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ScanAttemptId { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Message { get; init; }
 
@@ -176,8 +180,9 @@ public sealed record EmployeeRequestView(
 /// <param name="Day">The day of a missed check-in or check-out, today or earlier.</param>
 /// <param name="RequestedTime">The time to record for a missed check-in or check-out (business time, UTC+7), <c>HH:mm</c> or <c>HH:mm:ss</c>.</param>
 /// <param name="ClientOperationId">One per submit: a retry of the same one returns the request already saved.</param>
+/// <param name="ScanAttemptId">The refused scan of an attendance code the request answers (<c>scanAttemptId</c> of the refusal): only for a missed check-in or check-out of the day of that scan, by the employee who scanned. Approving the request keeps the scan as the evidence.</param>
 public sealed record SubmitEmployeeRequest(
-    EmployeeRequestType? Type, DateOnly? From, DateOnly? To, DateOnly? Day, string? RequestedTime, string? Reason, Guid? ClientOperationId);
+    EmployeeRequestType? Type, DateOnly? From, DateOnly? To, DateOnly? Day, string? RequestedTime, string? Reason, Guid? ClientOperationId, Guid? ScanAttemptId = null);
 
 /// <param name="Approved">True approves; false rejects (the note is then mandatory).</param>
 /// <param name="Response">The note of the Owner.</param>

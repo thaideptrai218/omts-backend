@@ -104,7 +104,7 @@ public sealed class AttendanceRecordingService(
     /// the person scanned the code of the plan in the employee app, <see cref="AttendanceMethod.Manual"/> when the person in charge recorded it. The caller checked the plan,
     /// its day and the person; the rules of a check-in or check-out (the plan has its people for a check-in, the pay period, the two times in order) are those of LABOR-04.
     /// </summary>
-    internal async Task<Result<RecordedTime>> RecordOnPlanAsync(WorkAssignment assignment, bool isCheckIn, AttendanceMethod method, CancellationToken cancellationToken)
+    internal async Task<Result<RecordedTime>> RecordOnPlanAsync(WorkAssignment assignment, bool isCheckIn, AttendanceMethod method, CancellationToken cancellationToken, string? reason = null)
     {
         // The assignment is the person's place on this plan: a person may be on several plans of the day, each checked in and out on its own, one after the other.
         if (isCheckIn && await planGates.CheckInAsync([assignment], cancellationToken) is { } noPlan)
@@ -140,7 +140,7 @@ public sealed class AttendanceRecordingService(
             }
         }
 
-        return await RecordAsync(employee, assignment.Date, isCheckIn, new RecordAttendanceRequest(null), assignment.ZoneId, cancellationToken, method: method, planId: assignment.WorkDayPlanId);
+        return await RecordAsync(employee, assignment.Date, isCheckIn, new RecordAttendanceRequest(null), assignment.ZoneId, cancellationToken, method: method, reason: reason, planId: assignment.WorkDayPlanId);
     }
 
     /// <summary>

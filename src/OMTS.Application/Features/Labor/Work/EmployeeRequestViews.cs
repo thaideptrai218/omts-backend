@@ -29,5 +29,8 @@ internal static class EmployeeRequestViews
         request.StatusId,
         statusCatalog.DisplayNameOf(request.StatusId),
         request.SentAt,
-        request.ReviewedAt);
+        request.ReviewedAt)
+    {
+        ScanAttemptId = request.ScanAttemptId,
+    };
 }

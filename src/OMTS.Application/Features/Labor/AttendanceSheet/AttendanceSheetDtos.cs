@@ -1,3 +1,4 @@
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Labor.AttendanceSheet;
@@ -50,6 +51,20 @@ public sealed record SheetCard(
 
     /// <summary>The leave comes from an approved request (and not from a mark on the sheet).</summary>
     public bool FromRequest { get; init; }
+
+    /// <summary>How the check-in and the check-out were recorded: <c>QR</c>, <c>Manual</c>, <c>Request</c>, <c>Correction</c> or <c>CrewStart</c>; null while the time is missing.</summary>
+    public string? CheckInMethod { get; init; }
+    public string? CheckOutMethod { get; init; }
+
+    /// <summary>The scan behind the check-in and the check-out (distance, where the session got its position, device, who opened the session), when the time was scanned or an approved request answers a refused scan.</summary>
+    public AttendanceEvidence? CheckInEvidence { get; init; }
+    public AttendanceEvidence? CheckOutEvidence { get; init; }
+
+    /// <summary>"Nghi vấn": a scan for this person and plan on this day was refused (location missing, too far, device used for someone else, session closed, code expired), whatever recorded the time after it.</summary>
+    public bool Suspicious { get; init; }
+
+    /// <summary>The refused scans that make the card suspicious, oldest first.</summary>
+    public IReadOnlyList<RefusedScanView> RefusedScans { get; init; } = [];
 }
 
 /// <param name="Status">The status of the day as one colour: the worst of its cards (Missing, then NotChecked, then Complete, then the leaves, then Upcoming); null with no card.</param>
@@ -136,7 +151,15 @@ public sealed record SheetRequestRow(
     DateTimeOffset? ReviewedAt,
     string? ReviewNote,
     string RowVersion,
-    IReadOnlyList<SheetRequestPlan> Plans);
+    IReadOnlyList<SheetRequestPlan> Plans)
+{
+    /// <summary>The refused scan of an attendance code the request answers ("Nghi vấn"); null for a request not sent from a scan.</summary>
+    public SheetRequestScan? Scan { get; init; }
+}
+
+/// <summary>The refused scan behind a request: the plan, when, how far, why (code and text), where the session got its position (<c>Zalo</c> or <c>Browser</c>) and the device.</summary>
+public sealed record SheetRequestScan(
+    Guid ScanAttemptId, Guid PlanId, string PlanCode, DateTimeOffset At, int? DistanceMeters, string ReasonCode, string Reason, string? LocationSource, string? DeviceLabel);
 
 public sealed record ReviewItem(Guid? Id, string? RowVersion);
 

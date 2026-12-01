@@ -118,6 +118,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkAssignmentRepository, WorkAssignmentRepository>();
         services.AddScoped<IAttendanceRepository, AttendanceRepository>();
         services.AddScoped<IAttendanceSheetRepository, AttendanceSheetRepository>();
+        services.AddScoped<IAttendanceSessionRepository, AttendanceSessionRepository>();
         services.AddScoped<IEmployeeRequestRepository, EmployeeRequestRepository>();
         services.AddScoped<IWorkEmployeeReader, WorkEmployeeReader>();
         services.AddScoped<IRoleRepository, RoleRepository>();

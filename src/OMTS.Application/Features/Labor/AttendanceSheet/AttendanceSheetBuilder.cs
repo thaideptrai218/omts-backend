@@ -1,5 +1,6 @@
 using OMTS.Application.Common;
 using OMTS.Application.Features.Labor.Work;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
@@ -14,7 +15,8 @@ internal sealed record SheetData(
     IReadOnlyList<WorkDayPlanMember> Members,
     IReadOnlyList<AttendanceAbsence> Absences,
     IReadOnlyList<EmployeeRequest> Leaves,
-    IReadOnlyList<AttendanceSettingsVersion> Settings);
+    IReadOnlyList<AttendanceSettingsVersion> Settings,
+    AttendanceEvidenceIndex? Evidence = null);
 
 /// <summary>
 /// The attendance sheet: for each employee and day the cards (one per work-day plan the employee is a confirmed member of, or one for the day when there is attendance or leave with no plan), each with its
@@ -43,7 +45,7 @@ internal static class AttendanceSheetBuilder
                 var cards = CardsOf(
                     employee, day, record, assignments[(employee.Id, day)].OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList(),
                     members[(employee.Id, day)].Select(m => m.Plan).DistinctBy(p => p.Id).ToList(), absences[(employee.Id, day)].ToList(), onLeave,
-                    AttendanceSettingsVersion.EffectiveOn(data.Settings, day), today, now, out var cong, out var minutes);
+                    AttendanceSettingsVersion.EffectiveOn(data.Settings, day), today, now, data.Evidence ?? AttendanceEvidenceIndex.Empty, out var cong, out var minutes);
                 if (cards.Count > 0)
                 {
                     days.Add(new SheetDay(day, cards, cong, minutes, DayStatus(cards)));
@@ -59,7 +61,7 @@ internal static class AttendanceSheetBuilder
 
     private static List<SheetCard> CardsOf(
         Employee employee, DateOnly day, Attendance? record, IReadOnlyList<WorkAssignment> periods, IReadOnlyList<WorkDayPlan> plans, IReadOnlyList<AttendanceAbsence> absences,
-        bool onLeave, AttendanceSettingsVersion? settings, DateOnly today, DateTimeOffset now, out decimal dayCong, out int dayMinutes)
+        bool onLeave, AttendanceSettingsVersion? settings, DateOnly today, DateTimeOffset now, AttendanceEvidenceIndex evidence, out decimal dayCong, out int dayMinutes)
     {
         var hours = WorkHoursCalculator.Calculate(record?.CheckInAt, record?.CheckOutAt, periods, settings);
         var shares = Shares(hours, settings);
@@ -74,6 +76,9 @@ internal static class AttendanceSheetBuilder
             var absence = absences.FirstOrDefault(a => a.WorkDayPlanId == plan.Id) ?? wholeDay;
             var status = StatusOf(absence, onLeave, checkIn, checkOut, day, plannedStart, today, now);
             var mine = shares.Where(s => s.PlanId == plan.Id).ToList();
+            var inEvidence = AttendanceEvidenceIndex.Backed(checkIn is null ? null : evidence.EvidenceOf(employee.Id, plan.Id, day, isCheckIn: true), checkIn, record?.CheckInAt, record?.CheckInMethod);
+            var outEvidence = AttendanceEvidenceIndex.Backed(checkOut is null ? null : evidence.EvidenceOf(employee.Id, plan.Id, day, isCheckIn: false), checkOut, record?.CheckOutAt, record?.CheckOutMethod);
+            var refused = evidence.RefusedOf(employee.Id, plan.Id, day);
             cards.Add(new SheetCard(
                 $"{employee.Id:N}:{day:yyyyMMdd}:{plan.Id:N}", employee.Id, day, plan.Id, plan.Code, plan.Kind, plan.JobType?.Name ?? string.Empty, plan.Raft?.Code, plan.ZoneId,
                 plan.WorkShift?.Name, plan.Note, plannedStart, plannedEnd, checkIn, checkOut, status, mine.Sum(s => s.Cong), mine.Sum(s => s.Minutes))
@@ -82,6 +87,12 @@ internal static class AttendanceSheetBuilder
                 SubstituteEmployeeId = absence?.SubstituteEmployeeId,
                 SubstituteName = absence?.Substitute?.FullName,
                 FromRequest = absence is null && IsLeave(status),
+                CheckInMethod = MethodOf(checkIn, record?.CheckInAt, record?.CheckInMethod, inEvidence),
+                CheckOutMethod = MethodOf(checkOut, record?.CheckOutAt, record?.CheckOutMethod, outEvidence),
+                CheckInEvidence = inEvidence,
+                CheckOutEvidence = outEvidence,
+                Suspicious = refused.Count > 0,
+                RefusedScans = refused,
             });
         }
 
@@ -108,8 +119,29 @@ internal static class AttendanceSheetBuilder
             SubstituteEmployeeId = wholeDay?.SubstituteEmployeeId,
             SubstituteName = wholeDay?.Substitute?.FullName,
             FromRequest = wholeDay is null && IsLeave(dayStatus),
+            CheckInMethod = MethodOf(inAt, record?.CheckInAt, record?.CheckInMethod, null),
+            CheckOutMethod = MethodOf(outAt, record?.CheckOutAt, record?.CheckOutMethod, null),
         });
         return cards;
+    }
+
+    /// <summary>
+    /// How the time a card shows was recorded: a scan that backs it is QR, an approved request that answers a refused scan is Request; otherwise the method of the attendance record when the card shows its time, and
+    /// Manual for a time that comes from a job period the sheet moved the person to.
+    /// </summary>
+    private static string? MethodOf(DateTimeOffset? shown, DateTimeOffset? recorded, AttendanceMethod? method, AttendanceEvidence? evidence)
+    {
+        if (shown is null)
+        {
+            return null;
+        }
+
+        if (evidence is not null)
+        {
+            return evidence.Accepted ? "QR" : AttendanceEvidenceIndex.MethodName(AttendanceMethod.Request);
+        }
+
+        return recorded == shown ? AttendanceEvidenceIndex.MethodName(method) : AttendanceEvidenceIndex.MethodName(AttendanceMethod.Manual);
     }
 
     private static bool IsLeave(SheetStatus status) => status is SheetStatus.ExcusedLeave or SheetStatus.UnexcusedLeave;
