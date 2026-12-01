@@ -114,6 +114,6 @@ public sealed class PayrollAdjustmentService(
             After = new { Slip = line.Code, Adjustments = wanted.Select(a => new { a.Kind, a.Amount, a.Reason }).ToList(), line.Bonus, line.ManualDeduction },
         });
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await queries.GetAsync(sheet.Id, cancellationToken);
+        return await queries.GetAsync(sheet.Id, cancellationToken, includeWarnings: true);
     }
 }

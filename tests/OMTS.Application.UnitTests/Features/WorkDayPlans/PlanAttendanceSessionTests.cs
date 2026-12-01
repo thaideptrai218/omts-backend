@@ -151,6 +151,20 @@ public sealed class PlanAttendanceSessionTests
     }
 
     [Fact]
+    public async Task A_check_in_that_names_no_plan_is_for_the_plan_of_the_assignment_that_covers_its_time_not_the_latest_one()
+    {
+        var w = new World();
+        w.AddMember(w.Morning, null);
+        w.AddMember(w.Afternoon, w.Afternoon.StartsAt);
+        Build(w, out var recording);
+
+        Assert.Equal([w.Morning.Id], await recording.PlanCoveringAsync(w.Lan.Id, Today, Start, default));
+        Assert.Equal([w.Morning.Id], await recording.PlanCoveringAsync(w.Lan.Id, Today, Start.AddHours(-2), default));
+        Assert.Equal([w.Afternoon.Id], await recording.PlanCoveringAsync(w.Lan.Id, Today, w.Afternoon.StartsAt!.Value.AddMinutes(5), default));
+        Assert.Empty(await recording.PlanCoveringAsync(Guid.NewGuid(), Today, Start, default));
+    }
+
+    [Fact]
     public async Task A_locked_plan_short_of_people_takes_the_check_in_with_a_warning_and_starts_the_plan()
     {
         var w = new World();

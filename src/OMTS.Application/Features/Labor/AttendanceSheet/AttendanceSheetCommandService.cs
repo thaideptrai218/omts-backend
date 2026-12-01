@@ -179,6 +179,12 @@ public sealed class AttendanceSheetCommandService(
             return AppError.Forbidden;
         }
 
+        // The person starts work on a plan that is not locked: only for a day already past, which cannot be locked any more.
+        if (target.Day >= timeProvider.Today() && plan.Status is WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready)
+        {
+            return WorkDayPlanGateRules.NotLocked(plan);
+        }
+
         var now = WorkRules.Now(timeProvider);
         var record = await attendances.GetAsync(target.Employee.Id, target.Day, cancellationToken);
         var typed = WorkRules.ParseTime(request.At);
@@ -329,13 +335,14 @@ public sealed class AttendanceSheetCommandService(
             return AppError.InvalidFields(check.Invalid);
         }
 
-        // A time on the card of a plan that is not locked would start it: the person in charge locks the plan first.
-        if (checkIn is not null && target.Plan is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } notLocked)
+        var record = await attendances.GetAsync(target.Employee.Id, day, cancellationToken);
+        // A new check-in time on the card of a plan that is not locked would start it live: the person in charge locks the plan first. A past day cannot be locked any more, so what was worked
+        // then is entered as before and starts the plan.
+        if (checkIn is not null && day >= timeProvider.Today() && !SameMinute(checkIn, record?.CheckInAt) && target.Plan is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } notLocked)
         {
             return WorkDayPlanGateRules.NotLocked(notLocked);
         }
 
-        var record = await attendances.GetAsync(target.Employee.Id, day, cancellationToken);
         (DateTimeOffset? Start, DateTimeOffset? End) expected = target.Plan is null ? (null, null) : AttendanceSheetBuilder.PlannedTimes(target.Plan);
         var inChanged = !SameMinute(checkIn, record?.CheckInAt) && !SameMinute(checkIn, expected.Start);
         var outChanged = !SameMinute(checkOut, record?.CheckOutAt) && !SameMinute(checkOut, expected.End);
@@ -390,10 +397,10 @@ public sealed class AttendanceSheetCommandService(
         return null;
     }
 
-    /// <summary>The first check-in of a person on a locked plan starts the plan (Locked becomes In progress), as a check-in on the plan does elsewhere.</summary>
+    /// <summary>The first check-in of a person on a plan starts it (In progress): a locked plan, or, for a day already past that was never locked, a plan still Staffing or Ready.</summary>
     private async Task StartPlanAsync(Guid planId, CancellationToken cancellationToken)
     {
-        if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Locked } plan)
+        if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked } plan)
         {
             return;
         }

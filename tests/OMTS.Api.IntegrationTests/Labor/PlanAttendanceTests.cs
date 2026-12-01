@@ -138,6 +138,18 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
     }
 
     [Fact]
+    public async Task A_time_typed_on_the_sheet_for_a_past_day_still_starts_a_plan_that_was_never_locked()
+    {
+        var p = await PlannedAsync(WorkDayPlanStatus.Ready, dayOffset: -1);
+        var yesterday = Today().AddDays(-1);
+
+        var card = await p.S.Owner.PutAsJsonAsync("/api/attendance/cards", new { employeeId = p.Mine, date = Day(yesterday), planId = p.PlanId, mark = "Present", checkIn = "06:00", checkOut = "10:00", reason = "Nhập bù" });
+
+        Assert.Equal(HttpStatusCode.OK, card.StatusCode);
+        Assert.Equal(WorkDayPlanStatus.InProgress, (await factory.QueryAsync(db => db.Set<WorkDayPlan>().AsNoTracking().SingleAsync(x => x.Id == p.PlanId))).Status);
+    }
+
+    [Fact]
     public async Task A_code_that_is_not_current_or_a_person_not_on_the_plan_is_refused_and_the_person_in_charge_records_by_hand()
     {
         var p = await PlannedAsync();

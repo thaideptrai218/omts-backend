@@ -114,7 +114,7 @@ public sealed class PayrollService(
             After = new { sheet.PeriodType, sheet.Scope, sheet.PeriodStart, sheet.PeriodEnd, Status = PayrollSheetStatus.Provisional, Slips = sheet.Lines.Count, Total = sheet.Lines.Sum(l => l.Net) },
         });
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await queries.GetAsync(sheet.Id, cancellationToken);
+        return await queries.GetAsync(sheet.Id, cancellationToken, includeWarnings: true);
     }
 
     /// <summary>Recalculates a Provisional sheet: every line (the employees too) or only the hours and pay of its lines. The adjustments of the lines stay.</summary>
@@ -153,7 +153,7 @@ public sealed class PayrollService(
             RecordId = sheet.Id, RecordCode = sheet.Code, After = new { Mode = mode, Slips = sheet.Lines.Count, Total = sheet.Lines.Sum(l => l.Net) },
         });
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await queries.GetAsync(sheet.Id, cancellationToken);
+        return await queries.GetAsync(sheet.Id, cancellationToken, includeWarnings: true);
     }
 
     /// <summary>

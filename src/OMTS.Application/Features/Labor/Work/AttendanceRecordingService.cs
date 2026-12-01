@@ -358,7 +358,7 @@ public sealed class AttendanceRecordingService(
         }
 
         // Nothing starts a plan that is not locked: not this check-in, not a crew start, whoever records it.
-        if (isCheckIn && await NotLockedPlanAsync(planId is { } startedPlan ? [startedPlan] : await PlanOfLatestPeriodAsync(employee.Id, day, cancellationToken), cancellationToken) is { } notLocked)
+        if (isCheckIn && await NotLockedPlanAsync(planId is { } startedPlan ? [startedPlan] : await PlanCoveringAsync(employee.Id, day, time, cancellationToken), cancellationToken) is { } notLocked)
         {
             return notLocked;
         }
@@ -386,7 +386,7 @@ public sealed class AttendanceRecordingService(
         });
         if (isCheckIn)
         {
-            await StartPlansAsync(planId is { } onPlan ? [onPlan] : await PlanOfLatestPeriodAsync(employee.Id, day, cancellationToken), cancellationToken);
+            await StartPlansAsync(planId is { } onPlan ? [onPlan] : await PlanCoveringAsync(employee.Id, day, time, cancellationToken), cancellationToken);
         }
 
         if (save)
@@ -401,11 +401,15 @@ public sealed class AttendanceRecordingService(
         return new RecordedTime(record, message);
     }
 
-    /// <summary>The plan of the latest job period of the day (a check-in that names no plan starts the plan the person is working on); empty when it has none.</summary>
-    private async Task<IReadOnlyList<Guid>> PlanOfLatestPeriodAsync(Guid employeeId, DateOnly day, CancellationToken cancellationToken)
+    /// <summary>
+    /// The plan of the assignment that covers <paramref name="at"/>: the last job period that starts at or before it, else the first assignment of the day (a check-in before every start belongs to the first). A
+    /// check-in that names no plan starts and is checked against this plan, not against the latest one of the day, which may be a later plan of the person.
+    /// </summary>
+    internal async Task<IReadOnlyList<Guid>> PlanCoveringAsync(Guid employeeId, DateOnly day, DateTimeOffset at, CancellationToken cancellationToken)
     {
-        var periods = await assignments.ListOfEmployeesAsync([employeeId], day, cancellationToken);
-        return periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).LastOrDefault()?.WorkDayPlanId is { } planId ? [planId] : [];
+        var periods = (await assignments.ListOfEmployeesAsync([employeeId], day, cancellationToken)).OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
+        var covering = periods.LastOrDefault(p => p.StartsAt is null || p.StartsAt <= at) ?? periods.FirstOrDefault();
+        return covering?.WorkDayPlanId is { } planId ? [planId] : [];
     }
 
     /// <summary>409 PLAN_NOT_LOCKED for the first of these plans that is still Staffing or Ready (a check-in would start it); null when none is.</summary>
