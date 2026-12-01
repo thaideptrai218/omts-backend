@@ -247,6 +247,20 @@ public sealed class WorkDayPlanGatesTests
         Assert.Null(gates.ForHarvestLine(line, null).Error);
     }
 
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    [InlineData(WorkDayPlanStatus.Locked)]
+    public void A_harvest_lot_from_a_line_whose_plan_is_of_a_later_day_is_refused_for_its_date(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Harvest, status);
+        plan.WorkDate = Today.AddDays(1);
+        var line = new HarvestPlanLine { Raft = Raft, RaftId = Raft.Id, WorkDayPlan = plan };
+
+        var refused = new Harness().Gates(require: true).ForHarvestLine(line, null).Error;
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotRunning, Reason(refused));
+    }
+
     [Fact]
     public async Task A_nursery_completion_from_a_plan_not_locked_is_refused_on_the_day()
     {

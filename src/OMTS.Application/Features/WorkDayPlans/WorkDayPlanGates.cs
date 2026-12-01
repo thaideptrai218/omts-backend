@@ -136,7 +136,10 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             return Required ? (null, WorkDayPlanGateRules.NoPlan(WorkDayPlanKind.Harvest)) : (null, null);
         }
 
-        return WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Harvest, line.Raft.ZoneId, line.RaftId, today: timeProvider.Today()) is { } refused
+        var today = timeProvider.Today();
+        // A lot is recorded on the day of its plan: a plan of a later day is refused (PLAN_NOT_RUNNING) on every path that records a lot.
+        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Harvest, line.Raft.ZoneId, line.RaftId, today: today) ?? WorkDayPlanGateRules.LockedDate(plan, null, today).Error;
+        return refused is not null
             ? (null, refused)
             : (new PlanRecording(plan, WorkDayPlanGateRules.CrewOf(plan)), null);
     }
