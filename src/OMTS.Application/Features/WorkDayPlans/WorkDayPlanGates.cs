@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using OMTS.Application.Common;
 using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Results;
@@ -85,7 +86,7 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             return (null, AppError.Invalid(PlanField));
         }
 
-        return WorkDayPlanGateRules.ForRecord(plan, kind, zoneId, raftId, nurseryAction) is { } refused
+        return WorkDayPlanGateRules.ForRecord(plan, kind, zoneId, raftId, nurseryAction, timeProvider.Today()) is { } refused
             ? (null, refused)
             : (new PlanRecording(plan, WorkDayPlanGateRules.CrewOf(plan)), null);
     }
@@ -107,7 +108,7 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             return (null, AppError.Invalid(PlanField));
         }
 
-        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Nursery, batch.ZoneId, null, NurseryPlanAction.Complete)
+        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Nursery, batch.ZoneId, null, NurseryPlanAction.Complete, timeProvider.Today())
             ?? WorkDayPlanGateRules.NurseryCompletionBatch(plan, batch.Id, batch.Code);
         return refused is not null ? (null, refused) : (plan, null);
     }
@@ -135,7 +136,10 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
             return Required ? (null, WorkDayPlanGateRules.NoPlan(WorkDayPlanKind.Harvest)) : (null, null);
         }
 
-        return WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Harvest, line.Raft.ZoneId, line.RaftId) is { } refused
+        var today = timeProvider.Today();
+        // A lot is recorded on the day of its plan: a plan of a later day is refused (PLAN_NOT_RUNNING) on every path that records a lot.
+        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Harvest, line.Raft.ZoneId, line.RaftId, today: today) ?? WorkDayPlanGateRules.LockedDate(plan, null, today).Error;
+        return refused is not null
             ? (null, refused)
             : (new PlanRecording(plan, WorkDayPlanGateRules.CrewOf(plan)), null);
     }
