@@ -16,8 +16,9 @@ public sealed record HarvestLineStaffing(int? RequiredPeople, Guid? ResponsibleA
 
 /// <summary>
 /// Each line of a harvest plan (KHT) has exactly one work-day plan of kind Harvest, made, moved and cancelled with the line: its day and time are the planned time of the harvest plan, its place the raft of the line, its
-/// person in charge the one the Owner names on the line (an Owner or a Zone Manager of the raft's zone), else the Zone Manager of the zone (the Owner when the zone has none). The harvest plan cannot be handed out ("Giao") until every one of its plans is full
-/// (<see cref="GateAssign"/>). Nothing here saves: the harvest plan service saves with its own change.
+/// person in charge the one the Owner names on the line (an Owner or a Zone Manager of the raft's zone), else the Zone Manager of the zone (the Owner when the zone has none). "Chốt kế hoạch" of the harvest plan locks the
+/// crews of its lines (<see cref="LockForConfirmAsync"/>); a plan still short of people is locked only after a confirmation.
+/// Nothing here saves: the harvest plan service saves with its own change.
 /// </summary>
 public sealed class WorkDayPlanHarvestLink(
     IWorkDayPlanRepository plans,
@@ -104,10 +105,21 @@ public sealed class WorkDayPlanHarvestLink(
     public async Task<AppError?> FollowAsync(HarvestPlan harvest, DateTimeOffset newPlannedAt, DateOnly newDate, IReadOnlyDictionary<Guid, Raft> keptLines, CancellationToken cancellationToken)
     {
         var open = harvest.Lines.Where(l => l.WorkDayPlan is { } w && WorkDayPlanRules.Open(w.Status)).ToList();
+        var changedLines = new HashSet<Guid>();
         foreach (var line in open)
         {
             var plan = line.WorkDayPlan!;
-            if (keptLines.TryGetValue(line.Id, out var raft) && await staffing.FollowPlaceAsync(plan, newDate, raft.ZoneId, raft.Id, cancellationToken) is { } refused)
+            if (!keptLines.TryGetValue(line.Id, out var raft))
+            {
+                continue;
+            }
+
+            if (plan.WorkDate != newDate || plan.StartsAt != newPlannedAt || plan.RaftId != raft.Id)
+            {
+                changedLines.Add(line.Id);
+            }
+
+            if (await staffing.FollowPlaceAsync(plan, newDate, newPlannedAt, plan.ExpectedEndAt, raft.ZoneId, raft.Id, cancellationToken) is { } refused)
             {
                 return refused;
             }
@@ -118,10 +130,16 @@ public sealed class WorkDayPlanHarvestLink(
             var plan = line.WorkDayPlan!;
             if (keptLines.TryGetValue(line.Id, out var raft))
             {
+                var changed = changedLines.Contains(line.Id);
                 plan.WorkDate = newDate;
                 plan.StartsAt = newPlannedAt;
                 (plan.ZoneId, plan.Zone, plan.RaftId, plan.Raft) = (raft.ZoneId, raft.Zone, raft.Id, raft);
                 unitOfWork.MarkChanged(plan);
+                if (changed)
+                {
+                    await staffing.PlanChangedAsync(plan, cancellationToken);
+                }
+
                 continue;
             }
 
@@ -148,23 +166,51 @@ public sealed class WorkDayPlanHarvestLink(
     public Task<Domain.Entities.Identity.Account?> InChargeOfHarvestAsync(Guid zoneId, Guid accountId, CancellationToken cancellationToken) =>
         access.InChargeOfHarvestAsync(zoneId, accountId, cancellationToken);
 
-    /// <summary>"Giao" is refused (409 MSG-GEN-09, <c>reasonCode</c> PLAN_SHORT_OF_PEOPLE, the short plans in <c>plans</c>) while any plan of the harvest plan is short of people.</summary>
-    public static AppError? GateAssign(HarvestPlan harvest)
+    /// <summary>
+    /// "Chốt kế hoạch" locks the crews: every open work-day plan of the lines that is Staffing or Ready is locked as <c>POST work-day-plans/{id}/lock</c> does (the waiting invitations end, the team is told, the person
+    /// in charge gets the work order); plans already Locked or running stay as they are, and a line with no plan is left alone. A plan that cannot be locked (its day has passed) refuses the whole confirmation before any
+    /// plan is touched; plans short of people answer 409 CONFIRM_SHORT (<c>plans</c>: <c>planId</c>, <c>planCode</c>, <c>raftCode</c>, <c>required</c>, <c>present</c>, <c>missing</c>) unless <paramref name="confirmShort"/>.
+    /// Nothing is saved: the harvest plan service saves in its transaction and then queues the work orders (<see cref="QueueWorkOrder"/>).
+    /// </summary>
+    public async Task<(IReadOnlyList<WorkDayPlan> Locked, AppError? Error)> LockForConfirmAsync(HarvestPlan harvest, bool confirmShort, CancellationToken cancellationToken)
     {
-        var shortPlans = harvest.Lines.OrderBy(l => l.LineNumber)
-            .Where(l => l.WorkDayPlan is { } w && WorkDayPlanRules.IsShort(w)).Select(l => (Line: l, Plan: l.WorkDayPlan!)).ToList();
-        if (shortPlans.Count == 0)
+        var open = harvest.Lines.OrderBy(l => l.LineNumber)
+            .Where(l => l.WorkDayPlan is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready }).Select(l => (Line: l, Plan: l.WorkDayPlan!)).ToList();
+        foreach (var (_, plan) in open)
         {
-            return null;
+            if (staffing.LockRefusal(plan) is { } refused)
+            {
+                return ([], refused);
+            }
         }
 
-        var rafts = string.Join(", ", shortPlans.Select(s => s.Line.Raft.Code));
-        return AppError.Conflict(
-            UserMessages.WorkPlanRefused($"Không thể giao kế hoạch {harvest.Code}: bè {rafts} chưa đủ người."),
-            new Dictionary<string, object?>
-            {
-                ["reasonCode"] = "PLAN_SHORT_OF_PEOPLE",
-                ["plans"] = shortPlans.Select(s => new ShortWorkDayPlan(s.Plan.Id, s.Plan.Code, s.Line.Raft.Code, s.Plan.RequiredPeople, WorkDayPlanRules.Present(s.Plan))).ToList(),
-            });
+        var shortPlans = open.Where(x => WorkDayPlanRules.Missing(x.Plan) > 0).ToList();
+        if (shortPlans.Count > 0 && !confirmShort)
+        {
+            var sentence = string.Join(", bè ", shortPlans.Select(x => $"{x.Line.Raft.Code} còn thiếu {WorkDayPlanRules.Missing(x.Plan)} người ({WorkDayPlanRules.Present(x.Plan)}/{x.Plan.RequiredPeople})"));
+            return ([], AppError.Conflict(
+                UserMessages.WorkPlanRefused($"Bè {sentence}. Bạn vẫn muốn chốt kế hoạch {harvest.Code}?"),
+                new Dictionary<string, object?>
+                {
+                    ["reasonCode"] = "CONFIRM_SHORT",
+                    ["plans"] = shortPlans.Select(x => new ShortWorkDayPlan(
+                        x.Plan.Id, x.Plan.Code, x.Line.Raft.Code, x.Plan.RequiredPeople, WorkDayPlanRules.Present(x.Plan), WorkDayPlanRules.Missing(x.Plan))).ToList(),
+                }));
+        }
+
+        foreach (var (_, plan) in open)
+        {
+            await staffing.StageLockAsync(plan, cancellationToken);
+        }
+
+        return (open.Select(x => x.Plan).ToList(), null);
     }
+
+    /// <summary>Queues the ZNS work order of each plan locked by <see cref="LockForConfirmAsync"/>, once the confirmation is saved.</summary>
+    public void QueueWorkOrder(WorkDayPlan plan) => staffing.QueueWorkOrder(plan);
+
+    /// <summary>The plans of the harvest plan that are short of people, as sentences for the answer of "Giao": "Bè B01 (KNL000007) còn thiếu 2 người".</summary>
+    public static IReadOnlyList<string> ShortWarnings(HarvestPlan harvest) => harvest.Lines.OrderBy(l => l.LineNumber)
+        .Where(l => l.WorkDayPlan is { } w && WorkDayPlanRules.IsShort(w))
+        .Select(l => $"Bè {l.Raft.Code} ({l.WorkDayPlan!.Code}) còn thiếu {WorkDayPlanRules.Missing(l.WorkDayPlan)} người.").ToList();
 }

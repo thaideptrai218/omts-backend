@@ -55,8 +55,13 @@ public sealed class WorkDayPlanAccess(WorkPlanAccessService workPlanAccess, IWor
     /// </summary>
     public static bool MayTakeAttendance(AccountAccess who, WorkDayPlan plan) => who.IsCooperativeOwner || plan.ResponsibleAccountId == who.AccountId;
 
-    /// <summary>Attendance is taken on a plan that has its people or has started; not while it is staffed, nor once it is completed or cancelled.</summary>
-    public static bool TakesAttendance(WorkDayPlanStatus status) => status is WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress;
+    /// <summary>
+    /// Attendance is taken on a plan whose team is locked ("Đã chốt") or that has started; not before the person in charge locks it (a plan short of people can be locked), nor once it is completed or cancelled.
+    /// </summary>
+    public static bool TakesAttendance(WorkDayPlanStatus status) => WorkDayPlanRules.IsLockedOrRunning(status);
+
+    /// <summary>"Chốt lịch" and "Mở lại lịch": the person in charge of the plan, or the Owner.</summary>
+    public static bool MayLock(AccountAccess who, WorkDayPlan plan) => MayTakeAttendance(who, plan);
 
     /// <summary>A plan of a line of a harvest plan is cancelled with its line; a harvest plan made for a purchase request is cancelled by the Owner, or with its request.</summary>
     public static bool MayCancel(AccountAccess who, WorkDayPlan plan) =>

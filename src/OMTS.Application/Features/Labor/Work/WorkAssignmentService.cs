@@ -81,7 +81,7 @@ public sealed class WorkAssignmentService(
             return AppError.NotUsableChoice($"Employee {left.FullName}", statusCatalog.DisplayNameOf(StatusIds.Employee.Left), "Employees");
         }
 
-        if (await PlaceAsync(people, date, place, jobType, request.MoveExisting, null, null, cancellationToken) is { } refused)
+        if (await PlaceAsync(people, date, place, jobType, request.MoveExisting, cancellationToken) is { } refused)
         {
             return refused;
         }
@@ -91,9 +91,10 @@ public sealed class WorkAssignmentService(
     }
 
     /// <summary>
-    /// The people who are confirmed on a work-day plan get the first assignment of the plan's day on its place (the raft, or the zone for a nursery plan) with the job type of its kind, linked to the plan, by the rules of
-    /// <see cref="AssignAsync"/>: an open pay period, nobody checked in, and a person already on another raft (or on another plan) that day moved only with <paramref name="moveExisting"/> (MSG-LABOR-06). Nothing is saved:
-    /// the caller adds its own audit record and saves once. Returns the assignment each person has for the plan.
+    /// The people who are confirmed on a work-day plan get an assignment of the plan's day on its place (the raft, or the zone for a nursery plan) with the job type of its kind, linked to the plan, by the rules of
+    /// <see cref="AssignAsync"/>: an open pay period, nobody checked in on work outside the plans, and a person already on another raft outside the plans moved only with <paramref name="moveExisting"/>
+    /// (MSG-LABOR-06). A person may be on several plans of a day when their planned times do not overlap: the plan then gets an assignment of its own and the others stay (409 BUSY_ELSEWHERE when the times overlap).
+    /// Nothing is saved (see <see cref="PlaceOnPlanAsync"/> for the one exception): the caller adds its own audit record and saves once. Returns the assignment each person has for the plan.
     /// </summary>
     public Task<Result<IReadOnlyDictionary<Guid, WorkAssignment>>> StagePlanCrewAsync(
         WorkDayPlan plan, Guid jobTypeId, IReadOnlyList<Guid> employeeIds, bool moveExisting, CancellationToken cancellationToken) =>
@@ -141,7 +142,8 @@ public sealed class WorkAssignmentService(
         }
 
         var placed = new List<WorkAssignment>();
-        if (await PlaceAsync(people, plan.WorkDate, place, jobType, moveExisting, plan.Id, placed, cancellationToken) is { } refused)
+        // An employee answering for themselves (no WORK_ASSIGNMENTS right to check) is spoken to as "bạn" in a refusal.
+        if (await PlaceOnPlanAsync(people, plan, place, jobType, moveExisting, forEmployee: !checkRight, placed, cancellationToken) is { } refused)
         {
             return refused;
         }
@@ -185,17 +187,13 @@ public sealed class WorkAssignmentService(
         UserMessages.WorkPlanRefused($"Phân công của {assignment.Employee.FullName} thuộc một kế hoạch ngày làm. Hãy đổi hoặc bỏ người này trong kế hoạch ngày làm."),
         new Dictionary<string, object?> { ["reasonCode"] = "ASSIGNMENT_ON_PLAN", ["workDayPlanId"] = assignment.WorkDayPlanId });
 
-    private static bool OnAnotherPlan(WorkAssignment first, Guid? workDayPlanId) =>
-        workDayPlanId is { } planId && first.WorkDayPlanId is { } other && other != planId;
-
     /// <summary>
     /// The rules every first assignment of a day follows (LABOR-02.0), checked for all the employees before anything changes: the pay period is open, no one is checked in, and an employee on another raft is moved only
-    /// with <paramref name="moveExisting"/>. Then each gets the assignment or has it changed, and the zone joins the working zones. Nothing is saved: the caller saves. <paramref name="workDayPlanId"/> links the
-    /// assignments to a work-day plan; a plain assignment that moves one to another raft clears the link.
+    /// with <paramref name="moveExisting"/>. Then each gets the assignment or has it changed, and the zone joins the working zones. Nothing is saved: the caller saves. A plain assignment that moves one to another
+    /// raft clears the link to a work-day plan. The assignments of a work-day plan are placed by <see cref="PlaceOnPlanAsync"/>.
     /// </summary>
     private async Task<AppError?> PlaceAsync(
-        IReadOnlyList<Employee> people, DateOnly date, Place place, JobType jobType, bool moveExisting, Guid? workDayPlanId, List<WorkAssignment>? placed,
-        CancellationToken cancellationToken)
+        IReadOnlyList<Employee> people, DateOnly date, Place place, JobType jobType, bool moveExisting, CancellationToken cancellationToken)
     {
         if (await payPeriods.CheckAsync(date, cancellationToken) is { } locked)
         {
@@ -215,10 +213,10 @@ public sealed class WorkAssignmentService(
         var elsewhere = people
             .Where(e => !Finished(e))
             .Select(e => (Employee: e, First: existing[e.Id].FirstOrDefault(w => w.StartsAt is null)))
-            .Where(x => x.First is not null && (!place.Holds(x.First) || OnAnotherPlan(x.First, workDayPlanId)))
+            .Where(x => x.First is not null && !place.Holds(x.First))
             .ToList();
         // The people of a work-day plan are moved through the plan, so its members and its count stay right.
-        if (workDayPlanId is null && elsewhere.FirstOrDefault(x => x.First!.WorkDayPlanId is not null) is { First: { } planned })
+        if (elsewhere.FirstOrDefault(x => x.First!.WorkDayPlanId is not null) is { First: { } planned })
         {
             return OnPlan(planned);
         }
@@ -245,7 +243,7 @@ public sealed class WorkAssignmentService(
         {
             if (Finished(employee))
             {
-                placed?.Add(ReopenDay(employee, attended[employee.Id], existing[employee.Id].ToList(), date, place, jobType, workDayPlanId, account));
+                ReopenDay(employee, attended[employee.Id], existing[employee.Id].ToList(), date, place, jobType, null, account);
                 AddWorkingZone(employee, place.ZoneId);
                 continue;
             }
@@ -253,13 +251,8 @@ public sealed class WorkAssignmentService(
             var first = existing[employee.Id].FirstOrDefault(w => w.StartsAt is null);
             if (first is null)
             {
-                var created = new WorkAssignment
-                {
-                    EmployeeId = employee.Id, Date = date, RaftId = place.Raft?.Id, ZoneId = place.ZoneId, JobTypeId = jobType.Id, AssignedByAccountId = account,
-                    WorkDayPlanId = workDayPlanId,
-                };
+                var created = new WorkAssignment { EmployeeId = employee.Id, Date = date, RaftId = place.Raft?.Id, ZoneId = place.ZoneId, JobTypeId = jobType.Id, AssignedByAccountId = account };
                 assignments.Add(created);
-                placed?.Add(created);
                 audit.Record(new AuditEntry("WorkAssignment.Created", nameof(WorkAssignment))
                 {
                     RecordId = created.Id, RecordCode = employee.Code, ZoneId = place.ZoneId, After = Snapshot(employee, date, place, jobType),
@@ -267,15 +260,12 @@ public sealed class WorkAssignmentService(
             }
             else
             {
-                var moved = !place.Holds(first) || OnAnotherPlan(first, workDayPlanId);
-                var planLink = workDayPlanId ?? (moved ? null : first.WorkDayPlanId);
-                placed?.Add(first);
-                if (moved || first.JobTypeId != jobType.Id || planLink != first.WorkDayPlanId)
+                var moved = !place.Holds(first);
+                if (moved || first.JobTypeId != jobType.Id)
                 {
                     var before = Snapshot(employee, date, PlaceOf(first), first.JobType);
                     (first.RaftId, first.ZoneId) = (place.Raft?.Id, place.ZoneId);
                     first.JobTypeId = jobType.Id;
-                    first.WorkDayPlanId = planLink;
                     first.AssignedByAccountId = account;
                     audit.Record(new AuditEntry(moved ? "WorkAssignment.Moved" : "WorkAssignment.Updated", nameof(WorkAssignment))
                     {
@@ -288,6 +278,198 @@ public sealed class WorkAssignmentService(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The assignment of each person of a work-day plan. A person may be on several plans of the same day as long as the planned times do not overlap (<see cref="WorkDayPlanRules.Overlaps"/>): another plan with
+    /// overlapping or unknown times is 409 MSG-GEN-09 BUSY_ELSEWHERE and nobody is taken off the other plan. Work assigned outside the plans follows the rules of <see cref="AssignAsync"/> (a person checked in on it is
+    /// refused with MSG-LABOR-07, one on another raft is moved only with <paramref name="moveExisting"/>, MSG-LABOR-06). The first assignment of the day has no start time; the assignment for a second plan starts at the
+    /// planned start of its plan, and a plan that starts before the first one takes the place without a start time, which needs a save of its own because the unique index of the first assignment is checked statement by
+    /// statement and the order of one save is not promised. Nothing else is saved.
+    /// </summary>
+    private async Task<AppError?> PlaceOnPlanAsync(
+        IReadOnlyList<Employee> people, WorkDayPlan plan, Place place, JobType jobType, bool moveExisting, bool forEmployee, List<WorkAssignment> placed, CancellationToken cancellationToken)
+    {
+        var date = plan.WorkDate;
+        if (await payPeriods.CheckAsync(date, cancellationToken) is { } locked)
+        {
+            return locked;
+        }
+
+        // Two requests that place the same person on the same day (two accepts, an accept and a confirmation) run one after the other, so the second sees the first's assignment and its overlap check holds.
+        foreach (var id in people.Select(e => e.Id).Order())
+        {
+            await unitOfWork.LockAsync($"work-day:{id:N}:{date:yyyyMMdd}", cancellationToken);
+        }
+
+        var ids = people.Select(e => e.Id).ToList();
+        var existing = (await assignments.ListOfEmployeesAsync(ids, date, cancellationToken)).ToLookup(w => w.EmployeeId);
+        var attended = (await attendances.ListOfEmployeesAsync(ids, date, cancellationToken)).ToDictionary(a => a.EmployeeId);
+        bool IsOpen(Employee e) => attended.TryGetValue(e.Id, out var a) && a.CheckInAt is not null && a.CheckOutAt is null;
+        bool Finished(Employee e) => attended.TryGetValue(e.Id, out var a) && a.CheckInAt is not null && a.CheckOutAt is not null;
+
+        foreach (var employee in people)
+        {
+            foreach (var other in existing[employee.Id].Where(w => w.WorkDayPlanId is { } otherId && otherId != plan.Id))
+            {
+                if (other.WorkDayPlan is null || WorkDayPlanRules.Overlaps(plan, other.WorkDayPlan))
+                {
+                    return BusyElsewhere(employee, plan, other.WorkDayPlan, forEmployee);
+                }
+            }
+        }
+
+        // Checked in on work outside the plans: MSG-LABOR-07 as for any assignment.
+        if (people.FirstOrDefault(e => IsOpen(e) && existing[e.Id].All(w => w.WorkDayPlanId is null)) is { } checkedIn)
+        {
+            return AlreadyCheckedIn(checkedIn);
+        }
+
+        var elsewhere = people
+            .Where(e => !Finished(e))
+            .Select(e => (Employee: e, First: existing[e.Id].FirstOrDefault(w => w.StartsAt is null && w.WorkDayPlanId is null)))
+            .Where(x => x.First is not null && !place.Holds(x.First))
+            .ToList();
+        if (elsewhere.Count > 0 && !moveExisting)
+        {
+            var (employee, first) = elsewhere[0];
+            return AppError.Conflict(
+                WorkMessages.MoveToRaft(employee.FullName, PlaceOf(first!).Code, date, place.Code),
+                new Dictionary<string, object?> { ["employeeIds"] = elsewhere.Select(x => x.Employee.Id).ToList() });
+        }
+
+        // Taking a worker off a raft of another zone is changing that zone's work: the permission of the zone the worker leaves is needed as well (stricter than LABOR-02.4, PM decision of 17/11/2026).
+        foreach (var leaving in elsewhere.Select(x => x.First!.ZoneId).Where(z => z != place.ZoneId).Distinct())
+        {
+            if (!await zones.AllowsAsync(PermissionFunctions.WorkAssignments, PermissionAction.Edit, leaving, cancellationToken))
+            {
+                return AppError.Forbidden;
+            }
+        }
+
+        var account = currentUser.AccountId ?? throw new InvalidOperationException("Work is assigned by a logged-in user.");
+        foreach (var employee in people)
+        {
+            var rows = existing[employee.Id].ToList();
+            var own = rows.FirstOrDefault(w => w.WorkDayPlanId == plan.Id);
+            var loose = rows.FirstOrDefault(w => w.StartsAt is null && w.WorkDayPlanId is null);
+            if (own is null && Finished(employee) && rows.All(w => w.WorkDayPlanId is null))
+            {
+                placed.Add(ReopenDay(employee, attended[employee.Id], rows, date, place, jobType, plan.Id, account));
+                AddWorkingZone(employee, place.ZoneId);
+                continue;
+            }
+
+            var current = own ?? loose;
+            if (current is not null)
+            {
+                placed.Add(current);
+                var moved = !place.Holds(current);
+                if (moved || current.JobTypeId != jobType.Id || current.WorkDayPlanId != plan.Id)
+                {
+                    var before = Snapshot(employee, date, PlaceOf(current), current.JobType);
+                    (current.RaftId, current.ZoneId) = (place.Raft?.Id, place.ZoneId);
+                    current.JobTypeId = jobType.Id;
+                    current.WorkDayPlanId = plan.Id;
+                    current.AssignedByAccountId = account;
+                    audit.Record(new AuditEntry(moved ? "WorkAssignment.Moved" : "WorkAssignment.Updated", nameof(WorkAssignment))
+                    {
+                        RecordId = current.Id, RecordCode = employee.Code, ZoneId = place.ZoneId, Before = before, After = Snapshot(employee, date, place, jobType),
+                    });
+                }
+
+                AddWorkingZone(employee, place.ZoneId);
+                continue;
+            }
+
+            DateTimeOffset? startsAt = null;
+            if (rows.FirstOrDefault(w => w.StartsAt is null) is { } firstRow)
+            {
+                // A second plan of the day: its assignment starts at its planned start; one that starts before the first plan takes the place without a start time.
+                var planned = plan.StartsAt ?? throw new InvalidOperationException("A plan with no start time overlaps every other plan of its day.");
+                if (firstRow.WorkDayPlan?.StartsAt is { } firstStart && planned < firstStart)
+                {
+                    firstRow.StartsAt = firstStart;
+                    await unitOfWork.SaveChangesAsync(cancellationToken);
+                }
+                else
+                {
+                    startsAt = planned;
+                }
+            }
+
+            var created = new WorkAssignment
+            {
+                EmployeeId = employee.Id, Date = date, RaftId = place.Raft?.Id, ZoneId = place.ZoneId, JobTypeId = jobType.Id, AssignedByAccountId = account, WorkDayPlanId = plan.Id, StartsAt = startsAt,
+            };
+            assignments.Add(created);
+            placed.Add(created);
+            audit.Record(new AuditEntry("WorkAssignment.Created", nameof(WorkAssignment))
+            {
+                RecordId = created.Id, RecordCode = employee.Code, ZoneId = place.ZoneId, After = Snapshot(employee, date, place, jobType),
+            });
+            AddWorkingZone(employee, place.ZoneId);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Keeps the rule "the earliest assignment of an employee's day has no start time and the others have one" after assignments were removed or moved: the earliest by planned start (work assigned outside the plans,
+    /// which has no plan, always first) becomes the first, and a first that is no longer the earliest gets its planned start. Saves what is pending first (a removed row has to be gone before another takes its place:
+    /// the unique index of the first assignment is checked statement by statement) and once more between the two steps of a swap, so it belongs in a transaction (<see cref="IUnitOfWork.ExecuteInTransactionAsync{T}"/>).
+    /// The last change is left to the caller's save.
+    /// </summary>
+    public async Task NormalizeFirstAsync(IEnumerable<(Guid EmployeeId, DateOnly Date)> days, CancellationToken cancellationToken)
+    {
+        var distinct = days.Distinct().ToList();
+        if (distinct.Count == 0)
+        {
+            return;
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        foreach (var (employeeId, date) in distinct)
+        {
+            var rows = (await assignments.ListOfEmployeesAsync([employeeId], date, cancellationToken)).ToList();
+            if (rows.Count == 0)
+            {
+                continue;
+            }
+
+            var target = rows.OrderBy(StartKey).ThenBy(r => r.Id).First();
+            var current = rows.FirstOrDefault(r => r.StartsAt is null);
+            if (ReferenceEquals(current, target))
+            {
+                continue;
+            }
+
+            if (current is not null)
+            {
+                current.StartsAt = current.WorkDayPlan?.StartsAt ?? new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), BusinessClock.UtcOffset);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
+            target.StartsAt = null;
+        }
+    }
+
+    private static DateTimeOffset StartKey(WorkAssignment a) =>
+        a.StartsAt is null && a.WorkDayPlanId is null ? DateTimeOffset.MinValue : a.StartsAt ?? a.WorkDayPlan?.StartsAt ?? DateTimeOffset.MaxValue;
+
+    /// <summary>409 MSG-GEN-09 <c>BUSY_ELSEWHERE</c>: the person is already on another plan of the day whose planned times overlap this one.</summary>
+    private static AppError BusyElsewhere(Employee employee, WorkDayPlan plan, WorkDayPlan? other, bool forEmployee)
+    {
+        var otherName = other is null ? "khác" : other.Code;
+        var times = other?.StartsAt is { } start
+            ? $" ({start.ToOffset(BusinessClock.UtcOffset):HH:mm}{(other.ExpectedEndAt is { } end ? $"-{end.ToOffset(BusinessClock.UtcOffset):HH:mm}" : string.Empty)})"
+            : string.Empty;
+        var text = forEmployee
+            ? $"Bạn đã có kế hoạch {otherName}{times} trùng giờ với kế hoạch {plan.Code} nên không thể nhận thêm. Hãy báo người phụ trách kế hoạch {plan.Code} nếu muốn đổi."
+            : $"{employee.FullName} đã có kế hoạch {otherName}{times} trùng giờ với kế hoạch {plan.Code}. Hãy chọn người khác hoặc đổi giờ của một trong hai kế hoạch.";
+        return AppError.Conflict(
+            UserMessages.WorkPlanRefused(text),
+            new Dictionary<string, object?> { ["reasonCode"] = "BUSY_ELSEWHERE", ["employeeId"] = employee.Id, ["otherPlanId"] = other?.Id, ["otherPlanCode"] = other?.Code });
     }
 
     /// <summary>

@@ -92,20 +92,6 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
             .Where(m => m.State == WorkDayMemberState.Invited && m.Deadline != null && m.Deadline <= now)
             .Select(m => m.PlanId).Distinct().ToListAsync(ct);
 
-    public async Task<IReadOnlyList<WorkDayPlanMember>> ListMembersOnDayAsync(IReadOnlyCollection<Guid> employeeIds, DateOnly day, Guid exceptPlanId, CancellationToken ct)
-    {
-        var ids = employeeIds.ToList();
-        return await db.Set<WorkDayPlanMember>()
-            .Include(m => m.Plan).ThenInclude(p => p.Members)
-            .Include(m => m.Plan).ThenInclude(p => p.OutsiderHires)
-            .Include(m => m.Plan).ThenInclude(p => p.ResponsibleAccount)
-            .Include(m => m.Employee)
-            .Where(m => ids.Contains(m.EmployeeId) && m.Plan.WorkDate == day && m.PlanId != exceptPlanId
-                && (m.State == WorkDayMemberState.Accepted || m.State == WorkDayMemberState.ConfirmedOnBehalf))
-            .AsSplitQuery()
-            .ToListAsync(ct);
-    }
-
     public async Task<IReadOnlyList<WorkDayPlan>> ListPlansOfEmployeeAsync(Guid employeeId, DateOnly from, CancellationToken ct) =>
         await db.Set<WorkDayPlan>().AsNoTracking()
             .Include(p => p.Zone).Include(p => p.Raft).Include(p => p.JobType).Include(p => p.ResponsibleAccount)
@@ -194,7 +180,7 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
             return new Dictionary<Guid, decimal>();
         }
 
-        var open = new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready, WorkDayPlanStatus.InProgress };
+        var open = new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready, WorkDayPlanStatus.Locked, WorkDayPlanStatus.InProgress };
         return await db.Set<WorkDayPlan>().AsNoTracking()
             .Where(p => p.Kind == WorkDayPlanKind.Seeding && p.SourceNurseryBatchId != null && ids.Contains(p.SourceNurseryBatchId.Value) && open.Contains(p.Status) && p.Id != exceptPlanId)
             .GroupBy(p => p.SourceNurseryBatchId!.Value)
@@ -210,7 +196,7 @@ internal sealed class WorkDayPlanRepository(OmtsDbContext db) : IWorkDayPlanRepo
             return new Dictionary<Guid, decimal>();
         }
 
-        var open = new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready, WorkDayPlanStatus.InProgress };
+        var open = new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready, WorkDayPlanStatus.Locked, WorkDayPlanStatus.InProgress };
         return await db.Set<WorkDayPlan>().AsNoTracking()
             .Where(p => p.Kind == WorkDayPlanKind.Nursery && p.SourceSeedLotLineId != null && ids.Contains(p.SourceSeedLotLineId.Value) && open.Contains(p.Status) && p.Id != exceptPlanId)
             .GroupBy(p => p.SourceSeedLotLineId!.Value)

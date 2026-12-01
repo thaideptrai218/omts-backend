@@ -23,7 +23,7 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
     private sealed record Planned(WorkSetup S, Guid Mine, HttpClient MineClient, Guid Other, Guid PlanId, Guid MineMember, Guid OtherMember);
 
     // A plan of today on the raft, in charge of the Zone Manager, with two confirmed people whose assignments are of the plan.
-    private async Task<Planned> PlannedAsync(WorkDayPlanStatus status = WorkDayPlanStatus.Ready, int dayOffset = 0)
+    private async Task<Planned> PlannedAsync(WorkDayPlanStatus status = WorkDayPlanStatus.Locked, int dayOffset = 0)
     {
         var s = await SetupWorkAsync(factory);
         var (mine, mineClient) = await AddLinkedEmployeeAsync(s);
@@ -97,10 +97,56 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal(HttpStatusCode.Unauthorized, (await p.MineClient.GetAsync($"{Plans}/{p.PlanId}/attendance-code?action=CheckIn")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await ScanAsync(p.S.Manager, "OMTS-PLAN")).StatusCode);
 
-        var staffing = await PlannedAsync(WorkDayPlanStatus.Staffing);
-        Assert.Equal(HttpStatusCode.Conflict, (await staffing.S.Manager.GetAsync($"{Plans}/{staffing.PlanId}/attendance-code?action=CheckIn")).StatusCode);
+        // A plan whose team is not locked yet shows no code, short of people or full.
+        foreach (var notLocked in new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready })
+        {
+            var staffing = await PlannedAsync(notLocked);
+            var refused = await staffing.S.Manager.GetAsync($"{Plans}/{staffing.PlanId}/attendance-code?action=CheckIn");
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal("PLAN_NOT_LOCKED", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reasonCode").GetString());
+        }
+
         var tomorrow = await PlannedAsync(dayOffset: 1);
         Assert.Equal(["Date (today only)"], await Fields(await tomorrow.S.Manager.GetAsync($"{Plans}/{tomorrow.PlanId}/attendance-code?action=CheckIn")));
+    }
+
+    [Fact]
+    public async Task Nothing_starts_a_plan_that_is_not_locked_not_a_crew_start_and_not_a_time_on_the_attendance_sheet()
+    {
+        var p = await PlannedAsync(WorkDayPlanStatus.Ready);
+        var plan = await factory.QueryAsync(db => db.Set<WorkDayPlan>().AsNoTracking().SingleAsync(x => x.Id == p.PlanId));
+
+        var crew = await p.S.Manager.PostAsJsonAsync($"{Workforce}/crew-start", new { raftId = p.S.Raft.Id, startTime = "00:00", reason = "Tôi đến muộn", employeeIds = new[] { p.Mine, p.Other } });
+        var card = await p.S.Owner.PutAsJsonAsync("/api/attendance/cards", new { employeeId = p.Mine, date = Day(Today()), planId = p.PlanId, mark = "Present", checkIn = "00:00", reason = "Nhập tay" });
+
+        foreach (var refused in new[] { crew, card })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            var body = await refused.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("PLAN_NOT_LOCKED", body.GetProperty("reasonCode").GetString());
+            Assert.Equal((p.PlanId, plan.Code), (body.GetProperty("planId").GetGuid(), body.GetProperty("planCode").GetString()));
+            Assert.Contains("chưa chốt lịch. Hãy chốt lịch trước.", body.GetProperty("detail").GetString());
+        }
+
+        Assert.Equal(WorkDayPlanStatus.Ready, (await factory.QueryAsync(db => db.Set<WorkDayPlan>().AsNoTracking().SingleAsync(x => x.Id == p.PlanId))).Status);
+        Assert.Equal(0, await factory.QueryAsync(db => db.Attendances.CountAsync(a => a.Date == Today() && (a.EmployeeId == p.Mine || a.EmployeeId == p.Other))));
+
+        // Locked, the same time is taken and the plan starts.
+        Assert.Equal(HttpStatusCode.OK, (await p.S.Owner.PostAsJsonAsync($"{Plans}/{p.PlanId}/lock", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await p.S.Owner.PutAsJsonAsync("/api/attendance/cards", new { employeeId = p.Mine, date = Day(Today()), planId = p.PlanId, mark = "Present", checkIn = "00:00", reason = "Nhập tay" })).StatusCode);
+        Assert.Equal(WorkDayPlanStatus.InProgress, (await factory.QueryAsync(db => db.Set<WorkDayPlan>().AsNoTracking().SingleAsync(x => x.Id == p.PlanId))).Status);
+    }
+
+    [Fact]
+    public async Task A_time_typed_on_the_sheet_for_a_past_day_still_starts_a_plan_that_was_never_locked()
+    {
+        var p = await PlannedAsync(WorkDayPlanStatus.Ready, dayOffset: -1);
+        var yesterday = Today().AddDays(-1);
+
+        var card = await p.S.Owner.PutAsJsonAsync("/api/attendance/cards", new { employeeId = p.Mine, date = Day(yesterday), planId = p.PlanId, mark = "Present", checkIn = "06:00", checkOut = "10:00", reason = "Nhập bù" });
+
+        Assert.Equal(HttpStatusCode.OK, card.StatusCode);
+        Assert.Equal(WorkDayPlanStatus.InProgress, (await factory.QueryAsync(db => db.Set<WorkDayPlan>().AsNoTracking().SingleAsync(x => x.Id == p.PlanId))).Status);
     }
 
     [Fact]

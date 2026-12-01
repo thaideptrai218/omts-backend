@@ -9,7 +9,8 @@ namespace OMTS.Application.Features.WorkDayPlans;
 
 /// <summary>
 /// The rules of the two gates of the work-day plans, as pure functions so they are unit tested and every endpoint gives one answer. A field job (Thu hoạch, Ươm, Treo giống) is checked in only when its assignment belongs to a plan
-/// that has its people, and a harvest lot, seeding session or nursery batch is recorded only from a plan of the same kind and place that has its people. Every refusal is 409 MSG-GEN-09 with a <c>reasonCode</c>.
+/// that is not cancelled, and a harvest lot, seeding session or nursery batch is recorded only from a plan of the same kind and place that is not over. A plan short of people never blocks either (owner decision of
+/// 01/12/2026): the screens warn and the person in charge is told. Every refusal is 409 MSG-GEN-09 with a <c>reasonCode</c>.
 /// </summary>
 public static class WorkDayPlanGateRules
 {
@@ -19,8 +20,8 @@ public static class WorkDayPlanGateRules
     /// <summary>The plan is not of the kind or the place of the record (or is a care day, which makes no batch).</summary>
     public const string PlanMismatch = "PLAN_MISMATCH";
 
-    /// <summary>The plan is Staffing: it does not have the people it needs yet. The same code as the hand-out ("Giao") of a harvest plan.</summary>
-    public const string ShortOfPeople = "PLAN_SHORT_OF_PEOPLE";
+    /// <summary>The plan is not locked yet ("Đã chốt"): the attendance code and the scan need a locked or running plan. A plan short of people is never refused for that alone.</summary>
+    public const string PlanNotLocked = "PLAN_NOT_LOCKED";
 
     /// <summary>The plan is Completed or Cancelled.</summary>
     public const string PlanClosed = "PLAN_CLOSED";
@@ -57,9 +58,6 @@ public static class WorkDayPlanGateRules
 
         return plan.Status switch
         {
-            WorkDayPlanStatus.Staffing => Refused(
-                $"Kế hoạch {plan.Code} chưa đủ người ({WorkDayPlanRules.Present(plan)}/{plan.RequiredPeople}) nên chưa thể chấm công. Hãy mời thêm người cho đủ.", ShortOfPeople,
-                new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id, ["employeeId"] = current.EmployeeId }),
             WorkDayPlanStatus.Cancelled => Refused(
                 $"Kế hoạch {plan.Code} đã hủy nên không thể chấm công cho kế hoạch này.", PlanClosed,
                 new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id, ["employeeId"] = current.EmployeeId }),
@@ -68,10 +66,10 @@ public static class WorkDayPlanGateRules
     }
 
     /// <summary>
-    /// The plan a record is saved from: of the kind of the record, at its place (the raft; the zone alone for a nursery batch) and with its people. A plan that is Staffing is refused unless <paramref name="required"/> is
-    /// false (the setting that turns the gates off); a plan that is over is always refused. A nursery plan for a care day of a running batch makes no batch.
+    /// The plan a record is saved from: of the kind of the record and at its place (the raft; the zone alone for a nursery batch). A plan short of people is allowed; a plan that is over is always refused. A nursery
+    /// plan for a care day of a running batch makes no batch.
     /// </summary>
-    public static AppError? ForRecord(WorkDayPlan plan, WorkDayPlanKind kind, Guid zoneId, Guid? raftId, bool required, NurseryPlanAction? nurseryAction = null)
+    public static AppError? ForRecord(WorkDayPlan plan, WorkDayPlanKind kind, Guid zoneId, Guid? raftId, NurseryPlanAction? nurseryAction = null)
     {
         var details = new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id };
         if (plan.Kind != kind)
@@ -91,8 +89,6 @@ public static class WorkDayPlanGateRules
 
         return plan.Status switch
         {
-            WorkDayPlanStatus.Staffing when required => Refused(
-                $"Kế hoạch {plan.Code} chưa đủ người ({WorkDayPlanRules.Present(plan)}/{plan.RequiredPeople}) nên chưa thể ghi nhận. Hãy mời thêm người cho đủ.", ShortOfPeople, details),
             WorkDayPlanStatus.Completed or WorkDayPlanStatus.Cancelled => Refused(
                 $"Kế hoạch {plan.Code} đang ở trạng thái {WorkDayPlanRules.StatusName(plan.Status)} nên không thể ghi nhận thêm.", PlanClosed, details),
             _ => null,
@@ -156,6 +152,13 @@ public static class WorkDayPlanGateRules
         sentLotId is { } sent && planLotId is { } wanted && sent != wanted
             ? Refused($"Giống của bản ghi phải là giống của kế hoạch {plan.Code}, không chọn giống khác.", PlanMismatch, new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id })
             : null;
+
+    /// <summary>
+    /// 409 PLAN_NOT_LOCKED: the plan is not locked ("Đã chốt") yet, so nothing may start it (a check-in, a crew start, a time on the attendance sheet, a scan) and its attendance code stays shut. <c>planId</c>
+    /// and <c>planCode</c> let the screen offer "Chốt lịch ngay".
+    /// </summary>
+    public static AppError NotLocked(WorkDayPlan plan) => Refused(
+        $"Kế hoạch {plan.Code} chưa chốt lịch. Hãy chốt lịch trước.", PlanNotLocked, new Dictionary<string, object?> { ["planId"] = plan.Id, ["planCode"] = plan.Code });
 
     /// <summary>The refusal of a manual "complete": 409 PLAN_RECORD_REQUIRED for every plan but the care of a nursery batch; null when the plan may be completed by hand.</summary>
     public static AppError? ManualCompleteRefusal(WorkDayPlan plan) => WorkDayPlanRules.AllowsManualComplete(plan) ? null : RecordRequired(plan);

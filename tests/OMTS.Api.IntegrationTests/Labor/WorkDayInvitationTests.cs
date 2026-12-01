@@ -77,6 +77,40 @@ public class WorkDayInvitationTests(AuthApiFactory factory) : IClassFixture<Auth
         var declined = await (await AnswerAsync(i.MiniApp, i.PlanId, false, "Bận việc nhà")).BodyAsync(HttpStatusCode.OK);
 
         Assert.Equal(("Declined", "Bận việc nhà"), (declined.Str("state"), declined.Str("reason")));
-        Assert.Equal(HttpStatusCode.Conflict, (await AnswerAsync(i.MiniApp, i.PlanId, true)).StatusCode);
+
+        // A person who declined may change to yes while the plan has room and the deadline has not passed.
+        var changed = await (await AnswerAsync(i.MiniApp, i.PlanId, true)).BodyAsync(HttpStatusCode.OK);
+        Assert.Equal("Accepted", changed.Str("state"));
+        // ... but not back to no: the person in charge takes them off.
+        Assert.Equal(HttpStatusCode.Conflict, (await AnswerAsync(i.MiniApp, i.PlanId, false)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_locked_plan_ends_the_waiting_invitations_and_a_late_accept_is_unsuccessful_not_an_error()
+    {
+        var i = await InvitedAsync();
+
+        var locked = await (await i.S.Manager.PostAsJsonAsync($"/api/work-day-plans/{i.PlanId}/lock", new { confirmShort = true })).BodyAsync(HttpStatusCode.OK);
+
+        Assert.Equal("Locked", locked.Str("status"));
+        Assert.Equal("Unsuccessful", locked.GetProperty("members").EnumerateArray().Single().Str("state"));
+        var late = await (await AnswerAsync(i.MiniApp, i.PlanId, true)).BodyAsync(HttpStatusCode.OK);
+        Assert.Equal("Unsuccessful", late.Str("state"));
+    }
+
+    [Fact]
+    public async Task Locking_a_short_plan_asks_first_and_the_attendance_code_opens_once_it_is_locked()
+    {
+        var i = await InvitedAsync();
+        var plan = $"/api/work-day-plans/{i.PlanId}";
+
+        var question = await i.S.Manager.PostAsJsonAsync($"{plan}/lock", new { });
+        Assert.Equal(HttpStatusCode.Conflict, question.StatusCode);
+        Assert.Equal("CONFIRM_SHORT", (await question.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reasonCode").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await i.S.Manager.PostAsJsonAsync($"{plan}/lock", new { confirmShort = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await i.S.Manager.PostAsJsonAsync($"{plan}/invite", new { employeeIds = new[] { Guid.NewGuid() } })).StatusCode);
+
+        var opened = await (await i.S.Manager.PostAsJsonAsync($"{plan}/unlock", new { })).BodyAsync(HttpStatusCode.OK);
+        Assert.Equal("Staffing", opened.Str("status"));
     }
 }

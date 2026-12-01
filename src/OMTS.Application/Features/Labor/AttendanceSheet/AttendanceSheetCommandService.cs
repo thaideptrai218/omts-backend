@@ -4,6 +4,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Farming;
@@ -178,6 +179,12 @@ public sealed class AttendanceSheetCommandService(
             return AppError.Forbidden;
         }
 
+        // The person starts work on a plan that is not locked: only for a day already past, which cannot be locked any more.
+        if (target.Day >= timeProvider.Today() && plan.Status is WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready)
+        {
+            return WorkDayPlanGateRules.NotLocked(plan);
+        }
+
         var now = WorkRules.Now(timeProvider);
         var record = await attendances.GetAsync(target.Employee.Id, target.Day, cancellationToken);
         var typed = WorkRules.ParseTime(request.At);
@@ -209,6 +216,9 @@ public sealed class AttendanceSheetCommandService(
             EmployeeId = target.Employee.Id, Date = target.Day, RaftId = plan.RaftId, ZoneId = plan.ZoneId, JobTypeId = plan.JobTypeId!.Value, StartsAt = at,
             AssignedByAccountId = account, Method = AttendanceMethod.Correction, CorrectionReason = $"Chuyển sang kế hoạch {plan.Code}", WorkDayPlanId = plan.Id,
         });
+        // The person is now working on the other plan: its code is the one to check out of.
+        record!.SessionPlanId = plan.Id;
+        unitOfWork.MarkChanged(record);
         audit.Record(new AuditEntry(MovedAction, RecordType)
         {
             RecordId = target.Employee.Id, RecordCode = target.Employee.Code, ZoneId = plan.ZoneId,
@@ -326,6 +336,13 @@ public sealed class AttendanceSheetCommandService(
         }
 
         var record = await attendances.GetAsync(target.Employee.Id, day, cancellationToken);
+        // A new check-in time on the card of a plan that is not locked would start it live: the person in charge locks the plan first. A past day cannot be locked any more, so what was worked
+        // then is entered as before and starts the plan.
+        if (checkIn is not null && day >= timeProvider.Today() && !SameMinute(checkIn, record?.CheckInAt) && target.Plan is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } notLocked)
+        {
+            return WorkDayPlanGateRules.NotLocked(notLocked);
+        }
+
         (DateTimeOffset? Start, DateTimeOffset? End) expected = target.Plan is null ? (null, null) : AttendanceSheetBuilder.PlannedTimes(target.Plan);
         var inChanged = !SameMinute(checkIn, record?.CheckInAt) && !SameMinute(checkIn, expected.Start);
         var outChanged = !SameMinute(checkOut, record?.CheckOutAt) && !SameMinute(checkOut, expected.End);
@@ -345,6 +362,8 @@ public sealed class AttendanceSheetCommandService(
         if (!SameMinute(record.CheckInAt, checkIn))
         {
             (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) = (checkIn, checkIn is null ? null : method, account, note);
+            // The card says which plan the time is for; a cleared time has no session.
+            record.SessionPlanId = checkIn is null ? null : target.Plan?.Id;
         }
 
         if (!SameMinute(record.CheckOutAt, checkOut))
@@ -378,10 +397,10 @@ public sealed class AttendanceSheetCommandService(
         return null;
     }
 
-    /// <summary>The first check-in of a person on a plan that has its people starts the plan (Ready becomes In progress), as a check-in on the plan does elsewhere.</summary>
+    /// <summary>The first check-in of a person on a plan starts it (In progress): a locked plan, or, for a day already past that was never locked, a plan still Staffing or Ready.</summary>
     private async Task StartPlanAsync(Guid planId, CancellationToken cancellationToken)
     {
-        if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } plan)
+        if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked } plan)
         {
             return;
         }

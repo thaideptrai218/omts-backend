@@ -68,9 +68,9 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
             var lanes = line.Lanes.OrderBy(l => l.Lane.LaneNumber).Select(l => new HarvestPlanLaneView(
                 l.LaneId, l.Lane.LaneNumber, HarvestPlanRules.LaneState(inLot.Contains(l.LaneId), l.IsSkipped), inLot.Contains(l.LaneId) ? line.Lot?.LotCode : null,
                 l.SkippedAt, Ref(l.SkippedByAccountId), l.SkipReason)).ToList();
-            // A lot is recorded from a line when the plan is confirmed or being harvested and the work-day plan of the line has its people (Ready or InProgress).
+            // A lot is recorded from a line when the plan is confirmed or being harvested and the work-day plan of the line is open: a plan short of people never blocks the record.
             var canHarvest = inProgress && !HarvestPlanRules.LineDone(fact) && mayHarvest[line.Raft.ZoneId]
-                && (line.WorkDayPlan is null || line.WorkDayPlan.Status is OMTS.Domain.Enums.WorkDayPlanStatus.Ready or OMTS.Domain.Enums.WorkDayPlanStatus.InProgress);
+                && (line.WorkDayPlan is null || WorkDayPlanRules.Open(line.WorkDayPlan.Status));
             canHarvestNow |= canHarvest;
             lineViews.Add(new HarvestPlanLineView(
                 line.Id, line.LineNumber, line.RaftId, line.Raft.Code, ZoneView(line.Raft.Zone),

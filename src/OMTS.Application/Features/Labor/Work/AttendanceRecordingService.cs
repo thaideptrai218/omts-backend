@@ -106,16 +106,92 @@ public sealed class AttendanceRecordingService(
     /// </summary>
     internal async Task<Result<RecordedTime>> RecordOnPlanAsync(WorkAssignment assignment, bool isCheckIn, AttendanceMethod method, CancellationToken cancellationToken)
     {
-        var periods = await assignments.ListOfEmployeesAsync([assignment.EmployeeId], assignment.Date, cancellationToken);
-        var current = periods.Count == 0 ? assignment : periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last();
-        if (isCheckIn && await planGates.CheckInAsync([current], cancellationToken) is { } noPlan)
+        // The assignment is the person's place on this plan: a person may be on several plans of the day, each checked in and out on its own, one after the other.
+        if (isCheckIn && await planGates.CheckInAsync([assignment], cancellationToken) is { } noPlan)
         {
             return noPlan;
         }
 
         var employee = (await employeeReader.GetForWorkAsync([assignment.EmployeeId], cancellationToken))[0];
-        return await RecordAsync(employee, assignment.Date, isCheckIn, new RecordAttendanceRequest(null), current.ZoneId, cancellationToken, method: method);
+        if (assignment.WorkDayPlanId is { } planId)
+        {
+            var record = await attendances.GetAsync(employee.Id, assignment.Date, cancellationToken);
+            if (record?.CheckInAt is not null)
+            {
+                var periods = await assignments.ListOfEmployeesAsync([employee.Id], assignment.Date, cancellationToken);
+                var ordered = periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
+                var session = record.SessionPlanId ?? ordered.LastOrDefault()?.WorkDayPlanId;
+                var sessionRow = ordered.LastOrDefault(p => p.WorkDayPlanId == session);
+                if (isCheckIn && session != planId)
+                {
+                    if (record.CheckOutAt is null)
+                    {
+                        return StillCheckedIn(employee, sessionRow?.WorkDayPlan?.Code, session);
+                    }
+
+                    return await StartNextSessionAsync(employee, assignment, record, ordered, sessionRow, cancellationToken);
+                }
+
+                if (!isCheckIn && record.CheckOutAt is null && session is not null && session != planId)
+                {
+                    return WorkDayPlanStaffingService.Refused(
+                        $"Bạn đang chấm công ở kế hoạch {sessionRow?.WorkDayPlan?.Code ?? "khác"}. Hãy quét mã ra của kế hoạch đó.", "WRONG_PLAN");
+                }
+            }
+        }
+
+        return await RecordAsync(employee, assignment.Date, isCheckIn, new RecordAttendanceRequest(null), assignment.ZoneId, cancellationToken, method: method, planId: assignment.WorkDayPlanId);
     }
+
+    /// <summary>
+    /// A person who checked out of one plan checks in on another plan of the same day: the earlier plan's period ends at the check-out, the check-out is cleared, and the period of the new plan starts now, so the time
+    /// between the two is not paid (the same as an employee assigned again after checking out). The first check-in of the day stays. Saves.
+    /// </summary>
+    private async Task<Result<RecordedTime>> StartNextSessionAsync(
+        Employee employee, WorkAssignment target, Attendance record, List<WorkAssignment> periods, WorkAssignment? previous, CancellationToken cancellationToken)
+    {
+        if (!WorkRules.IsEmployedOn(employee, target.Date))
+        {
+            return AppError.NotUsableChoice($"Employee {employee.FullName}", statusCatalog.DisplayNameOf(StatusIds.Employee.Left), "Employee");
+        }
+
+        if (await payPeriods.CheckAsync(target.Date, cancellationToken) is { } locked)
+        {
+            return locked;
+        }
+
+        var time = WorkRules.Now(timeProvider);
+        var before = Snapshot(record);
+        previous ??= periods.Where(p => p.Id != target.Id).LastOrDefault();
+        if (previous is not null)
+        {
+            previous.EndsAt ??= record.CheckOutAt;
+        }
+
+        if (target.StartsAt is not null)
+        {
+            target.StartsAt = time;
+        }
+
+        (record.CheckOutAt, record.CheckOutMethod, record.CheckOutRecordedByAccountId, record.CheckOutReason) = (null, null, null, null);
+        record.SessionPlanId = target.WorkDayPlanId;
+        unitOfWork.MarkChanged(record);
+        audit.Record(new AuditEntry("Attendance.Reopened", nameof(Attendance))
+        {
+            RecordId = record.Id, RecordCode = employee.Code, ZoneId = target.ZoneId, Before = before, After = Snapshot(record), Reason = "Checked in on another work-day plan after checking out.",
+        });
+        await StartPlansAsync(target.WorkDayPlanId is { } planId ? [planId] : [], cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return new RecordedTime(record, UserMessages.Saved($"Check-in of {employee.FullName} at {BusinessClock.Format(time)[..5]}"), time);
+    }
+
+    /// <summary>409 STILL_CHECKED_IN: the person has not checked out of the plan they are on, so they cannot check in on another.</summary>
+    private static AppError StillCheckedIn(Employee employee, string? planCode, Guid? planId) => WorkDayPlanStaffingService.Refused(
+        planCode is null
+            ? "Bạn chưa chấm công ra việc đang làm. Quét mã ra trước hoặc báo người phụ trách."
+            : $"Bạn chưa chấm công ra {planCode}. Quét mã ra trước hoặc báo người phụ trách.",
+        "STILL_CHECKED_IN",
+        new Dictionary<string, object?> { ["employeeId"] = employee.Id, ["workDayPlanId"] = planId, ["workDayPlanCode"] = planCode });
 
     private async Task<bool> IsOpenOvernightShiftAsync(WorkAssignment assignment, bool isCheckIn, DateOnly today, CancellationToken cancellationToken)
     {
@@ -232,7 +308,7 @@ public sealed class AttendanceRecordingService(
     /// </summary>
     private async Task<Result<RecordedTime>> RecordAsync(
         Employee employee, DateOnly day, bool isCheckIn, RecordAttendanceRequest request, Guid? zoneId, CancellationToken cancellationToken,
-        DateTimeOffset? at = null, AttendanceMethod? method = null, string? reason = null, bool save = true)
+        DateTimeOffset? at = null, AttendanceMethod? method = null, string? reason = null, bool save = true, Guid? planId = null)
     {
         if (!WorkRules.IsEmployedOn(employee, day))
         {
@@ -281,6 +357,12 @@ public sealed class AttendanceRecordingService(
             return AppError.Invalid(isCheckIn ? "Check-in" : "Check-out");
         }
 
+        // Nothing starts a plan that is not locked: not this check-in, not a crew start, whoever records it.
+        if (isCheckIn && await NotLockedPlanAsync(planId is { } startedPlan ? [startedPlan] : await PlanCoveringAsync(employee.Id, day, time, cancellationToken), cancellationToken) is { } notLocked)
+        {
+            return notLocked;
+        }
+
         var before = record is null ? null : Snapshot(record);
         if (record is null)
         {
@@ -291,6 +373,7 @@ public sealed class AttendanceRecordingService(
         if (isCheckIn)
         {
             (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) = (time, method, account, reason);
+            record.SessionPlanId = planId;
         }
         else
         {
@@ -303,7 +386,7 @@ public sealed class AttendanceRecordingService(
         });
         if (isCheckIn)
         {
-            await StartPlansAsync(employee.Id, day, cancellationToken);
+            await StartPlansAsync(planId is { } onPlan ? [onPlan] : await PlanCoveringAsync(employee.Id, day, time, cancellationToken), cancellationToken);
         }
 
         if (save)
@@ -318,13 +401,37 @@ public sealed class AttendanceRecordingService(
         return new RecordedTime(record, message);
     }
 
-    /// <summary>The first check-in of a person on a work-day plan starts the plan: Staffing or Ready becomes InProgress. Nothing is saved.</summary>
-    private async Task StartPlansAsync(Guid employeeId, DateOnly day, CancellationToken cancellationToken)
+    /// <summary>
+    /// The plan of the assignment that covers <paramref name="at"/>: the last job period that starts at or before it, else the first assignment of the day (a check-in before every start belongs to the first). A
+    /// check-in that names no plan starts and is checked against this plan, not against the latest one of the day, which may be a later plan of the person.
+    /// </summary>
+    internal async Task<IReadOnlyList<Guid>> PlanCoveringAsync(Guid employeeId, DateOnly day, DateTimeOffset at, CancellationToken cancellationToken)
     {
-        var planIds = (await assignments.ListOfEmployeesAsync([employeeId], day, cancellationToken)).Select(a => a.WorkDayPlanId).OfType<Guid>().Distinct().ToList();
+        var periods = (await assignments.ListOfEmployeesAsync([employeeId], day, cancellationToken)).OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
+        var covering = periods.LastOrDefault(p => p.StartsAt is null || p.StartsAt <= at) ?? periods.FirstOrDefault();
+        return covering?.WorkDayPlanId is { } planId ? [planId] : [];
+    }
+
+    /// <summary>409 PLAN_NOT_LOCKED for the first of these plans that is still Staffing or Ready (a check-in would start it); null when none is.</summary>
+    private async Task<AppError?> NotLockedPlanAsync(IReadOnlyList<Guid> planIds, CancellationToken cancellationToken)
+    {
         foreach (var planId in planIds)
         {
-            if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } plan)
+            if (await workPlans.GetForEditAsync(planId, cancellationToken) is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } plan)
+            {
+                return WorkDayPlanGateRules.NotLocked(plan);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The first check-in of a person on a locked work-day plan starts the plan: Locked becomes InProgress. Nothing is saved.</summary>
+    private async Task StartPlansAsync(IReadOnlyList<Guid> planIds, CancellationToken cancellationToken)
+    {
+        foreach (var planId in planIds)
+        {
+            if (await workPlans.GetForEditAsync(planId, cancellationToken) is not { Status: WorkDayPlanStatus.Locked } plan)
             {
                 continue;
             }
@@ -353,5 +460,6 @@ public sealed class AttendanceRecordingService(
 
     private static object Snapshot(Attendance a) => new { a.Date, a.CheckInAt, a.CheckOutAt, a.CheckInMethod, a.CheckOutMethod };
 
-    internal sealed record RecordedTime(Attendance Attendance, UserMessage Message);
+    /// <param name="At">The time just recorded, when it is not the check-in or check-out the record holds (the second check-in of a day keeps the first).</param>
+    internal sealed record RecordedTime(Attendance Attendance, UserMessage Message, DateTimeOffset? At = null);
 }

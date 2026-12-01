@@ -45,8 +45,8 @@ public sealed class PayrollsController(
     [HttpGet("payrolls/{id:guid}")]
     [RequirePermission(PermissionFunctions.Payroll, PermissionAction.View, PermissionScope.NoZone)]
     [ProducesResponseType<PayrollSheetDetail>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken) =>
-        (await queries.GetAsync(id, cancellationToken)).ToActionResult(Ok);
+    public async Task<IActionResult> Get(Guid id, [FromQuery] string? include, CancellationToken cancellationToken) =>
+        (await queries.GetAsync(id, cancellationToken, includeWarnings: string.Equals(include, "warnings", StringComparison.OrdinalIgnoreCase))).ToActionResult(Ok);
 
     /// <summary>The sheet as a printable file: <c>format</c> xlsx (default, <c>payroll-BL….xlsx</c>) or pdf (<c>BangLuong_BL….pdf</c>, landscape with the cooperative name in the footer); another value is 400 naming "format".</summary>
     [HttpGet("payrolls/{id:guid}/export")]

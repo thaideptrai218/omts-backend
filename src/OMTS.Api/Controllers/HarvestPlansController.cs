@@ -86,8 +86,10 @@ public sealed class HarvestPlansController(
         (await plans.UpdateAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// "Chốt kế hoạch": confirms a Draft (status Assigned, "Đã chốt"); the Zone Managers of every zone of its lines (the Owners for a zone with none) are told (MSG-PLAN-05). Every raft needs an Open cycle, and every line's work-day plan
-    /// needs its people (409 MSG-GEN-09 PLAN_SHORT_OF_PEOPLE with <c>plans</c>). Body <c>{}</c> or <c>{"rowVersion"}</c>. <c>assign</c> is the older name of the same route.
+    /// "Chốt kế hoạch": confirms a Draft (status Assigned, "Đã chốt"); the Zone Managers of every zone of its lines (the Owners for a zone with none) are told (MSG-PLAN-05). Every raft needs an Open cycle. Confirming locks the crews: in one transaction every work-day plan of its lines
+    /// that is Staffing or Ready is locked as <c>POST api/work-day-plans/{id}/lock</c> does (waiting invitations end, the team hears "Lịch đã chốt", the person in charge gets the work order); plans already Locked or running stay, and a line with no plan is left alone.
+    /// A plan short of people answers 409 MSG-GEN-09 <c>CONFIRM_SHORT</c> with <c>plans</c> (<c>planId</c>, <c>planCode</c>, <c>raftCode</c>, <c>required</c>, <c>present</c>, <c>missing</c>) and nothing is saved, unless <c>confirmShort</c> is true;
+    /// a plan that cannot be locked (its day has passed) refuses the whole confirmation. Body <c>{}</c>, <c>{"rowVersion"}</c> and/or <c>{"confirmShort": true}</c>. <c>assign</c> is the older name of the same route.
     /// </summary>
     [HttpPost("{id:guid}/confirm")]
     [HttpPost("{id:guid}/assign")]

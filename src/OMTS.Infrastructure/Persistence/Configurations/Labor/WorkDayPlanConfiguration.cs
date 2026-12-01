@@ -37,7 +37,7 @@ internal sealed class WorkDayPlanConfiguration : IEntityTypeConfiguration<WorkDa
         b.ToTable("WorkDayPlans", t =>
         {
             t.HasCheckConstraint("CK_WorkDayPlan_Kind", "[Kind] IN ('Harvest', 'Nursery', 'Seeding', 'Other')");
-            t.HasCheckConstraint("CK_WorkDayPlan_Status", "[Status] IN ('Staffing', 'Ready', 'InProgress', 'Completed', 'Cancelled')");
+            t.HasCheckConstraint("CK_WorkDayPlan_Status", "[Status] IN ('Staffing', 'Ready', 'Locked', 'InProgress', 'Completed', 'Cancelled')");
             t.HasCheckConstraint("CK_WorkDayPlan_RequiredPeople", "[RequiredPeople] BETWEEN 1 AND 500");
             // One place: a raft for a harvest or a seeding plan, the zone alone for a nursery plan, the zone with an optional raft for another job.
             t.HasCheckConstraint("CK_WorkDayPlan_Place", "([Kind] = 'Nursery' AND [RaftId] IS NULL) OR ([Kind] IN ('Harvest', 'Seeding') AND [RaftId] IS NOT NULL) OR [Kind] = 'Other'");

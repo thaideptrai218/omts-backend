@@ -186,7 +186,11 @@ public sealed class TraderPurchaseRequestService(
     /// SALE-02 on a request the caller found and may cancel: the trader's own, or one the Owner recorded (OMTS-223), whose cancel needs a
     /// reason (<paramref name="reasonRequired"/>). Null once saved.
     /// </summary>
-    internal async Task<AppError?> CancelForAsync(PurchaseRequest request, CancelPurchaseRequest entry, Guid actorAccountId, bool reasonRequired, CancellationToken cancellationToken)
+    // The harvest plan of the request is released with it, which saves in the middle: one transaction, so a lost race or a refusal leaves nothing.
+    internal Task<AppError?> CancelForAsync(PurchaseRequest request, CancelPurchaseRequest entry, Guid actorAccountId, bool reasonRequired, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => CancelForCoreAsync(request, entry, actorAccountId, reasonRequired, cancellationToken), refused => refused is null, cancellationToken);
+
+    private async Task<AppError?> CancelForCoreAsync(PurchaseRequest request, CancelPurchaseRequest entry, Guid actorAccountId, bool reasonRequired, CancellationToken cancellationToken)
     {
         if (!PurchaseRequestRules.AllowsCancel(request.StatusId))
         {
@@ -344,7 +348,10 @@ public sealed class TraderPurchaseRequestService(
     /// The trader refuses the Owner's proposal (owner decision of 29/11/2026): the request is cancelled with the reason, or a default one, and
     /// the Draft order it made with it. The Owners are told; the trader sends a new request to buy on other terms.
     /// </summary>
-    public async Task<Result<TraderPurchaseRequestView>> RefuseAsync(Guid accountId, Guid requestId, AnswerPurchaseRequestProposal entry, CancellationToken cancellationToken)
+    public Task<Result<TraderPurchaseRequestView>> RefuseAsync(Guid accountId, Guid requestId, AnswerPurchaseRequestProposal entry, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => RefuseCoreAsync(accountId, requestId, entry, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<TraderPurchaseRequestView>> RefuseCoreAsync(Guid accountId, Guid requestId, AnswerPurchaseRequestProposal entry, CancellationToken cancellationToken)
     {
         var (request, refused) = await LoadProposalAsync(accountId, requestId, entry.RowVersion, cancellationToken);
         if (refused is not null)

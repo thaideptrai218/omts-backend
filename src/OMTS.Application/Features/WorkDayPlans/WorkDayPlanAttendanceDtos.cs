@@ -9,5 +9,8 @@ public sealed record PlanAttendanceCodeView(Guid PlanId, string PlanCode, string
 /// <summary>The text of the QR code an employee scanned.</summary>
 public sealed record ScanPlanAttendance(string? Code);
 
-/// <summary>The time a scan recorded: <paramref name="Action"/> <c>CheckIn</c> or <c>CheckOut</c> on the plan, with MSG-GEN-05 (or MSG-LABOR-12 for a check-out without a check-in).</summary>
-public sealed record PlanAttendanceScanned(Guid PlanId, string PlanCode, string Action, DateTimeOffset At, string Message, string MessageCode);
+/// <summary>
+/// The time a scan recorded: <paramref name="Action"/> <c>CheckIn</c> or <c>CheckOut</c> on the plan, with MSG-GEN-05 (or MSG-LABOR-12 for a check-out without a check-in). <paramref name="Warning"/> is "Thiếu n người" while the
+/// plan is short of people: a warning only, the time is recorded.
+/// </summary>
+public sealed record PlanAttendanceScanned(Guid PlanId, string PlanCode, string Action, DateTimeOffset At, string Message, string MessageCode, string? Warning = null);

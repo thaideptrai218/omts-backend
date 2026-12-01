@@ -14,7 +14,7 @@ namespace OMTS.Application.Features.Sales.PurchaseRequests;
 /// order is served by a harvest plan (KHT, the web) is accepted the same way once the work day plan of every line of it has enough people.
 /// </summary>
 public sealed class PurchaseRequestHarvestPlans(
-    ISalesOrderRepository orders, IHarvestPlanRepository harvestPlans, IWorkDayPlanRepository workDayPlans, WorkDayPlanCrudService workDayPlanChanges)
+    ISalesOrderRepository orders, IHarvestPlanRepository harvestPlans, IWorkDayPlanRepository workDayPlans, WorkDayPlanCrudService workDayPlanChanges, WorkDayPlanStaffingService staffing)
 {
     /// <summary>The field a refusal names: the work day plan of the request.</summary>
     public const string WorkPlanField = "Work plan";
@@ -59,8 +59,10 @@ public sealed class PurchaseRequestHarvestPlans(
     /// </summary>
     public async Task CancelPlanAsync(PurchaseRequest request, string? reason, CancellationToken cancellationToken)
     {
-        if (await workDayPlans.HarvestForPurchaseAsync(request.Id, cancellationToken) is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } own)
+        if (await workDayPlans.HarvestForPurchaseAsync(request.Id, cancellationToken) is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.Locked } own)
         {
+            // The people of the plan are told, and their assignments of the day (without a check-in) are released, as when any plan is cancelled.
+            await staffing.ReleaseAssignmentsAsync(own, cancellationToken);
             workDayPlanChanges.Cancel(own, $"Yêu cầu mua {request.Code} không còn.{(reason is null ? "" : " " + reason)}");
         }
     }

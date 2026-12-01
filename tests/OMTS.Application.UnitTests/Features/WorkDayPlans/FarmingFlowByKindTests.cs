@@ -81,8 +81,8 @@ public sealed class FarmingFlowByKindTests
         care.ZoneId = zone;
         care.Status = WorkDayPlanStatus.Ready;
 
-        Assert.Null(WorkDayPlanGateRules.ForRecord(start, WorkDayPlanKind.Nursery, zone, null, required: true, NurseryPlanAction.Start));
-        var refused = WorkDayPlanGateRules.ForRecord(care, WorkDayPlanKind.Nursery, zone, null, required: true, NurseryPlanAction.Start);
+        Assert.Null(WorkDayPlanGateRules.ForRecord(start, WorkDayPlanKind.Nursery, zone, null, NurseryPlanAction.Start));
+        var refused = WorkDayPlanGateRules.ForRecord(care, WorkDayPlanKind.Nursery, zone, null, NurseryPlanAction.Start);
         Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(refused));
         Assert.Contains("KNL000011", refused!.Message.Text);
     }
@@ -99,10 +99,10 @@ public sealed class FarmingFlowByKindTests
         start.ZoneId = zone;
         start.Status = WorkDayPlanStatus.Ready;
 
-        Assert.Null(WorkDayPlanGateRules.ForRecord(complete, WorkDayPlanKind.Nursery, zone, null, required: true, NurseryPlanAction.Complete));
+        Assert.Null(WorkDayPlanGateRules.ForRecord(complete, WorkDayPlanKind.Nursery, zone, null, NurseryPlanAction.Complete));
         Assert.Null(WorkDayPlanGateRules.NurseryCompletionBatch(complete, batch, "NU000001"));
         Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.NurseryCompletionBatch(complete, Guid.NewGuid(), "NU000002")));
-        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(start, WorkDayPlanKind.Nursery, zone, null, required: true, NurseryPlanAction.Complete)));
+        Assert.Equal(WorkDayPlanGateRules.PlanMismatch, Reason(WorkDayPlanGateRules.ForRecord(start, WorkDayPlanKind.Nursery, zone, null, NurseryPlanAction.Complete)));
     }
 
     // ---- Start plan: the seed lot in stock minus the other open Start plans ----

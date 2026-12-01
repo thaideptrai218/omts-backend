@@ -29,5 +29,11 @@ public class Attendance : AuditableEntity
     public string? CheckInReason { get; set; }
     public string? CheckOutReason { get; set; }
 
+    /// <summary>
+    /// The work-day plan the day's latest session was checked in on (a scan of its code, or the person in charge by hand); null when the session was not checked in on a plan. A person who checked out may check in on another
+    /// plan the same day (a new session); one who has not checked out may not (they check out of this plan first).
+    /// </summary>
+    public Guid? SessionPlanId { get; set; }
+
     public bool IsComplete => CheckInAt is not null && CheckOutAt is not null;
 }

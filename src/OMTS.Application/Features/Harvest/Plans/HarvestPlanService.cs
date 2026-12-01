@@ -112,7 +112,11 @@ public sealed class HarvestPlanService(
     // ---- Changing ----
 
     /// <summary>Replaces the header, the orders and the lines of a plan that is not over. Once confirmed, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03).</summary>
-    public async Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken)
+    // The work-day plans of the lines move with the plan, which saves twice when a person's first assignment of a day changes hands: all in one transaction.
+    public Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => UpdateCoreAsync(planId, request, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<HarvestPlanSaved>> UpdateCoreAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
         if (plan is null || !await access.MayReadAsync(plan, cancellationToken))
@@ -221,8 +225,27 @@ public sealed class HarvestPlanService(
         return await SavedAsync(plan.Id, cancellationToken);
     }
 
-    /// <summary>"Giao QLV": the Draft is handed to the Zone Managers of its zone, who are told. Every raft needs an Open cycle, and no lane may wait in another open plan.</summary>
+    /// <summary>
+    /// "Chốt kế hoạch": the Draft is confirmed and handed to the Zone Managers of its zone, who are told, and the crews are locked with it: every work-day plan of its lines that is Staffing or Ready is locked in the same
+    /// transaction (<see cref="WorkDayPlanHarvestLink.LockForConfirmAsync"/>); a plan short of people answers 409 CONFIRM_SHORT unless <c>confirmShort</c>. Every raft needs an Open cycle, and no lane may wait in another open plan.
+    /// </summary>
     public async Task<Result<HarvestPlanSaved>> ConfirmAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken)
+    {
+        var locked = new List<OMTS.Domain.Entities.Labor.WorkDayPlan>();
+        var result = await unitOfWork.ExecuteInTransactionAsync(() => ConfirmCoreAsync(planId, request, locked, cancellationToken), saved => saved.IsSuccess, cancellationToken);
+        if (result.IsSuccess)
+        {
+            // After the commit, so a message is never queued for a confirmation that did not stay.
+            foreach (var crew in locked)
+            {
+                workPlans.QueueWorkOrder(crew);
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<Result<HarvestPlanSaved>> ConfirmCoreAsync(Guid planId, HarvestPlanActionRequest request, List<OMTS.Domain.Entities.Labor.WorkDayPlan> locked, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
         if (plan is null || !await access.MayReadAsync(plan, cancellationToken))
@@ -264,12 +287,16 @@ public sealed class HarvestPlanService(
             return clash;
         }
 
-        // A plan is handed out once every raft has the people it needs.
+        // Confirming locks the crews of the lines (one transaction with the confirmation): a raft short of people is asked about first.
         await workPlans.EnsurePlansAsync(plan, new Dictionary<int, HarvestLineStaffing>(), cancellationToken);
-        if (WorkDayPlanHarvestLink.GateAssign(plan) is { } shortOfPeople)
+        var (crews, lockError) = await workPlans.LockForConfirmAsync(plan, request.ConfirmShort, cancellationToken);
+        if (lockError is not null)
         {
-            return shortOfPeople;
+            return lockError;
         }
+
+        locked.AddRange(crews);
+        var shortWarnings = WorkDayPlanHarvestLink.ShortWarnings(plan);
 
         var me = currentUser.AccountId!.Value;
         plan.AssignedAt = timeProvider.GetUtcNow();
@@ -283,7 +310,8 @@ public sealed class HarvestPlanService(
             return error;
         }
 
-        return await SavedAsync(plan.Id, cancellationToken);
+        var handedOut = await SavedAsync(plan.Id, cancellationToken);
+        return handedOut.IsSuccess && shortWarnings.Count > 0 ? handedOut.Value! with { Warnings = shortWarnings } : handedOut;
     }
 
     /// <summary>The Owner's manual "Hoàn thành" is gone: a plan completes by itself when every line is done. 409 HARVEST_PLAN_AUTOMATIC, nothing changed.</summary>
@@ -291,7 +319,10 @@ public sealed class HarvestPlanService(
         Task.FromResult<Result<HarvestPlanSaved>>(HarvestPlanHandoverService.Finish());
 
     /// <summary>Cancels a plan that is not over and has no lot (Draft, Đã chốt, or Đang thu with only lanes left out), with a reason (MSG-PLAN-04 once a lot exists).</summary>
-    public async Task<Result<HarvestPlanSaved>> CancelAsync(Guid planId, CancelHarvestPlanRequest request, CancellationToken cancellationToken)
+    public Task<Result<HarvestPlanSaved>> CancelAsync(Guid planId, CancelHarvestPlanRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(() => CancelCoreAsync(planId, request, cancellationToken), result => result.IsSuccess, cancellationToken);
+
+    private async Task<Result<HarvestPlanSaved>> CancelCoreAsync(Guid planId, CancelHarvestPlanRequest request, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
         if (plan is null || !await access.MayReadAsync(plan, cancellationToken))

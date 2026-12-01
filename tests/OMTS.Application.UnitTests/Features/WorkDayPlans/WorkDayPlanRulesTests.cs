@@ -153,31 +153,21 @@ public sealed class WorkDayPlanRulesTests
     }
 
     [Fact]
-    public void A_harvest_plan_cannot_be_handed_out_while_a_plan_of_its_lines_is_short_and_the_answer_lists_them()
+    public void The_plans_short_of_people_of_a_harvest_plan_are_named_for_the_answer()
     {
         var raftA = new OMTS.Domain.Entities.Farming.Raft { Code = "B01" };
         var raftB = new OMTS.Domain.Entities.Farming.Raft { Code = "B02" };
-        var staffed = Plan(1, WorkDayPlanStatus.Ready);
-        var short_ = Plan(4);
-        Member(short_, WorkDayMemberState.Accepted);
+        var full = Plan(1, WorkDayPlanStatus.Locked);
+        Member(full, WorkDayMemberState.Accepted);
+        var open = Plan(4, WorkDayPlanStatus.Locked);
+        Member(open, WorkDayMemberState.Accepted);
         var harvest = new HarvestPlan
         {
             Code = "KHT000007",
-            Lines = [new HarvestPlanLine { LineNumber = 1, Raft = raftA, WorkDayPlan = staffed }, new HarvestPlanLine { LineNumber = 2, Raft = raftB, WorkDayPlan = short_ }],
+            Lines = [new HarvestPlanLine { LineNumber = 1, Raft = raftA, WorkDayPlan = full }, new HarvestPlanLine { LineNumber = 2, Raft = raftB, WorkDayPlan = open }],
         };
 
-        var refused = WorkDayPlanHarvestLink.GateAssign(harvest);
-
-        Assert.NotNull(refused);
-        Assert.Equal(OMTS.Application.Common.Results.ErrorKind.Conflict, refused!.Kind);
-        Assert.Contains("B02", refused.Message.Text);
-        Assert.DoesNotContain("B01", refused.Message.Text);
-        var listed = Assert.IsType<List<ShortWorkDayPlan>>(refused.Details!["plans"]);
-        Assert.Equal([new ShortWorkDayPlan(short_.Id, "KNL000001", "B02", 4, 1)], listed);
-
-        short_.RequiredPeople = 1;
-        WorkDayPlanRules.Settle(short_, Now);
-        Assert.Null(WorkDayPlanHarvestLink.GateAssign(harvest));
+        Assert.Equal(["Bè B02 (KNL000001) còn thiếu 3 người."], WorkDayPlanHarvestLink.ShortWarnings(harvest));
     }
 
     [Theory]
@@ -213,5 +203,115 @@ public sealed class WorkDayPlanRulesTests
     public void The_people_needed_are_required()
     {
         Assert.False(WorkDayPlanRules.ValidRequiredPeople(null));
+    }
+
+    // ---- The lock of the team, overlapping times and the answer of a person who declined ----
+
+    private static DateTimeOffset Time(int hour, int day = 28) => new(2026, 11, day, hour, 0, 0, TimeSpan.FromHours(7));
+
+    private static WorkDayPlan Timed(int from, int? to, int day = 28) => new()
+    {
+        Code = "KNL000001", WorkDate = new DateOnly(2026, 11, day), StartsAt = Time(from, day), ExpectedEndAt = to is { } end ? Time(end, day) : null,
+    };
+
+    [Fact]
+    public void Plans_overlap_only_when_both_have_times_that_cross_and_a_plan_without_a_start_overlaps_its_whole_day()
+    {
+        Assert.True(WorkDayPlanRules.Overlaps(Timed(8, 12), Timed(10, 14)));
+        Assert.True(WorkDayPlanRules.Overlaps(Timed(10, 14), Timed(8, 12)));
+        Assert.True(WorkDayPlanRules.Overlaps(Timed(8, 17), Timed(10, 12)));
+        // Touching is not crossing: one ends when the other starts.
+        Assert.False(WorkDayPlanRules.Overlaps(Timed(6, 10), Timed(10, 14)));
+        Assert.False(WorkDayPlanRules.Overlaps(Timed(6, 10), Timed(14, 17)));
+        // Another day never overlaps.
+        Assert.False(WorkDayPlanRules.Overlaps(Timed(8, 12), Timed(8, 12, day: 29)));
+        // No start time: nothing says they are apart. No end: it runs to the end of the day.
+        Assert.True(WorkDayPlanRules.Overlaps(new WorkDayPlan { WorkDate = new DateOnly(2026, 11, 28) }, Timed(14, 17)));
+        Assert.True(WorkDayPlanRules.Overlaps(Timed(6, null), Timed(14, 17)));
+        Assert.False(WorkDayPlanRules.Overlaps(Timed(14, 17), Timed(6, 10)));
+    }
+
+    [Fact]
+    public void The_deadline_of_an_invitation_never_passes_the_start_of_the_plan()
+    {
+        var plan = Timed(10, 12);
+
+        Assert.Equal(Time(10), WorkDayPlanRules.EffectiveDeadline(plan, Time(11)));
+        Assert.Equal(Time(9), WorkDayPlanRules.EffectiveDeadline(plan, Time(9)));
+        Assert.Equal(Time(11), WorkDayPlanRules.EffectiveDeadline(new WorkDayPlan(), Time(11)));
+    }
+
+    [Fact]
+    public void Locking_ends_the_waiting_invitations_whatever_the_people_and_opening_again_follows_the_people()
+    {
+        var plan = Plan(3, WorkDayPlanStatus.Staffing);
+        Member(plan, WorkDayMemberState.Accepted);
+        var waiting = Member(plan, WorkDayMemberState.Invited);
+        var declined = Member(plan, WorkDayMemberState.Declined);
+
+        var ended = WorkDayPlanRules.Lock(plan, Now);
+
+        Assert.Equal([waiting], ended);
+        Assert.Equal((WorkDayPlanStatus.Locked, WorkDayMemberState.Unsuccessful, WorkDayMemberState.Declined), (plan.Status, waiting.State, declined.State));
+        Assert.True(WorkDayPlanRules.Open(plan.Status));
+        Assert.True(WorkDayPlanRules.IsShort(plan));
+        Assert.Equal("Thiếu 2 người", WorkDayPlanRules.ShortWarning(plan));
+        Assert.Equal(WorkDayPlanStatus.Locked, WorkDayPlanRules.Settle(plan, Now).To);
+
+        WorkDayPlanRules.Unlock(plan);
+        Assert.Equal(WorkDayPlanStatus.Staffing, plan.Status);
+        plan.RequiredPeople = 1;
+        plan.Status = WorkDayPlanStatus.Locked;
+        WorkDayPlanRules.Unlock(plan);
+        Assert.Equal(WorkDayPlanStatus.Ready, plan.Status);
+        Assert.Null(WorkDayPlanRules.ShortWarning(plan));
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing, false, false)]
+    [InlineData(WorkDayPlanStatus.Ready, false, true)]
+    [InlineData(WorkDayPlanStatus.Locked, true, true)]
+    [InlineData(WorkDayPlanStatus.InProgress, true, true)]
+    [InlineData(WorkDayPlanStatus.Completed, false, true)]
+    public void The_attendance_code_and_the_hand_out_need_a_locked_or_running_plan(WorkDayPlanStatus status, bool lockedOrRunning, bool staffed)
+    {
+        Assert.Equal(lockedOrRunning, WorkDayPlanRules.IsLockedOrRunning(status));
+        Assert.Equal(lockedOrRunning, WorkDayPlanAccess.TakesAttendance(status));
+        Assert.Equal(staffed, WorkDayPlanRules.IsStaffed(status));
+        Assert.Equal(status is WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready, WorkDayPlanRules.CanLock(status));
+        Assert.Equal(status is WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready or WorkDayPlanStatus.InProgress, WorkDayPlanRules.AcceptsPeople(status));
+    }
+
+    [Fact]
+    public void A_person_who_declined_accepts_until_the_deadline_while_the_plan_has_room_and_not_after()
+    {
+        var plan = Plan(3);
+        var member = Member(plan, WorkDayMemberState.Declined, Now.AddMinutes(10));
+        member.Reason = "Bận";
+
+        Assert.True(WorkDayPlanRules.CanAnswer(plan, member, Now));
+        Assert.Equal(WorkDayAnswer.Taken, WorkDayPlanRules.Answer(plan, member, true, null, Now));
+        Assert.Equal((WorkDayMemberState.Accepted, (string?)null), (member.State, member.Reason));
+
+        var late = Member(plan, WorkDayMemberState.Declined, Now.AddMinutes(-1));
+        Assert.Equal(WorkDayAnswer.TooLate, WorkDayPlanRules.Answer(plan, late, true, null, Now));
+        Assert.Equal(WorkDayMemberState.Unsuccessful, late.State);
+
+        var expired = Member(plan, WorkDayMemberState.Expired, Now.AddMinutes(-10));
+        Assert.Equal(WorkDayAnswer.TooLate, WorkDayPlanRules.Answer(plan, expired, true, null, Now));
+        Assert.Equal(WorkDayMemberState.Unsuccessful, expired.State);
+    }
+
+    [Fact]
+    public void Nothing_is_taken_after_the_plan_is_locked_and_a_no_to_a_declined_place_changes_nothing()
+    {
+        var plan = Plan(3, WorkDayPlanStatus.Locked);
+        var invited = Member(plan, WorkDayMemberState.Invited, Now.AddMinutes(10));
+        var declined = Member(plan, WorkDayMemberState.Declined, Now.AddMinutes(10));
+
+        Assert.False(WorkDayPlanRules.CanAnswer(plan, invited, Now));
+        Assert.Equal(WorkDayAnswer.NotPending, WorkDayPlanRules.Answer(plan, declined, false, null, Now));
+        Assert.Equal(WorkDayMemberState.Declined, declined.State);
+        Assert.Equal(WorkDayAnswer.TooLate, WorkDayPlanRules.Answer(plan, invited, true, null, Now));
     }
 }

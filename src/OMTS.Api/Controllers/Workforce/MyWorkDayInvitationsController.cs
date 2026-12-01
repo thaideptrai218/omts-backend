@@ -22,7 +22,9 @@ public sealed class MyWorkDayInvitationsController(WorkDayPlanStaffingService st
 
     /// <summary>
     /// Accept (<c>accept</c> true) or decline (false, optional <c>reason</c>) the invitation of the plan <c>planId</c>. Answers the invitation as it now stands: Accepted, Declined, or Unsuccessful when the plan was
-    /// already full or over or the deadline had passed. 409 MSG-GEN-09 with <c>reasonCode</c> NOT_PENDING (answered, ended or past day) or BUSY_ELSEWHERE.
+    /// already full, locked or over or the deadline had passed (200). The same answer again returns the stored state; a person who declined may accept until the deadline. 400 <c>Accept</c> when it is missing; 403 for an
+    /// employee who left; 409 MSG-GEN-09 with <c>reasonCode</c> NOT_PENDING (a no after a yes, or a past day), BUSY_ELSEWHERE (another plan of the day at an overlapping time, or other work) or CANNOT_ACCEPT (the assignment
+    /// was refused; the sentence tells the employee to ask the person in charge).
     /// </summary>
     [HttpPost("{planId:guid}/response")]
     [ProducesResponseType<MyWorkDayInvitation>(StatusCodes.Status200OK)]

@@ -55,8 +55,14 @@ internal sealed class PushOutboxInterceptor(
     // Each channel on its own thread: a provider that hangs or blocks its thread must not hold the other channel back.
     // The wait is bounded by the longer of PushWait and the SMS limit (at most 60 seconds, checked at startup); what is
     // left of either channel goes on without the answer.
-    private async Task SendPendingAsync()
+    internal async Task SendPendingAsync()
     {
+        // Inside a transaction nothing is sent before it commits: the unit of work sends the queue after the commit, or drops it after a rollback.
+        if (outbox.Held)
+        {
+            return;
+        }
+
         var pushes = outbox.TakeAll();
         var sms = outbox.TakeAllSms();
         if (pushes.Count == 0 && sms.Count == 0)

@@ -20,8 +20,8 @@ public static class CorsSetup
                 .WithOrigins(origins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
-                // Spreadsheet exports name their file in this header.
-                .WithExposedHeaders("Content-Disposition")));
+                // Spreadsheet exports name their file in Content-Disposition; the Mini App reads the server time (deadline countdowns) from Date.
+                .WithExposedHeaders("Content-Disposition", "Date")));
         }
 
         return services;

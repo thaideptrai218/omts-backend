@@ -295,6 +295,7 @@ public sealed class EmployeeRequestService(
         if (isCheckIn)
         {
             (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) = (time, AttendanceMethod.Request, account, request.Reason);
+            record.SessionPlanId = null;
         }
         else
         {

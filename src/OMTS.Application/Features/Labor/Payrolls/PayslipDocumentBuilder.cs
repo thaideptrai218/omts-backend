@@ -20,7 +20,11 @@ public static class PayslipDocumentBuilder
             sections.Add(Payments(payments));
         }
 
-        if (slip.Attendance.Count > 0)
+        if (slip.Days is { Count: > 0 } days)
+        {
+            sections.Add(Days(days));
+        }
+        else if (slip.Attendance.Count > 0)
         {
             sections.Add(Attendance(slip));
         }
@@ -73,6 +77,23 @@ public static class PayslipDocumentBuilder
             p.PaidAt.ToOffset(BusinessClock.UtcOffset).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture), p.VoucherCode,
             p.Method == PaymentMethod.Cash ? "Tiền mặt" : "Chuyển khoản", p.Kind == WagePaymentKind.Advance ? "Tạm ứng" : "Trả lương", p.Amount)).ToList();
         return new ReportSection("Thanh toán", columns, rows);
+    }
+
+    /// <summary>Every day of the period with its status, as the payslip screen shows it.</summary>
+    private static ReportSection Days(IReadOnlyList<PayrollSlipDay> days)
+    {
+        ReportColumn[] columns =
+        [
+            new("Ngày", 12), new("Trạng thái", 20), new("Bè", 14), new("Loại việc", 24), new("Vào", 8, ReportAlign.Center), new("Ra", 8, ReportAlign.Center),
+            new("Số giờ", 10, ReportAlign.Right), new("Số công", 8, ReportAlign.Right), new("Đơn giá", 12, ReportAlign.Right, ReportCellFormat.Integer),
+            new("Thành tiền", 14, ReportAlign.Right, ReportCellFormat.Integer),
+        ];
+        var rows = new List<ReportRow> { ReportRow.Group("Tổng cộng", null, null, null, null, null, PayrollRules.HoursText(days.Sum(d => d.Hours)), days.Sum(d => d.Shifts), null, days.Sum(d => d.Amount)) };
+        rows.AddRange(days.Select(d => ReportRow.Detail(
+            PayrollSheetDocumentBuilder.Day(d.Date), d.StatusName, d.RaftCodes, string.Join(", ", d.Jobs.Select(j => j.JobName).Distinct()), Time(d.CheckInAt), Time(d.CheckOutAt),
+            d.Minutes > 0 ? PayrollRules.HoursText(d.Hours) : null, d.Jobs.Any(j => j.Kind != PayLineKind.Hourly) ? d.Shifts : null,
+            d.Jobs.Select(j => j.Rate).Distinct().ToList() is [var rate] && rate > 0 ? rate : null, d.Jobs.Count > 0 ? d.Amount : null)));
+        return new ReportSection("Chấm công chi tiết", columns, rows);
     }
 
     private static ReportSection Attendance(PayrollSlipDetail slip)

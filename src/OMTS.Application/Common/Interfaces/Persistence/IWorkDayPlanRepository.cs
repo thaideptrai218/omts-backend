@@ -56,9 +56,6 @@ public interface IWorkDayPlanRepository
     /// <summary>The ids of the plans that have an invitation past its deadline.</summary>
     Task<IReadOnlyList<Guid>> ListPlanIdsWithOverdueInvitationsAsync(DateTimeOffset now, CancellationToken ct);
 
-    /// <summary>The members of these employees on the plans of the day other than <paramref name="exceptPlanId"/>, with their plan, tracked.</summary>
-    Task<IReadOnlyList<WorkDayPlanMember>> ListMembersOnDayAsync(IReadOnlyCollection<Guid> employeeIds, DateOnly day, Guid exceptPlanId, CancellationToken ct);
-
     /// <summary>
     /// The plans of <paramref name="from"/> or later this employee is on, in any status and any member state, with their zone, raft, job type, person in charge, members and outsider lines, untracked, by date
     /// then code.
@@ -81,11 +78,11 @@ public interface IWorkDayPlanRepository
     Task<IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>> RecordsOfAsync(IReadOnlyCollection<Guid> planIds, CancellationToken ct);
 
     /// <summary>
-    /// The pieces the open Seeding plans (Staffing, Ready, InProgress) expect from each of these nursery batches; a batch with none is left out. <paramref name="exceptPlanId"/> leaves one plan out (the one being changed).
+    /// The pieces the open Seeding plans (Staffing, Ready, Locked, InProgress) expect from each of these nursery batches; a batch with none is left out. <paramref name="exceptPlanId"/> leaves one plan out (the one being changed).
     /// </summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservedByBatchAsync(IReadOnlyCollection<Guid> batchIds, Guid? exceptPlanId, CancellationToken ct);
 
-    /// <summary>The pieces the open nursery Start plans (Staffing, Ready, InProgress) expect from each of these seed lots (receipt lines); a lot with none is left out. <paramref name="exceptPlanId"/> leaves one plan out.</summary>
+    /// <summary>The pieces the open nursery Start plans (Staffing, Ready, Locked, InProgress) expect from each of these seed lots (receipt lines); a lot with none is left out. <paramref name="exceptPlanId"/> leaves one plan out.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> ReservedBySeedLotAsync(IReadOnlyCollection<Guid> lotLineIds, Guid? exceptPlanId, CancellationToken ct);
 
     /// <summary>The code of each of these plans, in one query; an unknown id is left out.</summary>

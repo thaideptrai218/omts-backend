@@ -115,10 +115,11 @@ public sealed record SaveSlipAdjustmentsRequest(IReadOnlyList<SlipAdjustmentInpu
 /// <param name="ManualDeduction">The sum of the − adjustments.</param>
 /// <param name="AdvanceDeduction">The advances taken off (a preview until the sheet is finalized).</param>
 /// <param name="AllowsAdjustments">True for an internal (Staff) employee: only then may the Owner enter adjustments.</param>
+/// <param name="Warnings">Why the pay of this employee is not whole yet (a time missing, work with no rate, no salary setup), worked out from the records now; empty for a sheet that is Finalized or Cancelled.</param>
 public sealed record PayrollSlipRow(
     Guid Id, string Code, Guid EmployeeId, string EmployeeCode, string EmployeeName, SalaryType? SalaryType, decimal Hours, decimal Shifts, string? HourlyRateNote,
     decimal MainPay, decimal ShiftPay, decimal Bonus, decimal ManualDeduction, decimal AdvanceDeduction, decimal Income, decimal Net, decimal Paid, decimal Outstanding,
-    IReadOnlyList<SlipAdjustmentView> Adjustments, bool AllowsAdjustments);
+    IReadOnlyList<SlipAdjustmentView> Adjustments, bool AllowsAdjustments, IReadOnlyList<PayrollWarning>? Warnings = null);
 
 /// <summary>An employee with pay in the period who is not on a sheet because another live sheet of an overlapping period already has them.</summary>
 public sealed record PayrollLeftOut(Guid EmployeeId, string EmployeeName, Guid PayrollId, string PayrollCode, DateOnly From, DateOnly To);
@@ -127,7 +128,7 @@ public sealed record PayrollSheetDetail(
     Guid Id, string Code, string Name, PayrollPeriodType PeriodType, DateOnly From, DateOnly To, PayrollScope Scope, PayrollSheetStatus Status,
     string? ExpenseMonth, string? Note, string? CreatedBy, DateTimeOffset CreatedAt, decimal Total, decimal Paid, decimal Outstanding,
     IReadOnlyList<PayrollSlipRow> Slips, string? CreatedByName, int EmployeeCount, DateTimeOffset? CalculatedAt = null,
-    string? FinalizedBy = null, DateTimeOffset? FinalizedAt = null, IReadOnlyList<PayrollLeftOut>? LeftOut = null);
+    string? FinalizedBy = null, DateTimeOffset? FinalizedAt = null, IReadOnlyList<PayrollLeftOut>? LeftOut = null, IReadOnlyList<PayrollWarning>? Warnings = null);
 
 public sealed record PayrollVoucherRef(Guid Id, string Code, Guid SlipId, string EmployeeName, decimal Amount);
 
@@ -201,9 +202,10 @@ public sealed record PayrollSlipAttendanceDay(
     PayLineKind Kind = PayLineKind.Hourly, decimal Shifts = 0, decimal ShiftRate = 0);
 
 /// <param name="FixedPay">The fixed monthly salary inside <c>MainPay</c> (in full on every sheet, 0 for the other types); the rest of <c>MainPay</c> is the sum of the Hourly and Shift lines.</param>
+/// <param name="Days">Every day of the period of the sheet, in date order, with its status (<see cref="PayslipDayStatus"/>), the times, the jobs with their minutes, shifts, rate and amount; a day with nothing is "Không có lịch".</param>
 public sealed record PayrollSlipDetail(
     Guid Id, string Code, Guid PayrollId, string PayrollCode, Guid EmployeeId, string EmployeeName, DateOnly From, DateOnly To, decimal Hours,
     decimal MainPay, decimal Bonus, decimal AdvanceDeduction, decimal Income, decimal Net, decimal Paid, decimal Outstanding, PayrollSheetStatus Status,
     IReadOnlyList<PayrollSlipJobLine> Lines, IReadOnlyList<PayrollSlipPayment> Payments, IReadOnlyList<PayrollSlipAttendanceDay> Attendance, string? EmployeeCode = null,
     SalaryType? SalaryType = null, decimal Shifts = 0, decimal ShiftPay = 0, decimal ManualDeduction = 0, decimal FixedPay = 0,
-    IReadOnlyList<SlipAdjustmentView>? Adjustments = null, bool AllowsAdjustments = false);
+    IReadOnlyList<SlipAdjustmentView>? Adjustments = null, bool AllowsAdjustments = false, IReadOnlyList<PayrollSlipDay>? Days = null);

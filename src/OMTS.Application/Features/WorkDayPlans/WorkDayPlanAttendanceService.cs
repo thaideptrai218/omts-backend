@@ -39,8 +39,8 @@ public sealed class WorkDayPlanAttendanceService(
     public const string MemberField = "Plan member";
 
     /// <summary>
-    /// A new code for <paramref name="action"/> (<c>CheckIn</c> or <c>CheckOut</c>), for the person in charge of the plan or the Owner, on the day of a plan that has its
-    /// people (Ready) or has started. 400 on Action for another action, on Date (today only) on another day, 409 MSG-GEN-09 on a plan not Ready nor In progress.
+    /// A new code for <paramref name="action"/> (<c>CheckIn</c> or <c>CheckOut</c>), for the person in charge of the plan or the Owner, on the day of a plan that is locked ("Đã chốt") or has started. 400 on Action for
+    /// another action, on Date (today only) on another day, 409 MSG-GEN-09 <c>PLAN_NOT_LOCKED</c> on a plan not locked yet, <c>PLAN_CLOSED</c> on a plan that is over. A plan short of people is no reason to refuse.
     /// </summary>
     public async Task<Result<PlanAttendanceCodeView>> IssueCodeAsync(Guid planId, string? action, CancellationToken cancellationToken)
     {
@@ -62,7 +62,8 @@ public sealed class WorkDayPlanAttendanceService(
     /// <summary>
     /// The caller scanned a code: the check-in or the check-out it stands for is recorded for the caller, who must be a confirmed person of its plan. The caller is the
     /// employee of the employee app token, or the employee profile linked to the account of the Mini App (Employee.AccountId); 403 for an account with no profile.
-    /// 400 MSG-LABOR-13 on QR code for a code that is not genuine or has expired, 400 on Plan member for a person not confirmed on the plan; the rules of LABOR-04 answer as there.
+    /// 400 MSG-LABOR-13 on QR code for a code that is not genuine or has expired, 400 on Plan member for a person not confirmed on the plan; 409 STILL_CHECKED_IN for a check-in while the person has not checked out of
+    /// another plan, WRONG_PLAN for a check-out scanned on a plan other than the one checked in; the rules of LABOR-04 answer as there.
     /// </summary>
     public async Task<Result<PlanAttendanceScanned>> ScanAsync(ScanPlanAttendance entry, CancellationToken cancellationToken)
     {
@@ -99,9 +100,9 @@ public sealed class WorkDayPlanAttendanceService(
             return recorded.Error!;
         }
 
-        var (attendance, message) = recorded.Value!;
-        var at = content.IsCheckIn ? attendance.CheckInAt!.Value : attendance.CheckOutAt!.Value;
-        return new PlanAttendanceScanned(plan.Id, plan.Code, ActionName(content.IsCheckIn), at, message.Text, message.Code);
+        var (attendance, message, recordedAt) = recorded.Value!;
+        var at = recordedAt ?? (content.IsCheckIn ? attendance.CheckInAt!.Value : attendance.CheckOutAt!.Value);
+        return new PlanAttendanceScanned(plan.Id, plan.Code, ActionName(content.IsCheckIn), at, message.Text, message.Code, WorkDayPlanRules.ShortWarning(plan));
     }
 
     /// <summary>
@@ -167,11 +168,13 @@ public sealed class WorkDayPlanAttendanceService(
         return (plan, ClosedRefusal(plan));
     }
 
-    // Attendance is taken on the day of the plan, once it has its people (Ready) or has started.
+    // Attendance is taken on the day of the plan, once its team is locked ("Đã chốt") or it has started; being short of people does not matter.
     private AppError? ClosedRefusal(WorkDayPlan plan) =>
         plan.WorkDate != timeProvider.Today() ? AppError.Invalid("Date (today only)")
         : WorkDayPlanAccess.TakesAttendance(plan.Status) ? null
-        : AppError.Conflict(UserMessages.WrongStatus("Work day plan", plan.Status.ToString()));
+        : WorkDayPlanRules.AcceptsPeople(plan.Status)
+            ? WorkDayPlanGateRules.NotLocked(plan)
+            : AppError.Conflict(UserMessages.WrongStatus("Work day plan", plan.Status.ToString()));
 
     private async Task<WorkAssignment?> AssignmentOfAsync(WorkDayPlanMember? member, CancellationToken cancellationToken) =>
         member?.WorkAssignmentId is { } id ? await assignments.GetAsync(id, cancellationToken) : null;
