@@ -140,7 +140,8 @@ public static class PayrollSlipDays
                 status = kind is null ? PayslipDayStatus.FixedSalary : PayslipDayStatus.Incomplete;
             }
 
-            if (IsMissingSetupOn(employee, date))
+            // A day that was paid stays paid: the first setup the Owner entered pays work done before it, and the sheet warns about the missing setup on its own.
+            if (status != PayslipDayStatus.Paid && IsMissingSetupOn(employee, date))
             {
                 status = PayslipDayStatus.NoSetup;
             }

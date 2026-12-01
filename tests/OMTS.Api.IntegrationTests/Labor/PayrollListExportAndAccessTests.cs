@@ -34,6 +34,29 @@ public class PayrollListExportAndAccessTests
     private static string[] Codes(JsonElement page) => page.GetProperty("items").EnumerateArray().Select(i => i.Str("name")!).ToArray();
 
     [Fact]
+    public async Task The_warnings_of_a_sheet_come_only_when_asked_for_and_a_payslip_lists_every_day_of_its_period()
+    {
+        await using var factory = new AuthApiFactory();
+        var m = await MakeSheetsAsync(factory);
+        var owner = m.S.Owner;
+
+        var plain = await owner.JsonAsync($"{Payrolls}/{m.February.GuidOf()}");
+        var asked = await owner.JsonAsync($"{Payrolls}/{m.February.GuidOf()}?include=warnings");
+
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, plain.GetProperty("slips")[0].GetProperty("warnings").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, plain.GetProperty("warnings").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Array, asked.GetProperty("slips")[0].GetProperty("warnings").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Array, asked.GetProperty("warnings").ValueKind);
+
+        var slip = await owner.JsonAsync($"/api/payroll-slips/{m.February.SlipOf(m.An).GuidOf()}");
+        var days = slip.GetProperty("days");
+        Assert.Equal(29, days.GetArrayLength());
+        Assert.Equal("2024-02-05", days[4].Str("date"));
+        Assert.Equal("Paid", days[4].Str("status"));
+        Assert.Equal("NoSchedule", days[0].Str("status"));
+    }
+
+    [Fact]
     public async Task The_list_filters_sorts_pages_and_sums_the_whole_filtered_set()
     {
         await using var factory = new AuthApiFactory();

@@ -163,6 +163,22 @@ public sealed class PayrollSlipDaysTests
     }
 
     [Fact]
+    public void A_day_that_was_paid_stays_paid_though_the_salary_setup_starts_after_it()
+    {
+        var staff = new Employee { FullName = "Hà" };
+        staff.TypePeriods.Add(new EmployeeTypePeriod { EmployeeId = staff.Id, Type = EmployeeType.Staff, EffectiveFrom = Long });
+        staff.SalarySetups.Add(new EmployeeSalarySetup { EmployeeId = staff.Id, Type = SalaryType.PerShift, EffectiveFrom = Day(5) });
+        var job = ShiftJob("Thu hoạch", 300_000);
+
+        var (figures, _, days) = Slip(staff, [Attended(staff, 2, "07:00", "15:00"), Attended(staff, 6, "07:00", "15:00")], [Assigned(staff, 2, job), Assigned(staff, 6, job)], [job]);
+
+        // The first setup pays the work done before it, so the day is paid; the sheet still warns that the setup is missing for that period.
+        Assert.Equal(("Paid", 300_000m), (days[1].Status, days[1].Amount));
+        Assert.Equal("Paid", days[5].Status);
+        Assert.Equal(["NoSalarySetup"], PayrollSlipDays.WarningsOf(figures).Select(w => w.Kind));
+    }
+
+    [Fact]
     public void The_warnings_name_the_job_and_the_dates_one_per_job_and_kind()
     {
         var worker = Seasonal("Dinh Cong Thai");

@@ -95,7 +95,8 @@ public sealed class PayrollQueryService(
             : rows.OrderBy(key, comparer).ThenBy(r => r.Code, StringComparer.Ordinal);
     }
 
-    public async Task<Result<PayrollSheetDetail>> GetAsync(Guid id, CancellationToken cancellationToken)
+    /// <param name="includeWarnings">Work out the warnings of each payslip (<see cref="PayrollSlipRow.Warnings"/>): it reads the records of the period again, so only the screen that shows them asks (<c>?include=warnings</c>).</param>
+    public async Task<Result<PayrollSheetDetail>> GetAsync(Guid id, CancellationToken cancellationToken, bool includeWarnings = false)
     {
         var raw = await reader.GetDetailAsync(id, cancellationToken);
         if (raw is null)
@@ -110,14 +111,14 @@ public sealed class PayrollQueryService(
             ? (await accounts.GetDisplayNamesAsync([finalizerId], cancellationToken)).GetValueOrDefault(finalizerId)
             : null;
         var staff = await StaffOnAsync(raw.Slips.Select(s => s.EmployeeId).ToList(), raw.To, cancellationToken);
-        var warnings = await WarningsAsync(raw, cancellationToken);
-        var slips = raw.Slips.Select(s => Slip(s, staff.Contains(s.EmployeeId), warnings.GetValueOrDefault(s.EmployeeId) ?? [])).ToList();
+        var warnings = includeWarnings ? await WarningsAsync(raw, cancellationToken) : new Dictionary<Guid, IReadOnlyList<PayrollWarning>>();
+        var slips = raw.Slips.Select(s => Slip(s, staff.Contains(s.EmployeeId), includeWarnings ? warnings.GetValueOrDefault(s.EmployeeId) ?? [] : null)).ToList();
         var total = slips.Sum(s => s.Net);
         var paid = slips.Sum(s => s.Paid);
         return new PayrollSheetDetail(
             raw.Id, raw.Code, PayrollRules.NameOf(raw.PeriodType, raw.From, raw.To), raw.PeriodType, raw.From, raw.To, raw.Scope, PayrollRules.StatusOf(raw.StatusId),
             raw.ExpenseMonth, raw.Note, createdBy, raw.CreatedAt, total, paid, total - paid, slips, createdBy, slips.Count, raw.UpdatedAt ?? raw.CreatedAt, finalizedBy, raw.FinalizedAt,
-            await LeftOutAsync(raw, cancellationToken), slips.SelectMany(s => s.Warnings ?? []).ToList());
+            await LeftOutAsync(raw, cancellationToken), includeWarnings ? slips.SelectMany(s => s.Warnings ?? []).ToList() : null);
     }
 
     /// <summary>
