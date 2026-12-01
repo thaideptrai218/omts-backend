@@ -101,6 +101,7 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
     public DbSet<PurchaseRequest> PurchaseRequests => Set<PurchaseRequest>();
     public DbSet<QualityClaim> QualityClaims => Set<QualityClaim>();
     public DbSet<QualityClaimPhoto> QualityClaimPhotos => Set<QualityClaimPhoto>();
+    public DbSet<QualityClaimRound> QualityClaimRounds => Set<QualityClaimRound>();
     public DbSet<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
     public DbSet<SalesInvoiceLine> SalesInvoiceLines => Set<SalesInvoiceLine>();
     public DbSet<SalesInvoicePriceCut> SalesInvoicePriceCuts => Set<SalesInvoicePriceCut>();

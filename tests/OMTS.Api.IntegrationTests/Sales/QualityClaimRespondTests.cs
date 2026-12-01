@@ -75,7 +75,8 @@ public class QualityClaimRespondTests
         var c = await ClaimedAsync(api);
 
         Assert.Contains("Note", await (await c.Owner.RejectClaimAsync(c.Id, c.RowVersion, note: null)).InvalidFieldsAsync());
-        Assert.Contains("Offer", await (await c.Owner.PostAsJsonAsync($"/api/quality-claims/{c.Id}/accept", new { note = "x", rowVersion = c.RowVersion })).InvalidFieldsAsync());
+        // BF-05.1: an offer is optional when accepting, but a price cut needs its amount.
+        Assert.Contains("Price cut amount", await (await c.Owner.PostAsJsonAsync($"/api/quality-claims/{c.Id}/accept", new { offer = "PriceCutWholeInvoice", note = "x", rowVersion = c.RowVersion })).InvalidFieldsAsync());
 
         var answer = await (await c.Owner.RejectClaimAsync(c.Id, c.RowVersion)).ReadAsync(HttpStatusCode.OK);
         Assert.Equal(StatusIds.QualityClaim.Rejected, answer.GetProperty("statusId").GetInt32());

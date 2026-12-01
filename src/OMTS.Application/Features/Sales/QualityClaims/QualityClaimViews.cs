@@ -35,16 +35,22 @@ public sealed class QualityClaimViews(IQualityClaimRepository claims, IFileStora
                 invoice.VatTotal, invoice.SalesOrderId, invoice.SalesOrder?.Code),
             sendings.Select(s => new QualityClaimSendingView(
                 s.Channel.ToString(), s.PhoneNumber, s.DeliveryStatusId, s.DeliveryStatusId is { } id ? statusCatalog.DisplayNameOf(id) : null, s.DeliveryStatusAt)).ToList(),
-            RowVersionGuard.Encode(claim.RowVersion), Resolution: resolution);
+            RowVersionGuard.Encode(claim.RowVersion), Resolution: resolution, Rounds: Rounds(claim));
     }
 
     public async Task<TraderQualityClaimView> ForTraderAsync(QualityClaim claim, CancellationToken cancellationToken) => new(
         claim.Id, claim.Code, claim.SentAt, claim.StatusId, statusCatalog.DisplayNameOf(claim.StatusId), claim.Description, await PhotosAsync(claim, cancellationToken), claim.Offer, claim.OfferAmount,
-        Response(claim), Answer(claim), new QualityClaimInvoiceRef(claim.InvoiceId, claim.Invoice.Code), claim.Invoice.InvoiceDate, claim.Invoice.Total, Lines(claim.Invoice, forStaff: false));
+        Response(claim), Answer(claim), new QualityClaimInvoiceRef(claim.InvoiceId, claim.Invoice.Code), claim.Invoice.InvoiceDate, claim.Invoice.Total, Lines(claim.Invoice, forStaff: false),
+        Rounds(claim));
 
     private static QualityClaimResponseView? Response(QualityClaim c) => c.RespondedAt is { } at ? new QualityClaimResponseView(c.ResponseNote, at) : null;
 
     private static QualityClaimAnswerView? Answer(QualityClaim c) => c.AnsweredAt is { } at ? new QualityClaimAnswerView(c.AnswerNote, at) : null;
+
+    private static List<QualityClaimRoundView> Rounds(QualityClaim c) => c.Rounds
+        .OrderBy(r => r.SortOrder)
+        .Select(r => new QualityClaimRoundView(r.SortOrder, r.Step, QualityClaimExchange.ByTrader(r.Step), r.Offer, r.Amount, r.Note, r.At))
+        .ToList();
 
     // Staff get the prices and where the oysters came from (lot and raft) to investigate the claim; the trader gets neither.
     private static List<QualityClaimInvoiceLineView> Lines(SalesInvoice invoice, bool forStaff) => invoice.Lines

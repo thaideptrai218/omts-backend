@@ -2,7 +2,46 @@
 
 Owner decisions of 30/11/2026. Read this and you can build the screens without reading the backend code. Wider rules: [api-behaviour-reference.md](api-behaviour-reference.md) (sections "Quality claims", "Sales returns" and "Price adjustments of a quality claim").
 
-## 1. What changed
+## 0. The exchange after a claim is accepted (BF-05.1, decision of 01/12/2026)
+
+The Owner no longer picks the remedy alone. Accepting a claim hands the choice to the trader, and a price cut is negotiated:
+
+```mermaid
+stateDiagram-v2
+    [*] --> AwaitingResponse: trader sends the claim (CLAIM-01)
+    AwaitingResponse --> Rejected: Owner rejects, with a reason
+    AwaitingResponse --> OfferMade: Owner accepts (suggestion optional)
+    OfferMade --> Accepted: trader chooses a return\nor accepts the suggestion
+    OfferMade --> PriceCutRequested: trader asks for a price cut of X
+    OfferMade --> OfferDeclined: trader declines
+    PriceCutRequested --> Accepted: Owner approves X
+    PriceCutRequested --> OfferMade: Owner answers with Y,\na return, or none
+    Accepted --> Resolved: Owner records the return (CLAIM-03)\nor the price adjustment (SALE-07)
+    Resolved --> Accepted: that record is cancelled
+```
+
+| Who | Call | From → to | Round `step` |
+|---|---|---|---|
+| Owner | `POST /api/quality-claims/{id}/accept` `{ offer?, priceCutAmount?, note?, rowVersion }` | 3701 → 3704 | `Accepted` |
+| Owner | `POST /api/quality-claims/{id}/reject` `{ note, rowVersion }` | 3701 → 3702 | (none) |
+| Trader | `POST /api/me/quality-claims/{id}/choose-return` `{ note? }` | 3704 → 3703 (offer `ReturnAllGoods`) | `ChoseReturn` |
+| Trader | `POST /api/me/quality-claims/{id}/propose-price-cut` `{ amount, note? }` | 3704 → 3707 (offer `PriceCutWholeInvoice`, `offerAmount` = amount) | `ProposedPriceCut` |
+| Trader | `POST /api/me/quality-claims/{id}/accept-offer` `{ note? }` | 3704 → 3703 (the Owner's suggestion as it stands; 400 `Offer` when there is none) | `AcceptedOffer` |
+| Trader | `POST /api/me/quality-claims/{id}/decline-offer` `{ note? }` | 3704 → 3705 | `Declined` |
+| Owner | `POST /api/quality-claims/{id}/approve-price-cut` `{ note?, rowVersion }` | 3707 → 3703 (the amount the trader asked for) | `ApprovedPriceCut` |
+| Owner | `POST /api/quality-claims/{id}/counter-offer` `{ offer?, priceCutAmount?, note?, rowVersion }` | 3707 → 3704 | `Countered` |
+
+- **Offer at acceptance.** `offer` is optional: none leaves the trader to choose; `ReturnAllGoods`, or `PriceCutWholeInvoice` with `priceCutAmount`, is a suggestion the trader may accept as it stands (the web's current accept form still works this way).
+- **Amounts.** A price cut, asked for or answered, is above 0, at most the invoice total and whole VND (400 MSG-GEN-01 `Price cut amount`). There is no limit on the number of rounds.
+- **Whose turn.** 3701 and 3707 wait for the Owner (they come first in the staff list; `counts.priceCutRequested` is new), 3704 waits for the trader. A move made out of turn answers 409 MSG-GEN-09 with the status that stands. The invoice takes no new claim while its claim is 3701, 3704 or 3707.
+- **History.** Both views of a claim carry `rounds: [{ sortOrder, step, byTrader, offer, amount, note, at }]`, the moves after the acceptance in order; `offer` and `offerAmount` of the claim are the offer that stands now.
+- **Notices.** The trader's move goes to the Owners as `QUALITY_CLAIM_TRADER_ANSWER` (MSG-CLAIM-07, params `customer_name`, `claim_code`, `invoice_code`, `step`, `offer`, `offer_amount`, `note`). The Owner's answer to a price cut goes to the trader as `QUALITY_CLAIM_COOPERATIVE_ANSWER` (MSG-CLAIM-08, params `cooperative_short_name`, `invoice_code`, `step`, `offer`, `offer_amount`, `note`), in the app only. The acceptance and the rejection still send MSG-CLAIM-02 by push and SMS; with no offer its `offer` param is null.
+- **Carrying it out.** Unchanged: once Accepted, the Owner records the return with `qualityClaimId` when the oysters are back (deciding for each line back for sale or thrown away), or the price adjustment (its amount defaults to the agreed `offerAmount`). Either moves the claim to Resolved.
+- **Money owed back (the Accountant's step).** `refund` is now optional on `POST /api/sales-invoices/{id}/sales-return` and `POST /api/sales-price-adjustments`. Without a `refund.method` nothing is paid back when the record is saved: the whole value lowers the customer debt (`refundPart` 0, `debtPart` the whole value), and what goes below zero is money the cooperative owes the trader. The Accountants are told (`CUSTOMER_MONEY_OWED_BACK`: MSG-CLAIM-05 for a return, MSG-SALE-18 for a price cut) and either keep it for the next invoices or pay it back by cash or transfer with the existing money paid back (DEBT-02.3, `PaidBack`); the Owner is told of that payment by `CUSTOMER_PAYMENT_TRANSACTION`. Sending `refund.method` still pays it back at once, as before.
+
+Migration `QualityClaimExchange`: the table `QualityClaimRounds`, the status `PRICE_CUT_REQUESTED` (3707) of `QUALITY_CLAIM`, the open-claim index and the claim check constraints that list it (an Offer made or Offer declined claim may have no offer now). Existing claims keep their status.
+
+## 1. What changed (30/11/2026)
 
 1. A sales return still takes the **whole** invoice (no partial return).
 2. The money of a return **and** of a claim price cut is shared in two parts:
@@ -21,9 +60,10 @@ Owner decisions of 30/11/2026. Read this and you can build the screens without r
 |---|---|---|
 | 3701 | Awaiting response | The Owner has not answered (the badge) |
 | 3702 | Rejected | The Owner rejected it (final) |
-| 3704 | Offer made | The Owner proposed a return or a price cut; the trader has not answered |
+| 3704 | Offer made | The Owner accepted (with a suggestion or none) or answered a price cut; the trader's turn |
+| 3707 | Price cut requested | The trader asked for a price cut of `offerAmount`; the Owner's turn (new, 01/12/2026) |
 | 3705 | Offer declined | The trader declined (final) |
-| 3703 | Accepted | The trader accepted; the Owner can now carry it out |
+| 3703 | Accepted | Both sides agreed (a return, or a price cut of `offerAmount`); the Owner can now carry it out |
 | 3706 | Resolved | A return or price adjustment that stands carries it out (new) |
 
 `Accepted` is not final any more: Resolved goes back to Accepted when the return or the price adjustment is cancelled. Compare `statusId`, never the text.

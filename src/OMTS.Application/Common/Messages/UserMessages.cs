@@ -1345,12 +1345,13 @@ public static class UserMessages
     };
 
     /// <summary>MSG-CLAIM-02 (CLAIM-02, BR-CLAIM-02): the response, to the trader account and the phone number of the profile. <paramref name="note"/> is the Owner's note, cut for SMS by the caller.</summary>
-    /// <param name="offer">The offer when accepted: <c>ReturnAllGoods</c> or <c>PriceCutWholeInvoice</c>; null when rejected.</param>
+    /// <param name="offer">The Owner's suggestion when accepted: <c>ReturnAllGoods</c> or <c>PriceCutWholeInvoice</c>; null when rejected, or accepted with the choice left to the trader (BF-05.1).</param>
     public static UserMessage QualityClaimResponse(
         string cooperativeShortName, string invoiceCode, bool accepted, string? offer, string? note, string? cooperativePhone, decimal? offerAmount = null)
     {
         var result = !accepted
             ? "not accepted"
+            : offer is null ? "accepted: choose a return of all the goods or ask for a price cut of the whole invoice in the app"
             : offer == "ReturnAllGoods" ? "accepted: the cooperative offers a return of all the goods" : offerAmount is { } cut ? $"accepted: the cooperative offers a price cut of {Vnd(cut)} VND on the whole invoice"
             : "accepted: the cooperative offers a price cut of the whole invoice";
         var callText = $"Please call {cooperativePhone ?? "the cooperative"}.";
@@ -1365,6 +1366,63 @@ public static class UserMessages
                 ["offer_amount"] = offerAmount,
                 ["note"] = note,
                 ["cooperative_phone"] = cooperativePhone,
+            },
+        };
+    }
+
+    /// <summary>MSG-CLAIM-07 (BF-05.1): the trader's move on an accepted claim, to the Cooperative Owners: a return chosen, a price cut asked for, the suggestion accepted, or declined.</summary>
+    public static UserMessage QualityClaimTraderAnswer(
+        string customerName, string claimCode, string invoiceCode, string step, string? offer, decimal? amount, string? note)
+    {
+        var cut = amount is { } value ? $"{Vnd(value)} VND" : "an amount";
+        var what = step switch
+        {
+            "ChoseReturn" => "chose to send all the goods back",
+            "ProposedPriceCut" => $"asks for a price cut of {cut} on the whole invoice",
+            "AcceptedOffer" => offer == "ReturnAllGoods" ? "accepted to send all the goods back" : $"accepted the price cut of {cut}",
+            _ => "declined the offer",
+        };
+        return new UserMessage(Claim07, $"{customerName} {what} on quality claim {claimCode} (invoice {invoiceCode}).{(note is null ? "" : " " + note)}")
+        {
+            Parameters = new Dictionary<string, object?>
+            {
+                ["customer_name"] = customerName,
+                ["claim_code"] = claimCode,
+                ["invoice_code"] = invoiceCode,
+                ["step"] = step,
+                ["offer"] = offer,
+                ["offer_amount"] = amount,
+                ["note"] = note,
+            },
+        };
+    }
+
+    /// <summary>
+    /// MSG-CLAIM-08 (BF-05.1): the Owner's answer to the price cut the trader asked for, to the trader account: approved, or answered with another amount, a return suggested, or none (the trader
+    /// chooses again).
+    /// </summary>
+    public static UserMessage QualityClaimCooperativeAnswer(
+        string cooperativeShortName, string invoiceCode, string step, string? offer, decimal? amount, string? note)
+    {
+        var cut = amount is { } value ? $"{Vnd(value)} VND" : "an amount";
+        var what = step == "ApprovedPriceCut"
+            ? $"agrees to the price cut of {cut} on the whole invoice"
+            : offer switch
+            {
+                "PriceCutWholeInvoice" => $"answers with a price cut of {cut} on the whole invoice",
+                "ReturnAllGoods" => "suggests a return of all the goods instead",
+                _ => "does not agree to that amount: choose a return or ask for another price cut",
+            };
+        return new UserMessage(Claim08, $"{cooperativeShortName} {what} for your quality claim on invoice {invoiceCode}.{(note is null ? "" : " " + note)}")
+        {
+            Parameters = new Dictionary<string, object?>
+            {
+                ["cooperative_short_name"] = cooperativeShortName,
+                ["invoice_code"] = invoiceCode,
+                ["step"] = step,
+                ["offer"] = offer,
+                ["offer_amount"] = amount,
+                ["note"] = note,
             },
         };
     }

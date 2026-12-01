@@ -90,6 +90,23 @@ public static class QualityClaimTestKit
     public static Task<HttpResponseMessage> DeclineOfferAsync(this HttpClient trader, Guid claimId, string? note = null) =>
         trader.PostAsJsonAsync($"/api/me/quality-claims/{claimId}/decline-offer", new { note });
 
+    /// <summary>BF-05.1: the Owner accepts and leaves the choice to the trader (no offer).</summary>
+    public static Task<HttpResponseMessage> AcceptLeavingChoiceAsync(this HttpClient owner, Guid claimId, string? rowVersion, string? note = null) =>
+        owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/accept", new { note, rowVersion });
+
+    public static Task<HttpResponseMessage> ChooseReturnAsync(this HttpClient trader, Guid claimId, string? note = null) =>
+        trader.PostAsJsonAsync($"/api/me/quality-claims/{claimId}/choose-return", new { note });
+
+    public static Task<HttpResponseMessage> ProposePriceCutAsync(this HttpClient trader, Guid claimId, decimal? amount, string? note = null) =>
+        trader.PostAsJsonAsync($"/api/me/quality-claims/{claimId}/propose-price-cut", new { amount, note });
+
+    public static Task<HttpResponseMessage> ApprovePriceCutAsync(this HttpClient owner, Guid claimId, string? rowVersion, string? note = null) =>
+        owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/approve-price-cut", new { note, rowVersion });
+
+    /// <summary>The Owner answers a price cut with another offer: a price cut of <paramref name="priceCutAmount"/>, a return, or none (<paramref name="offer"/> null).</summary>
+    public static Task<HttpResponseMessage> CounterOfferAsync(this HttpClient owner, Guid claimId, string? rowVersion, string? offer, decimal? priceCutAmount = null, string? note = null) =>
+        owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/counter-offer", new { offer, priceCutAmount, note, rowVersion });
+
     public static Task<HttpResponseMessage> RejectClaimAsync(this HttpClient owner, Guid claimId, string? rowVersion, string? note = "Not a quality problem") =>
         owner.PostAsJsonAsync($"/api/quality-claims/{claimId}/reject", new { note, rowVersion });
 

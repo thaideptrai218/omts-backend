@@ -56,6 +56,8 @@ public class QualityClaimResolutionTests
 
         public Task<bool> HasAwaitingAsync(Guid invoiceId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public void AddRound(QualityClaimRound round) => throw new NotSupportedException();
+
         public Task<QualityClaim?> GetAwaitingForUpdateAsync(Guid invoiceId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<QualityClaim?> GetForEditAsync(Guid claimId, CancellationToken cancellationToken) => Task.FromResult(claims.FirstOrDefault(c => c.Id == claimId));

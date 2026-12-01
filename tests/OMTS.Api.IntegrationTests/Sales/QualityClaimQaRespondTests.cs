@@ -205,13 +205,14 @@ public class QualityClaimQaRespondTests
     }
 
     [Fact]
-    public async Task The_offer_named_in_another_case_or_as_its_number_is_the_same_offer_and_a_null_offer_is_missing()
+    public async Task The_offer_named_in_another_case_or_as_its_number_is_the_same_offer_and_an_unknown_one_is_refused()
     {
         using var api = new QualityClaimApiFactory();
         var c = await api.QaClaimedAsync();
 
-        var none = await c.Owner.PostAsJsonRawAsync($"/api/quality-claims/{c.Id}/accept", $$$"""{"offer":null,"rowVersion":"{{{c.RowVersion}}}"}""");
-        Assert.Equal(["Offer"], await none.InvalidFieldsAsync());
+        // A null offer leaves the choice to the trader (BF-05.1); an unknown number is not an offer.
+        var unknown = await c.Owner.PostAsJsonRawAsync($"/api/quality-claims/{c.Id}/accept", $$$"""{"offer":7,"rowVersion":"{{{c.RowVersion}}}"}""");
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
 
         var lowercase = await (await c.Owner.PostAsJsonRawAsync($"/api/quality-claims/{c.Id}/accept", $$$"""{"offer":"pricecutwholeinvoice","priceCutAmount":30000,"rowVersion":"{{{c.RowVersion}}}"}""")).ReadAsync(HttpStatusCode.OK);
         Assert.Equal(QualityClaimOffer.PriceCutWholeInvoice, lowercase.ReadOffer());

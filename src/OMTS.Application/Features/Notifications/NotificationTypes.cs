@@ -134,6 +134,12 @@ public static class NotificationTypes
     /// <summary>MSG-CLAIM-02, the response to a quality claim, to the trader account (BR-CLAIM-02); also sent by SMS or Zalo OA.</summary>
     public const string QualityClaimResponse = "QUALITY_CLAIM_RESPONSE";
 
+    /// <summary>MSG-CLAIM-07, the trader's move on an accepted claim (a return chosen, a price cut asked for, agreed or declined), to the Cooperative Owner (BF-05.1); not mandatory.</summary>
+    public const string QualityClaimTraderAnswer = "QUALITY_CLAIM_TRADER_ANSWER";
+
+    /// <summary>MSG-CLAIM-08, the Owner's answer to the price cut the trader asked for, to the trader account (BF-05.1); in the app only, the SMS went with the acceptance.</summary>
+    public const string QualityClaimCooperativeAnswer = "QUALITY_CLAIM_COOPERATIVE_ANSWER";
+
     /// <summary>MSG-PLAN-05, a harvest plan handed to the Zone Managers of its zone, or to the Owners when the zone has none; not mandatory.</summary>
     public const string HarvestPlanAssigned = "HARVEST_PLAN_ASSIGNED";
 
@@ -259,6 +265,9 @@ public static class NotificationTypes
         new(QualityClaimNew, "New quality claim", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
         // Opens the claim (CLAIM-02 response), for the trader the claim belongs to now.
         new(QualityClaimResponse, "Response to your quality claim", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
+        // BF-05.1: open the claim; the trader's move goes to the Owner, the Owner's answer to a price cut to the trader.
+        new(QualityClaimTraderAnswer, "Trader answer on a quality claim", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
+        new(QualityClaimCooperativeAnswer, "Cooperative answer on your quality claim", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
         // Opens the invoice (SALE-09), which shows the return.
         new(SalesReturnRecorded, "New sales return", Default, [CooperativeOwner],
             NotificationOpenAccess.InZone(PermissionFunctions.SalesInvoices, PermissionAction.View)),

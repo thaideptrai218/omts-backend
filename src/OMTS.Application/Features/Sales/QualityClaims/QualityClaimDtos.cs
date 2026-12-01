@@ -8,13 +8,26 @@ namespace OMTS.Application.Features.Sales.QualityClaims;
 public sealed record SubmitQualityClaim(string? Description, bool OtherFilePart = false);
 
 /// <summary>
-/// CLAIM-02.0: the Owner proposes an offer, with a note if needed. <paramref name="PriceCutAmount"/> is the amount of a price cut (its own field, PM answer 12/11): required, above 0 and at most the
-/// invoice total, when the offer is <c>PriceCutWholeInvoice</c>; it must be empty for a return. The trader then accepts or declines.
+/// CLAIM-02.0: the Owner accepts the claim, with a note if needed; also the Owner's answer to a price cut the trader asked for (BF-05.1). <paramref name="Offer"/> is optional: none leaves the
+/// trader to choose a return or ask for a price cut, one is a suggestion the trader may accept as it stands. <paramref name="PriceCutAmount"/> is the amount of a price cut (its own field, PM answer
+/// 12/11): required, above 0, at most the invoice total and whole VND when the offer is <c>PriceCutWholeInvoice</c>; it must be empty otherwise.
 /// </summary>
 public sealed record AcceptQualityClaim(QualityClaimOffer? Offer, string? Note, string? RowVersion, decimal? PriceCutAmount = null);
 
-/// <summary>The trader accepts or declines the offer; the note is optional.</summary>
+/// <summary>The trader accepts or declines the offer, or chooses a return; the note is optional.</summary>
 public sealed record AnswerQualityClaimOffer(string? Note);
+
+/// <summary>BF-05.1: the trader asks for a price cut of the whole invoice: <paramref name="Amount"/> above 0, at most the invoice total, whole VND; the note is optional.</summary>
+public sealed record ProposeQualityClaimPriceCut(decimal? Amount, string? Note);
+
+/// <summary>BF-05.1: the Owner agrees to the price cut the trader asked for; the note is optional.</summary>
+public sealed record ApproveQualityClaimPriceCut(string? Note, string? RowVersion);
+
+/// <summary>One move of the exchange after the acceptance (BF-05.1), in order.</summary>
+/// <param name="ByTrader">The trader made it; otherwise the Cooperative Owner.</param>
+/// <param name="Offer">The offer the move put forward or agreed to; null when the Owner left the choice to the trader.</param>
+/// <param name="Amount">The amount of a price cut.</param>
+public sealed record QualityClaimRoundView(int SortOrder, QualityClaimStep Step, bool ByTrader, QualityClaimOffer? Offer, decimal? Amount, string? Note, DateTimeOffset At);
 
 /// <summary>CLAIM-02.1: the note gives the reason.</summary>
 public sealed record RejectQualityClaim(string? Note, string? RowVersion);
@@ -63,15 +76,17 @@ public sealed record QualityClaimSendingView(string Channel, string? PhoneNumber
 /// <param name="Message">MSG-GEN-05 in the answer to a response (CLAIM-02 step 5); null when the claim is only read.</param>
 /// <param name="MessageCode">The code of <paramref name="Message"/>.</param>
 /// <param name="Resolution">The sales return or price adjustment that carried the accepted offer out (code, amount, debt part, refund part, voucher code); null until the claim is Resolved.</param>
+/// <param name="Rounds">The moves after the acceptance, in order (BF-05.1).</param>
 public sealed record QualityClaimView(
     Guid Id, string Code, DateTimeOffset SentAt, int StatusId, string Status, string Description, IReadOnlyList<QualityClaimPhotoView> Photos, QualityClaimOffer? Offer, decimal? OfferAmount,
     QualityClaimResponseView? Response, QualityClaimAnswerView? Answer, QualityClaimCustomerView Customer, QualityClaimInvoiceView Invoice, IReadOnlyList<QualityClaimSendingView> Sendings, string RowVersion,
-    string? Message = null, string? MessageCode = null, QualityClaimResolutionRow? Resolution = null);
+    string? Message = null, string? MessageCode = null, QualityClaimResolutionRow? Resolution = null, IReadOnlyList<QualityClaimRoundView>? Rounds = null);
 
-/// <summary>A claim as its trader reads it: no profile or zone data, no prices, no sendings, no row version.</summary>
+/// <summary>A claim as its trader reads it: no profile or zone data, no prices, no sendings, no row version; with the moves after the acceptance (<paramref name="Rounds"/>).</summary>
 public sealed record TraderQualityClaimView(
     Guid Id, string Code, DateTimeOffset SentAt, int StatusId, string Status, string Description, IReadOnlyList<QualityClaimPhotoView> Photos, QualityClaimOffer? Offer, decimal? OfferAmount,
-    QualityClaimResponseView? Response, QualityClaimAnswerView? Answer, QualityClaimInvoiceRef Invoice, DateOnly InvoiceDate, decimal InvoiceTotal, IReadOnlyList<QualityClaimInvoiceLineView> Lines);
+    QualityClaimResponseView? Response, QualityClaimAnswerView? Answer, QualityClaimInvoiceRef Invoice, DateOnly InvoiceDate, decimal InvoiceTotal, IReadOnlyList<QualityClaimInvoiceLineView> Lines,
+    IReadOnlyList<QualityClaimRoundView>? Rounds = null);
 
 /// <summary>A sent claim with MSG-GEN-05 (CLAIM-01 step 5).</summary>
 public sealed record QualityClaimSaved(TraderQualityClaimView Claim, string Message, string MessageCode);

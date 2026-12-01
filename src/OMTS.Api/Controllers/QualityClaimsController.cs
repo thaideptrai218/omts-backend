@@ -10,7 +10,8 @@ using OMTS.Application.Features.Sales.QualityClaims;
 namespace OMTS.Api.Controllers;
 
 /// <summary>
-/// CLAIM-02 (SCR-CLAIM-02): the Cooperative Owner responds; Zone Managers only view, the claims of invoices in their zones (§I.4.4 R, PM question). The Accountant has no right here.
+/// CLAIM-02 (SCR-CLAIM-02): the Cooperative Owner responds, and answers the price cuts the trader asks for (BF-05.1); Zone Managers only view, the claims of invoices in their zones (§I.4.4 R, PM
+/// question). The Accountant has no right here.
 /// </summary>
 [ApiController]
 [Route("api/quality-claims")]
@@ -18,7 +19,8 @@ namespace OMTS.Api.Controllers;
 public sealed class QualityClaimsController(QualityClaimReadService reads, QualityClaimResponseService responses) : ControllerBase
 {
     /// <summary>
-    /// Those Awaiting response first, then newest first; <c>statusId</c> filters by status (3701 Awaiting response, 3702 Rejected, 3703 Accepted, 3704 Offer made, 3705 Offer declined, 3706 Resolved). The page also
+    /// Those waiting for the Owner first (Awaiting response, Price cut requested), then newest first; <c>statusId</c> filters by status (3701 Awaiting response, 3702 Rejected, 3703 Accepted, 3704 Offer made,
+    /// 3705 Offer declined, 3706 Resolved, 3707 Price cut requested). The page also
     /// carries <c>counts</c>: how many claims of the caller's zones stand in each status, whatever the filter (<c>awaitingResponse</c> is the badge).
     /// </summary>
     [HttpGet]
@@ -41,8 +43,9 @@ public sealed class QualityClaimsController(QualityClaimReadService reads, Quali
         (await reads.GetAsync(id, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// Proposes an <c>offer</c> (<c>ReturnAllGoods</c> or <c>PriceCutWholeInvoice</c> with its <c>priceCutAmount</c>, above 0 and at most the invoice total), an optional <c>note</c> and <c>rowVersion</c>; the claim is then
-    /// Offer made and the trader accepts or declines it. Changes nothing on the invoice or the debt; push and SMS to the trader.
+    /// Accepts the claim with an optional <c>note</c> and <c>rowVersion</c>; the claim is then Offer made and the trader chooses a return or asks for a price cut (BF-05.1). An <c>offer</c> is optional:
+    /// <c>ReturnAllGoods</c>, or <c>PriceCutWholeInvoice</c> with its <c>priceCutAmount</c> (above 0, at most the invoice total, whole VND), is a suggestion the trader may accept as it stands. Changes nothing
+    /// on the invoice or the debt; push and SMS to the trader.
     /// </summary>
     [HttpPost("{id:guid}/accept")]
     [RequireCooperativeOwner]
@@ -56,4 +59,24 @@ public sealed class QualityClaimsController(QualityClaimReadService reads, Quali
     [ProducesResponseType<QualityClaimView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Reject(Guid id, RejectQualityClaim request, CancellationToken cancellationToken) =>
         (await responses.RejectAsync(id, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// BF-05.1: agrees to the price cut the trader asked for (Price cut requested → Accepted), with an optional <c>note</c> and <c>rowVersion</c>; the price adjustment (SALE-07) then records it. 409 MSG-GEN-09
+    /// when the claim does not wait for the Owner's answer to a price cut, MSG-CLAIM-03 when the invoice was cancelled or returned; push to the trader (MSG-CLAIM-08).
+    /// </summary>
+    [HttpPost("{id:guid}/approve-price-cut")]
+    [RequireCooperativeOwner]
+    [ProducesResponseType<QualityClaimView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ApprovePriceCut(Guid id, ApproveQualityClaimPriceCut request, CancellationToken cancellationToken) =>
+        (await responses.ApprovePriceCutAsync(id, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// BF-05.1: does not agree to the price cut the trader asked for and answers with the fields of an acceptance: another <c>offer</c> (a price cut with its <c>priceCutAmount</c>, or a return) or none,
+    /// an optional <c>note</c> and <c>rowVersion</c>. The claim is Offer made again and the trader chooses; push to the trader (MSG-CLAIM-08).
+    /// </summary>
+    [HttpPost("{id:guid}/counter-offer")]
+    [RequireCooperativeOwner]
+    [ProducesResponseType<QualityClaimView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CounterOffer(Guid id, AcceptQualityClaim request, CancellationToken cancellationToken) =>
+        (await responses.CounterAsync(id, request, cancellationToken)).ToActionResult(Ok);
 }

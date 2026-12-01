@@ -20,10 +20,10 @@ internal sealed class QualityClaimConfiguration : IEntityTypeConfiguration<Quali
         builder.Property(x => x.OfferAmount).HasPrecision(18, 0);
         builder.Property(x => x.AnswerNote).HasMaxLength(Lengths.Reason);
 
-        // BR-CLAIM-01: at most one open claim per invoice, Awaiting response or with an offer the trader has not answered; a finished claim does not stop a new one.
+        // BR-CLAIM-01: at most one open claim per invoice, Awaiting response or still in the exchange that follows the acceptance (BF-05.1); a finished claim does not stop a new one.
         builder.HasIndex(x => x.InvoiceId, "UX_QualityClaims_Invoice_Awaiting")
             .IsUnique()
-            .HasFilter($"[StatusId] IN ({StatusIds.QualityClaim.AwaitingResponse}, {StatusIds.QualityClaim.OfferMade})");
+            .HasFilter($"[StatusId] IN ({StatusIds.QualityClaim.AwaitingResponse}, {StatusIds.QualityClaim.OfferMade}, {StatusIds.QualityClaim.PriceCutRequested})");
         builder.HasIndex(x => new { x.CustomerId, x.SentAt });
         builder.HasIndex(x => new { x.StatusId, x.SentAt });
         // The after-sale report reads the claims sent in a period, whatever their status or customer.
@@ -31,16 +31,37 @@ internal sealed class QualityClaimConfiguration : IEntityTypeConfiguration<Quali
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_QualityClaim_Rejected_Has_Note", $"[StatusId] <> {StatusIds.QualityClaim.Rejected} OR [ResponseNote] IS NOT NULL");
+            // An accepted claim may wait for the trader without a suggestion (Offer made) and end without one (Offer declined); what is agreed, carried out or asked for has one.
             t.HasCheckConstraint(
                 "CK_QualityClaim_Offered_Has_Offer",
-                $"[StatusId] NOT IN ({StatusIds.QualityClaim.OfferMade}, {StatusIds.QualityClaim.Accepted}, {StatusIds.QualityClaim.OfferDeclined}, {StatusIds.QualityClaim.Resolved}) OR [Offer] IS NOT NULL");
+                $"[StatusId] NOT IN ({StatusIds.QualityClaim.Accepted}, {StatusIds.QualityClaim.Resolved}, {StatusIds.QualityClaim.PriceCutRequested}) OR [Offer] IS NOT NULL");
+            t.HasCheckConstraint("CK_QualityClaim_PriceCutRequested_Has_Amount", $"[StatusId] <> {StatusIds.QualityClaim.PriceCutRequested} OR [OfferAmount] IS NOT NULL");
             t.HasCheckConstraint("CK_QualityClaim_OfferAmount", "[OfferAmount] IS NULL OR [OfferAmount] > 0");
             t.HasCheckConstraint(
                 "CK_QualityClaim_Answered_By_Trader",
-                $"[StatusId] NOT IN ({StatusIds.QualityClaim.Accepted}, {StatusIds.QualityClaim.OfferDeclined}, {StatusIds.QualityClaim.Resolved}) OR [AnsweredAt] IS NOT NULL");
+                $"[StatusId] NOT IN ({StatusIds.QualityClaim.Accepted}, {StatusIds.QualityClaim.OfferDeclined}, {StatusIds.QualityClaim.Resolved}, {StatusIds.QualityClaim.PriceCutRequested}) OR [AnsweredAt] IS NOT NULL");
             t.HasCheckConstraint(
                 "CK_QualityClaim_Answered_Has_Response",
                 $"[StatusId] = {StatusIds.QualityClaim.AwaitingResponse} OR ([RespondedAt] IS NOT NULL AND [RespondedByAccountId] IS NOT NULL)");
+        });
+    }
+}
+
+internal sealed class QualityClaimRoundConfiguration : IEntityTypeConfiguration<QualityClaimRound>
+{
+    public void Configure(EntityTypeBuilder<QualityClaimRound> builder)
+    {
+        builder.HasOne(x => x.Claim).WithMany(c => c.Rounds).HasForeignKey(x => x.ClaimId);
+        builder.ReferencesAccount(nameof(QualityClaimRound.AccountId));
+        builder.Property(x => x.Amount).HasPrecision(18, 0);
+        builder.Property(x => x.Note).HasMaxLength(Lengths.Reason);
+
+        // The moves of a claim in order, each once.
+        builder.HasIndex(x => new { x.ClaimId, x.SortOrder }).IsUnique();
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_QualityClaimRound_SortOrder", "[SortOrder] >= 1");
+            t.HasCheckConstraint("CK_QualityClaimRound_Amount", "[Amount] IS NULL OR [Amount] > 0");
         });
     }
 }
