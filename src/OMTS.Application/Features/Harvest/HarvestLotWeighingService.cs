@@ -19,12 +19,14 @@ namespace OMTS.Application.Features.Harvest;
 /// its cages (or the kg of the lot the sum of every cage, when it has no lines), they replace the estimate for every figure, and the lot becomes for sale (Awaiting weighing to Open). A Zone Manager of the
 /// lot's zone, any of them and not only who recorded it, or the Cooperative Owner; never an Accountant (§I.4.4). A lot that is Open or Reopened is completed again the same way after a cage was corrected:
 /// the Harvest rows of the product ledger are undone and written at the new kg, and nothing else on the ledger changes. The weighing is audited with its before and after values; the days before automatic
-/// close count from the day of the latest weighing of a lot that was never reopened. The crew is not checked out by a weighing.
+/// close count from the day of the latest weighing of a lot that was never reopened. The crew is not checked out by a weighing. A lot whose orders come from a purchase request the Owner has not
+/// accepted yet is not weighed (<see cref="HarvestLotRequestGuard"/>).
 /// </summary>
 public sealed class HarvestLotWeighingService(
     IHarvestLotRepository lots,
     HarvestLotProductLineService productLines,
     HarvestLotViews views,
+    HarvestLotRequestGuard requests,
     ZoneAccessGuard zoneAccess,
     DocumentStampPolicy stamp,
     RowVersionGuard rowVersions,
@@ -55,6 +57,11 @@ public sealed class HarvestLotWeighingService(
         if (lot.StatusId is not (StatusIds.HarvestLot.AwaitingWeighing or StatusIds.HarvestLot.Open or StatusIds.HarvestLot.Reopened))
         {
             return AppError.Conflict(UserMessages.WrongStatus($"Harvest lot {lot.LotCode}", statusCatalog.DisplayNameOf(lot.StatusId)));
+        }
+
+        if (await requests.EnsureAcceptedAsync(lot, cancellationToken) is { } notAccepted)
+        {
+            return notAccepted;
         }
 
         var now = timeProvider.GetUtcNow();
