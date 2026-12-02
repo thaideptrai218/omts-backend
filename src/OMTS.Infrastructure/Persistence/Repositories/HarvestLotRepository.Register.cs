@@ -93,6 +93,11 @@ internal sealed partial class HarvestLotRepository
             && (filter.Weighed == null || (l.WeighedKg != null) == filter.Weighed)
             && (filter.CloseReason == null || l.CloseReason == filter.CloseReason)
             && (filter.HasPlan == null || (l.HarvestPlanLineId != null) == filter.HasPlan)
+            // A report waits while a cage of it has no answer, unless the trader agreed to the weighing after all (HarvestLot.IsWeighingAgreed).
+            && (filter.Disputed == null
+                || (l.StatusId != StatusIds.HarvestLot.Closed
+                    && l.CageDisputes.Any(d => d.AnsweredAt == null)
+                    && !(l.WeighingAgreedAt != null && l.WeighingAgreedKg == l.WeighedKg && l.WeighingAgreedFor == l.WeighedAt)) == filter.Disputed)
             && (string.IsNullOrEmpty(search) || l.LotCode.Contains(search) || (l.HarvestPlanLine != null && l.HarvestPlanLine.Plan.Code.Contains(search))));
     }
 

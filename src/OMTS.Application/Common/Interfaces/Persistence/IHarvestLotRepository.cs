@@ -12,8 +12,10 @@ namespace OMTS.Application.Common.Interfaces.Persistence;
 /// <param name="CloseReason">Closed lots with this reason.</param>
 /// <param name="HasPlan">True: lots recorded from a harvest plan; false: lots outside a plan.</param>
 /// <param name="Search">Text in the lot code or the code of its harvest plan.</param>
+/// <param name="Disputed">True: lots not Closed whose trader reported wrong cages that wait for the cooperative (<see cref="LotWeighingStage.AwaitingCooperative"/>); false: the others.</param>
 public sealed record HarvestLotFilter(
-    DateOnly? From, DateOnly? To, Guid? ZoneId, IReadOnlySet<Guid>? ZoneIds, Guid? RaftId, Guid? ProductId, int? StatusId, bool? Weighed, HarvestLotCloseReason? CloseReason, bool? HasPlan, string? Search);
+    DateOnly? From, DateOnly? To, Guid? ZoneId, IReadOnlySet<Guid>? ZoneIds, Guid? RaftId, Guid? ProductId, int? StatusId, bool? Weighed, HarvestLotCloseReason? CloseReason, bool? HasPlan, string? Search,
+    bool? Disputed = null);
 
 /// <summary>A lot of the list with the names the list shows; the figures come from the sales side.</summary>
 public sealed record HarvestLotListRow(
@@ -174,4 +176,7 @@ public interface IHarvestLotRepository
     /// with the product lines and the cages of both sides, the latest harvest first.
     /// </summary>
     Task<IReadOnlyList<HarvestLot>> ListOfTraderAsync(Guid traderAccountId, CancellationToken cancellationToken);
+
+    /// <summary>The lots with what the stage of their weighing is worked out from: the product lines, the cooperative's cages and the reported cages. Read only.</summary>
+    Task<IReadOnlyList<HarvestLot>> ListForWeighingStageAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken);
 }
