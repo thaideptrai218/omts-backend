@@ -38,6 +38,10 @@ public class EmployeeRequest : AuditableEntity, IHasStatus
     public Guid? ReviewedByAccountId { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }
 
+    /// <summary>The refused scan of an attendance code this request answers (a missed check-in or check-out sent from the scan result); approving it keeps that scan as the evidence of the time.</summary>
+    public Guid? ScanAttemptId { get; set; }
+    public AttendanceScanAttempt? ScanAttempt { get; set; }
+
     /// <summary>Chosen by the client for one submit, so a retry of the same one returns the request already saved.</summary>
     public Guid? ClientOperationId { get; set; }
 }

@@ -5,6 +5,7 @@ using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Entities.Labor;
 
 namespace OMTS.Application.Features.Labor.AttendanceSheet;
@@ -18,6 +19,8 @@ public sealed class AttendanceSheetQueryService(
     IAttendanceSheetRepository sheet,
     IAttendanceRepository attendances,
     IAttendanceSettingsRepository settings,
+    IAttendanceSessionRepository scans,
+    IAccountRepository accounts,
     IAuditEventQuery auditEvents,
     SheetAccess access,
     ZoneAccessGuard zones,
@@ -27,7 +30,7 @@ public sealed class AttendanceSheetQueryService(
     public const int MaxDays = 62;
 
     public async Task<Result<AttendanceSheetView>> SheetAsync(
-        DateOnly? from, DateOnly? to, IReadOnlyCollection<Guid>? zoneIds, string? search, CancellationToken cancellationToken)
+        DateOnly? from, DateOnly? to, IReadOnlyCollection<Guid>? zoneIds, string? search, bool suspiciousOnly, CancellationToken cancellationToken)
     {
         if (from is null || to is null || to < from || to.Value.DayNumber - from.Value.DayNumber >= MaxDays)
         {
@@ -62,8 +65,14 @@ public sealed class AttendanceSheetQueryService(
             await sheet.ListConfirmedMembersAsync(ids, from.Value, to.Value, cancellationToken),
             await sheet.ListAbsencesAsync(ids, from.Value, to.Value, cancellationToken),
             await sheet.ListApprovedLeaveAsync(ids, from.Value, to.Value, cancellationToken),
-            await settings.ListAsync(cancellationToken));
+            await settings.ListAsync(cancellationToken),
+            await AttendanceEvidenceIndex.LoadAsync(scans, accounts, ids, from.Value, to.Value, cancellationToken));
         var employees = AttendanceSheetBuilder.Build(data, from.Value, to.Value, timeProvider.GetUtcNow());
+        if (suspiciousOnly)
+        {
+            employees = employees.Where(e => e.Days.Any(d => d.Cards.Any(c => c.Suspicious))).ToList();
+        }
+
         var awaiting = await sheet.CountAwaitingRequestsAsync(zoneList, cancellationToken);
         return new AttendanceSheetView(from.Value, to.Value, employees, awaiting);
     }

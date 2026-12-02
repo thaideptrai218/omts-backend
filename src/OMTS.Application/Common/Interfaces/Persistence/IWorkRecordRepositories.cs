@@ -59,6 +59,9 @@ public interface IEmployeeRequestRepository
     /// <summary>The request of the employee sent with this client operation id, if any.</summary>
     Task<EmployeeRequest?> FindByClientOperationAsync(Guid employeeId, Guid clientOperationId, CancellationToken cancellationToken);
 
+    /// <summary>The request that answers the refused scan and was not cancelled, if any, untracked.</summary>
+    Task<EmployeeRequest?> FindByScanAttemptAsync(Guid scanAttemptId, CancellationToken cancellationToken);
+
     /// <summary>A request of the employee Awaiting review of this type whose days overlap <paramref name="from"/>…<paramref name="to"/>, if any.</summary>
     Task<EmployeeRequest?> FindAwaitingAsync(Guid employeeId, Domain.Enums.EmployeeRequestType type, DateOnly from, DateOnly to, CancellationToken cancellationToken);
 

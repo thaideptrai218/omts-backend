@@ -4,6 +4,7 @@ using OMTS.Api.Common;
 using OMTS.Api.Filters;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
+using OMTS.Application.Features.Labor.Work;
 using OMTS.Application.Features.WorkDayPlans;
 
 namespace OMTS.Api.Controllers.Workforce;
@@ -17,12 +18,13 @@ namespace OMTS.Api.Controllers.Workforce;
 [Authorize]
 [Route("api/work-day-plans")]
 public sealed class WorkDayPlanManagementController(
-    WorkDayPlanCrudService plans, WorkDayPlanStaffingService staffing, WorkDayPlanOutsiderService outsiders, WorkDayPlanAttendanceService attendance) : ControllerBase
+    WorkDayPlanCrudService plans, WorkDayPlanStaffingService staffing, WorkDayPlanOutsiderService outsiders, WorkDayPlanAttendanceService attendance,
+    EmployeeRequestService employeeRequests) : ControllerBase
 {
     /// <summary>
-    /// Điểm danh (owner decision of 29/11/2026): a QR code for the check-in (<c>action=CheckIn</c>) or the check-out (<c>action=CheckOut</c>) of the plan, for its people to
-    /// scan in the employee app. The person in charge of the plan or the Owner, on the day of a plan locked ("Đã chốt") or In progress (409 PLAN_NOT_LOCKED before); the code works 30 seconds, so the app asks for the
-    /// next one before <c>expiresAt</c>.
+    /// Điểm danh: a QR code for the open session of the plan for the check-in (<c>action=CheckIn</c>) or the check-out (<c>action=CheckOut</c>), for its people to scan in the Mini App. The person in charge of the
+    /// plan or the Owner, on the day of a plan locked ("Đã chốt") or In progress (409 PLAN_NOT_LOCKED before); 409 NO_OPEN_SESSION until a session is opened, SESSION_CLOSED once it ended. The code works 30 seconds,
+    /// so the app asks for the next one before <c>expiresAt</c>.
     /// </summary>
     [HttpGet("{id:guid}/attendance-code")]
     [ProducesResponseType<PlanAttendanceCodeView>(StatusCodes.Status200OK)]
@@ -30,25 +32,61 @@ public sealed class WorkDayPlanManagementController(
         (await attendance.IssueCodeAsync(id, action, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// Điểm danh from the Mini App (owner decision of 29/11/2026): the caller, whose account is linked to an employee profile, scanned the QR code the person in charge of a
-    /// plan showed; the check-in or check-out it stands for is recorded for the caller. Body: <c>code</c>. The employee app sends the same to <c>POST api/me/attendance-scans</c>.
+    /// Opens the attendance session of the plan for <c>action</c> (<c>CheckIn</c> or <c>CheckOut</c>), with the position of the person who opens it: <c>zaloAccessToken</c> and <c>locationToken</c> from the Mini App
+    /// (exchanged on the server) or <c>browserLocation</c> { lat, lng, accuracy } from the web. Answers the session and its first code. 409 LOCATION_REQUIRED without a position, SESSION_ALREADY_OPEN when one is open.
+    /// </summary>
+    [HttpPost("{id:guid}/attendance-sessions")]
+    [ProducesResponseType<AttendanceSessionOpened>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> OpenAttendanceSession(Guid id, OpenAttendanceSessionRequest request, CancellationToken cancellationToken) =>
+        (await attendance.OpenSessionAsync(id, request, cancellationToken)).ToActionResult(r => StatusCode(StatusCodes.Status201Created, r));
+
+    /// <summary>The open session of the plan for <c>action</c> with who scanned and the refused scans, to poll while the code is on the screen; 404 when none is open.</summary>
+    [HttpGet("{id:guid}/attendance-sessions/current")]
+    [ProducesResponseType<AttendanceSessionLive>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CurrentAttendanceSession(Guid id, string? action, CancellationToken cancellationToken) =>
+        (await attendance.GetSessionAsync(id, action, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>Lengthens the session by the session minutes of the settings (default 15).</summary>
+    [HttpPost("{id:guid}/attendance-sessions/{sessionId:guid}/extend")]
+    [ProducesResponseType<AttendanceSessionView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExtendAttendanceSession(Guid id, Guid sessionId, CancellationToken cancellationToken) =>
+        (await attendance.ExtendSessionAsync(id, sessionId, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>Closes the session at once; its codes stop working.</summary>
+    [HttpPost("{id:guid}/attendance-sessions/{sessionId:guid}/close")]
+    [ProducesResponseType<AttendanceSessionView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CloseAttendanceSession(Guid id, Guid sessionId, CancellationToken cancellationToken) =>
+        (await attendance.CloseSessionAsync(id, sessionId, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Điểm danh from the Mini App: the caller, whose account is linked to an employee profile, scanned the QR code the person in charge of a plan showed; the check-in or check-out it stands for is
+    /// recorded for the caller. Body: <c>code</c>, <c>zaloAccessToken</c>, <c>locationToken</c>, <c>deviceId</c>. The employee app sends the same to <c>POST api/me/attendance-scans</c>.
     /// </summary>
     [HttpPost("attendance-scans")]
     [ProducesResponseType<PlanAttendanceScanned>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ScanAttendance(ScanPlanAttendance request, CancellationToken cancellationToken) =>
         (await attendance.ScanAsync(request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>The person in charge records the check-in of a confirmed person of the plan by hand (for one who cannot scan); answers the plan.</summary>
+    /// <summary>
+    /// The request for a missed check-in or check-out the Mini App sends from a refused scan when it signed in with an account linked to an employee profile (no employee app token): the same body and answer as
+    /// <c>POST api/me/leave-requests</c> (<c>type</c>, <c>day</c>, <c>requestedTime</c>, <c>reason</c>, <c>clientOperationId</c>, <c>scanAttemptId</c> of the refusal). 403 for an account with no profile.
+    /// </summary>
+    [HttpPost("attendance-requests")]
+    [ProducesResponseType<EmployeeRequestView>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> SubmitAttendanceRequest(SubmitEmployeeRequest request, CancellationToken cancellationToken) =>
+        (await employeeRequests.SubmitAsync(request, cancellationToken)).ToActionResult(r => StatusCode(StatusCodes.Status201Created, r));
+
+    /// <summary>The person in charge records the check-in of a confirmed person of the plan by hand (for one who cannot scan); optional body <c>reason</c>, required after a refused scan of the person; answers the plan.</summary>
     [HttpPost("{id:guid}/members/{memberId:guid}/check-in")]
     [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> MemberCheckIn(Guid id, Guid memberId, CancellationToken cancellationToken) =>
-        (await attendance.RecordForMemberAsync(id, memberId, isCheckIn: true, cancellationToken)).ToActionResult(Ok);
+    public async Task<IActionResult> MemberCheckIn(Guid id, Guid memberId, [FromBody] RecordMemberAttendanceRequest? request, CancellationToken cancellationToken) =>
+        (await attendance.RecordForMemberAsync(id, memberId, isCheckIn: true, request?.Reason, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>The person in charge records the check-out of a confirmed person of the plan by hand; answers the plan.</summary>
+    /// <summary>The person in charge records the check-out of a confirmed person of the plan by hand; optional body <c>reason</c>, required after a refused scan of the person; answers the plan.</summary>
     [HttpPost("{id:guid}/members/{memberId:guid}/check-out")]
     [ProducesResponseType<WorkDayPlanItem>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> MemberCheckOut(Guid id, Guid memberId, CancellationToken cancellationToken) =>
-        (await attendance.RecordForMemberAsync(id, memberId, isCheckIn: false, cancellationToken)).ToActionResult(Ok);
+    public async Task<IActionResult> MemberCheckOut(Guid id, Guid memberId, [FromBody] RecordMemberAttendanceRequest? request, CancellationToken cancellationToken) =>
+        (await attendance.RecordForMemberAsync(id, memberId, isCheckIn: false, request?.Reason, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
     /// The plans of the days <c>from</c> to <c>to</c> (at most 62 days) in the zones of <c>zoneIds</c> (the header zone filter; none = every zone the caller sees), by date then code, without members. The reads (this list, the

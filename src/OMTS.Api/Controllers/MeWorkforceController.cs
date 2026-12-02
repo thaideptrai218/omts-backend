@@ -19,8 +19,10 @@ namespace OMTS.Api.Controllers;
 public sealed class MeWorkforceController(WorkQueryService queries, EmployeeRequestService requests, WorkDayPlanAttendanceService planAttendance) : ControllerBase
 {
     /// <summary>
-    /// Điểm danh (owner decision of 29/11/2026): the employee scanned the QR code the person in charge of a work-day plan showed; the check-in or check-out it stands for
-    /// is recorded for the employee, a confirmed person of the plan. Body: <c>code</c>. 400 on QR code for a code that is not current, on Plan member for a person not on the plan.
+    /// Điểm danh: the employee scanned the QR code the person in charge of a work-day plan showed; the check-in or check-out it stands for is recorded for the employee, a confirmed person of the plan, when the
+    /// session is open, the employee is near the point of the session and the device has not recorded another person. Body: <c>code</c>, <c>zaloAccessToken</c>, <c>locationToken</c> (from <c>getAccessToken</c> and
+    /// <c>getLocation</c> of the Mini App), <c>deviceId</c>. 400 on QR code for a code that is not current, on Device ID, on Plan member for a person not on the plan; 409 MSG-GEN-09 with <c>reasonCode</c>
+    /// LOCATION_REQUIRED, TOO_FAR (<c>distanceMeters</c>), DEVICE_USED, SESSION_CLOSED, and <c>scanAttemptId</c> and <c>requestDraft</c> for a request of the time.
     /// </summary>
     [HttpPost("attendance-scans")]
     [ProducesResponseType<PlanAttendanceScanned>(StatusCodes.Status200OK)]
@@ -42,7 +44,7 @@ public sealed class MeWorkforceController(WorkQueryService queries, EmployeeRequ
         (await queries.MyQrCodeAsync(cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// LABOR-10.0: a request for leave (<c>from</c>, <c>to</c>) or for a missed check-in or check-out (<c>type</c>, <c>day</c>,
+    /// LABOR-10.0 (employee app token only; an account signed in to the Mini App sends a request from a refused scan to <c>POST api/work-day-plans/attendance-requests</c>): a request for leave (<c>from</c>, <c>to</c>) or for a missed check-in or check-out (<c>type</c>, <c>day</c>,
     /// <c>requestedTime</c>), with a reason. 409 MSG-GEN-02 names a request already awaiting review for the same days; 409 MSG-LABOR-25 a day
     /// of a finalized payroll. A retry with the same <c>clientOperationId</c> returns the request saved.
     /// </summary>

@@ -22,14 +22,14 @@ public sealed class AttendanceSheetController(
     AttendanceRequestSheetService requests) : ControllerBase
 {
     /// <summary>
-    /// The sheet of <c>from</c> to <c>to</c> (at most 62 days): every Employed employee of the caller's zones, narrowed by a repeated <c>zoneIds</c> and <c>search</c> (name, code, phone), with the cards of each day, the
+    /// The sheet of <c>from</c> to <c>to</c> (at most 62 days): every Employed employee of the caller's zones, narrowed by a repeated <c>zoneIds</c>, <c>search</c> (name, code, phone) and <c>suspiciousOnly</c> (only the employees with a "Nghi vấn" card), with the cards of each day (how each time was recorded, the scan behind it and the refused scans), the
     /// công and paid minutes of each day and of the period (as payroll works them out), and the number of requests awaiting review.
     /// </summary>
     [HttpGet("sheet")]
     [RequirePermission(PermissionFunctions.Attendance, PermissionAction.View, PermissionScope.AnyZone)]
     [ProducesResponseType<AttendanceSheetView>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Sheet(DateOnly? from, DateOnly? to, [FromQuery] Guid[]? zoneIds, string? search, CancellationToken cancellationToken) =>
-        (await queries.SheetAsync(from, to, zoneIds, search, cancellationToken)).ToActionResult(Ok);
+    public async Task<IActionResult> Sheet(DateOnly? from, DateOnly? to, [FromQuery] Guid[]? zoneIds, string? search, bool? suspiciousOnly, CancellationToken cancellationToken) =>
+        (await queries.SheetAsync(from, to, zoneIds, search, suspiciousOnly == true, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>The people of a work-day plan, to choose who worked in place of an absent member.</summary>
     [HttpGet("plans/{planId:guid}/people")]

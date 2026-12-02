@@ -48,7 +48,7 @@ public sealed class WorkDayPlanGatesTests
         public int Marked { get; private set; }
         public FakeAuditEventRepository Audit { get; } = new();
 
-        public WorkDayPlanGates Gates(bool require)
+        public WorkDayPlanGates Gates(bool require, DateTimeOffset? now = null)
         {
             var plans = StubProxy.Create<IWorkDayPlanRepository>(h => h["GetForEditAsync"] = a =>
             {
@@ -57,7 +57,7 @@ public sealed class WorkDayPlanGatesTests
             });
             var uow = StubProxy.Create<IUnitOfWork>(h => h["MarkChanged"] = _ => { Marked++; return null; });
             var user = new FakeCurrentUser(Guid.NewGuid());
-            var clock = new FixedTimeProvider(Now);
+            var clock = new FixedTimeProvider(now ?? Now);
             return new WorkDayPlanGates(Options.Create(new WorkPlanOptions { RequirePlan = require }), plans, new AuditLogService(Audit, user, new FakeStatusCatalog(), clock), uow, clock);
         }
     }
@@ -165,6 +165,120 @@ public sealed class WorkDayPlanGatesTests
         {
             Assert.Equal(WorkDayPlanGateRules.PlanClosed, Reason(WorkDayPlanGateRules.ForRecord(Plan(WorkDayPlanKind.Seeding, status), WorkDayPlanKind.Seeding, Zone.Id, Raft.Id)));
         }
+    }
+
+    private static readonly DateOnly Today = new(2026, 11, 29);
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing)]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    public void A_plan_not_locked_yet_cannot_be_recorded_on_its_day(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Seeding, status);
+        plan.WorkDate = Today;
+
+        var refused = WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, today: Today);
+
+        Assert.Equal(ErrorKind.Conflict, refused!.Kind);
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused));
+        Assert.Equal(plan.Id, refused.Details!["planId"]);
+        Assert.Equal(plan.Code, refused.Details["planCode"]);
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing)]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    public void A_plan_of_a_later_day_is_answered_by_the_date_check_not_by_the_lock(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Seeding, status);
+        plan.WorkDate = Today.AddDays(1);
+
+        Assert.Null(WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, today: Today));
+        Assert.Equal(WorkDayPlanGateRules.PlanNotRunning, Reason(WorkDayPlanGateRules.LockedDate(plan, null, Today).Error));
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Locked)]
+    [InlineData(WorkDayPlanStatus.InProgress)]
+    public void A_locked_or_running_plan_is_recorded_on_its_day(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Harvest, status);
+        plan.WorkDate = Today;
+
+        Assert.Null(WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Harvest, Zone.Id, Raft.Id, today: Today));
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Staffing)]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    public void A_plan_of_a_past_day_keeps_the_old_behaviour_whatever_its_status(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Nursery, status);
+        plan.WorkDate = Today.AddDays(-1);
+
+        Assert.Null(WorkDayPlanGateRules.ForRecord(plan, WorkDayPlanKind.Nursery, Zone.Id, null, today: Today));
+    }
+
+    [Fact]
+    public async Task The_recording_gate_reads_today_from_the_cooperative_clock()
+    {
+        // 28/11 18:00 UTC is 29/11 01:00 in the cooperative (UTC+7): a plan dated 29/11 is today's.
+        var utcEvening = new DateTimeOffset(2026, 11, 28, 18, 0, 0, TimeSpan.Zero);
+        var plan = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Ready);
+        plan.WorkDate = Today;
+        var h = new Harness { Stored = plan };
+
+        var refused = await h.Gates(require: true, utcEvening).ForRecordAsync(plan.Id, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, default);
+        plan.Status = WorkDayPlanStatus.Locked;
+        var allowed = await h.Gates(require: true, utcEvening).ForRecordAsync(plan.Id, WorkDayPlanKind.Seeding, Zone.Id, Raft.Id, default);
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused.Error));
+        Assert.Null(allowed.Error);
+    }
+
+    [Fact]
+    public void A_harvest_lot_from_a_line_whose_plan_is_not_locked_is_refused_on_the_day()
+    {
+        var plan = Plan(WorkDayPlanKind.Harvest, WorkDayPlanStatus.Ready);
+        plan.WorkDate = Today;
+        var line = new HarvestPlanLine { Raft = Raft, RaftId = Raft.Id, WorkDayPlan = plan };
+        var gates = new Harness().Gates(require: true);
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(gates.ForHarvestLine(line, null).Error));
+        plan.Status = WorkDayPlanStatus.Locked;
+        Assert.Null(gates.ForHarvestLine(line, null).Error);
+    }
+
+    [Theory]
+    [InlineData(WorkDayPlanStatus.Ready)]
+    [InlineData(WorkDayPlanStatus.Locked)]
+    public void A_harvest_lot_from_a_line_whose_plan_is_of_a_later_day_is_refused_for_its_date(WorkDayPlanStatus status)
+    {
+        var plan = Plan(WorkDayPlanKind.Harvest, status);
+        plan.WorkDate = Today.AddDays(1);
+        var line = new HarvestPlanLine { Raft = Raft, RaftId = Raft.Id, WorkDayPlan = plan };
+
+        var refused = new Harness().Gates(require: true).ForHarvestLine(line, null).Error;
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotRunning, Reason(refused));
+    }
+
+    [Fact]
+    public async Task A_nursery_completion_from_a_plan_not_locked_is_refused_on_the_day()
+    {
+        var plan = Plan(WorkDayPlanKind.Nursery, WorkDayPlanStatus.Ready);
+        plan.WorkDate = Today;
+        plan.NurseryAction = NurseryPlanAction.Complete;
+        var batch = new OMTS.Domain.Entities.Cultivation.NurseryBatch { Code = "NU000001", ZoneId = Zone.Id };
+        plan.NurseryBatchId = batch.Id;
+        var h = new Harness { Stored = plan };
+
+        var refused = await h.Gates(require: true).ForNurseryCompletionAsync(plan.Id, batch, default);
+        plan.Status = WorkDayPlanStatus.Locked;
+        var allowed = await h.Gates(require: true).ForNurseryCompletionAsync(plan.Id, batch, default);
+
+        Assert.Equal(WorkDayPlanGateRules.PlanNotLocked, Reason(refused.Error));
+        Assert.Same(plan, allowed.Plan);
     }
 
     [Fact]

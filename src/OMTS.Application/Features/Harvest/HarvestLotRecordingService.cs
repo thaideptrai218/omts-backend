@@ -103,11 +103,6 @@ public sealed class HarvestLotRecordingService(
             }
 
             plan = recording;
-            if (WorkDayPlanGateRules.LockedDate(plan!.Plan, null, timeProvider.Today()).Error is { } notYet)
-            {
-                return notYet;
-            }
-
             if (PlannedLanesRefusal(planned.Value, request.LaneNumbers, raft) is { } outsidePlan)
             {
                 return outsidePlan;

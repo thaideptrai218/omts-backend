@@ -76,9 +76,11 @@ public sealed class NurseryCompletionService(
             return check.ToError();
         }
 
-        // Decision of 17/11/2026: the employees of the batch with work on the day it started are checked out first (MSG-LABOR-37), or the Owner completes with a reason.
+        // The completion is its own work-day plan (the trip to fetch the nursery seed): the confirmed people of that plan are checked out on its work date first (MSG-LABOR-37), or the Owner completes with a
+        // reason. The crew of the plan that started the batch is not asked here. A completion with no plan (old records) has no crew to ask.
+        IEnumerable<CrewDay> completionCrew = plan is null ? [] : WorkDayPlanGateRules.CrewOf(plan).Select(e => new CrewDay(e.Id, plan.WorkDate));
         if (await crewAttendance.CheckCompletionAsync(
-                batch.Crew.Select(c => new CrewDay(c.EmployeeId, batch.StartDate)), new CompletionApproval(request.OwnerApproved, request.ApprovalReason),
+                completionCrew, new CompletionApproval(request.OwnerApproved, request.ApprovalReason),
                 new RecordRef(nameof(NurseryBatch), batch.Id, batch.Code, batch.ZoneId), cancellationToken) is { } openAttendance)
         {
             return openAttendance;
