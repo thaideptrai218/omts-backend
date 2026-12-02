@@ -22,7 +22,8 @@ namespace OMTS.Application.Features.Harvest;
 /// the Harvest rows of the product ledger are undone and written at the new kg, and nothing else on the ledger changes. The weighing is audited with its before and after values; the days before automatic
 /// close count from the day of the latest weighing of a lot that was never reopened. The crew is not checked out by a weighing. A lot whose orders come from a purchase request the Owner has not
 /// accepted yet is not weighed (<see cref="HarvestLotRequestGuard"/>). For a lot of a trader, completing sends the weighing to the trader (owner decision of 02/12/2026); while the trader's report of
-/// wrong cages waits, completing answers every cage of it: weighed again when its kg changed, else kept, which needs a reason (MSG-GEN-01 on <c>Cage {n} answer</c>).
+/// wrong cages waits, completing answers every cage of it: weighed again when its kg changed, else kept, which needs a reason, as a cage left out or taken off does (MSG-GEN-01 on
+/// <c>Cage {n} answer</c>). Fewer or more cages than counted at the harvest complete too (owner decision of 02/12/2026); the app warns which and the trader is told.
 /// </summary>
 public sealed class HarvestLotWeighingService(
     IHarvestLotRepository lots,
@@ -43,7 +44,7 @@ public sealed class HarvestLotWeighingService(
     public const string WeighedKgField = "Weighed kg";
     public const string CagesField = "Cages";
 
-    /// <summary>The MSG-GEN-01 field of a cage the trader reported that has no answer: kept at the same kg without a reason (or a reason over 500 characters), or no longer weighed.</summary>
+    /// <summary>The MSG-GEN-01 field of a cage the trader reported that has no answer: kept at the same kg, left out or taken off the sheet without a reason (or a reason over 500 characters).</summary>
     public static string AnswerField(int number) => $"Cage {number} answer";
 
     public async Task<Result<HarvestLotChanged>> WeighAsync(Guid lotId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
@@ -86,13 +87,16 @@ public sealed class HarvestLotWeighingService(
         var notes = (request.Answers ?? []).Where(a => a.CageNumber is not null).GroupBy(a => a.CageNumber!.Value)
             .ToDictionary(g => g.Key, g => LotWeighingRounds.Clean(g.Last().Note));
         var answers = new FieldCheck();
+        var answered = new List<(HarvestLotCageDispute Dispute, CageDisputeAnswer Answer, decimal Kg, string? Note)>();
         foreach (var dispute in answering)
         {
-            var cage = lot.Cages.FirstOrDefault(c => c.Number == dispute.CageNumber);
             var note = notes.GetValueOrDefault(dispute.CageNumber);
-            answers.Check(
-                cage is not null && (cage.Kg != dispute.CooperativeKg || note is not null) && (note?.Length ?? 0) <= LotWeighingRounds.MaxNoteLength,
-                AnswerField(dispute.CageNumber));
+            var answer = LotWeighingRounds.AnswerTo(dispute, lot.Cages.FirstOrDefault(c => c.Number == dispute.CageNumber)?.Kg, note);
+            answers.Check(answer is not null, AnswerField(dispute.CageNumber));
+            if (answer is { } given)
+            {
+                answered.Add((dispute, given.Answer, given.Kg, note));
+            }
         }
 
         if (!answers.IsValid)
@@ -118,12 +122,11 @@ public sealed class HarvestLotWeighingService(
             Before = before,
             After = HarvestLotAudit.WeighingFacts(lot, statusCatalog.CodeOf(lot.StatusId)),
         });
-        foreach (var dispute in answering)
+        foreach (var (dispute, answer, kg, note) in answered)
         {
-            var kg = lot.Cages.First(c => c.Number == dispute.CageNumber).Kg;
-            dispute.Answer = kg != dispute.CooperativeKg ? CageDisputeAnswer.Reweighed : CageDisputeAnswer.Kept;
+            dispute.Answer = answer;
             dispute.AnswerKg = kg;
-            dispute.AnswerNote = notes.GetValueOrDefault(dispute.CageNumber);
+            dispute.AnswerNote = note;
             dispute.AnsweredAt = now;
             dispute.AnsweredByAccountId = currentUser.AccountId;
         }

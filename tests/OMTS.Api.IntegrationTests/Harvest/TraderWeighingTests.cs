@@ -100,9 +100,9 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal(40m, (await (await AgreeAsync(buyer.Client, lotId, again)).ReadAsync(HttpStatusCode.OK)).GetProperty("agreement").Kg("agreedKg"));
     }
 
-    // The trader's cages are the same slots as the cooperative's, Lồng 1 … the cages counted at the harvest (owner decision of 30/11/2026).
+    // The trader's cages are the same slots as the cooperative's, Lồng 1 … the cages counted at the harvest (owner decision of 30/11/2026), and over the count by number (02/12/2026).
     [Fact]
-    public async Task The_trader_weighs_the_slots_of_the_lot_by_number_and_a_taken_slot_or_one_more_than_the_lot_has_is_refused()
+    public async Task The_trader_weighs_the_slots_of_the_lot_by_number_and_a_taken_slot_is_refused()
     {
         var (sale, buyer, lineId) = await TraderPlanAsync();
         var lotId = (await sale.Owner.Client.RecordLotAsync(sale.RaftId, new HarvestFields { Lanes = ["3"], Cages = "2" }.FromPlanLine(lineId))).Id();
@@ -112,14 +112,17 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal(2, second.GetProperty("cageSlots").GetInt32());
 
         var taken = await (await buyer.Client.PostAsJsonAsync(Mine(lotId, "cages"), new { kg = 13m, number = 2 })).ReadAsync(HttpStatusCode.BadRequest);
-        var beyond = await (await buyer.Client.PostAsJsonAsync(Mine(lotId, "cages"), new { kg = 13m, number = 3 })).ReadAsync(HttpStatusCode.BadRequest);
-        Assert.Equal([("MSG-GEN-01", "Number"), ("MSG-GEN-01", "Number")], new[] { taken, beyond }.Select(r => (r.Text("code"), r.Text("field"))));
+        Assert.Equal(("MSG-GEN-01", "Number"), (taken.Text("code"), taken.Text("field")));
 
         var next = await (await buyer.Client.PostAsJsonAsync(Mine(lotId, "cages"), new { kg = 14m })).ReadAsync(HttpStatusCode.OK);
         Assert.Equal([1, 2], next.GetProperty("traderCages").EnumerateArray().Select(c => c.GetProperty("number").GetInt32()));
 
         var full = await (await buyer.Client.PostAsJsonAsync(Mine(lotId, "cages"), new { kg = 15m })).ReadAsync(HttpStatusCode.BadRequest);
         Assert.Equal(("MSG-GEN-01", "Cages"), (full.Text("code"), full.Text("field")));
+        var extra = await (await buyer.Client.PostAsJsonAsync(Mine(lotId, "cages"), new { kg = 15m, number = 3 })).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal([1, 2, 3], extra.GetProperty("traderCages").EnumerateArray().Select(c => c.GetProperty("number").GetInt32()));
+        var third = extra.GetProperty("traderCages").EnumerateArray().Single(c => c.GetProperty("number").GetInt32() == 3).Id();
+        (await buyer.Client.DeleteAsync($"/api/me/weighings/{lotId}/cages/{third}")).EnsureSuccessStatusCode();
 
         var removed = await (await buyer.Client.DeleteAsync($"/api/me/weighings/{lotId}/cages/{next.GetProperty("traderCages")[0].Id()}")).ReadAsync(HttpStatusCode.OK);
         Assert.Equal([2], removed.GetProperty("traderCages").EnumerateArray().Select(c => c.GetProperty("number").GetInt32()));
