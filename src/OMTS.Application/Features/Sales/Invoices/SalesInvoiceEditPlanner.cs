@@ -36,6 +36,7 @@ public sealed class SalesInvoiceEditPlanner(
     IHarvestLotRepository lots,
     HarvestLotStatusService lotStatuses,
     HarvestLotAgreementGuard agreements,
+    HarvestLotInvoiceGuard invoiceable,
     ProductLotStockGuard lotStock,
     IVatRateRepository vatRates,
     CustomerDebtReader debts)
@@ -148,6 +149,12 @@ public sealed class SalesInvoiceEditPlanner(
         if (lotStatuses.EnsureForSale(added) is { } closed)
         {
             return closed;
+        }
+
+        // As on a new invoice; a lot already on the invoice keeps its place.
+        if (await invoiceable.EnsureInvoiceableAsync(added, order?.Id, cancellationToken) is { } notInvoiceable)
+        {
+            return notInvoiceable;
         }
 
         // A lot added for a trader needs the trader's agreement to its weighing (owner decision of 24/11/2026); a lot already on the invoice keeps its place.

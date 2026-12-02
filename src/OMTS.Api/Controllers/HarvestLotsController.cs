@@ -231,7 +231,7 @@ public sealed class HarvestLotsController(
 
     /// <summary>
     /// The lots for sale in the zones of the caller, the latest harvest first: what a sales invoice chooses from (SALE-05 step 1). With <c>salesOrderId</c> the lots recorded from a harvest plan that serves
-    /// that order are <c>suggested</c> and come first; every lot carries <c>harvestPlanCode</c> when it was recorded from a plan.
+    /// that order are <c>suggested</c> and come first, and the lots harvested for another open order are left out; every lot carries <c>harvestPlanCode</c> when it was recorded from a plan.
     /// </summary>
     [HttpGet("api/harvest-lots/for-sale")]
     [ProducesResponseType<HarvestLotsForSale>(StatusCodes.Status200OK)]

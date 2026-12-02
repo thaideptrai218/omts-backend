@@ -163,6 +163,12 @@ public interface IHarvestLotRepository
     /// <summary>The orders (not cancelled) each lot's harvest plan serves and their trader accounts; every id asked has an entry, empty for a lot outside a plan.</summary>
     Task<IReadOnlyDictionary<Guid, HarvestLotOrders>> OrdersOfAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken);
 
+    /// <summary>The orders still open (Draft or Delivering) that these lots were harvested for; a lot with none has no row.</summary>
+    Task<IReadOnlyList<LotOpenOrder>> OpenOrdersOfAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken);
+
+    /// <summary>The cages the cooperative weighed of these lots, read only.</summary>
+    Task<IReadOnlyList<HarvestLotCage>> CagesOfAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken);
+
     /// <summary>
     /// The lots whose trader is this account (<see cref="HarvestLotOrders.Trader"/>): their plan serves an order of it that is not cancelled, and no such order of another trader account. Read only,
     /// with the product lines and the cages of both sides, the latest harvest first.

@@ -291,6 +291,17 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
         });
     }
 
+    public async Task<IReadOnlyList<LotOpenOrder>> OpenOrdersOfAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken) =>
+        await db.HarvestLots.AsNoTracking()
+            .Where(l => lotIds.Contains(l.Id) && l.HarvestPlanLineId != null)
+            .SelectMany(l => l.HarvestPlanLine!.Plan.Orders
+                .Where(o => o.Order.StatusId == StatusIds.SalesOrder.Draft || o.Order.StatusId == StatusIds.SalesOrder.Delivering)
+                .Select(o => new LotOpenOrder(l.Id, o.OrderId, o.Order.Code)))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<HarvestLotCage>> CagesOfAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken) =>
+        await db.HarvestLotCages.AsNoTracking().Where(c => lotIds.Contains(c.LotId)).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<HarvestLot>> ListOfTraderAsync(Guid traderAccountId, CancellationToken cancellationToken) =>
         await db.HarvestLots.AsNoTracking()
             .Where(l => l.HarvestPlanLineId != null

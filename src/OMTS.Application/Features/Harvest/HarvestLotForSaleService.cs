@@ -16,7 +16,9 @@ public sealed class HarvestLotForSaleService(
     IHarvestLotRepository lots, IHarvestLotSalesQuery sales, IProductStockRepository productStock, IHarvestPlanRepository harvestPlans, ZoneAccessGuard zoneAccess, IStatusCatalog statusCatalog)
 {
     /// <param name="zoneId">One zone the caller can access, or null for all of them.</param>
-    /// <param name="salesOrderId">The order the lots are chosen for: the lots recorded from a harvest plan that serves it are Suggested and come first.</param>
+    /// <param name="salesOrderId">
+    /// The order the lots are chosen for: the lots recorded from a harvest plan that serves it are Suggested and come first, and the lots of another open order are left out, as they cannot be sold to this one.
+    /// </param>
     public async Task<Result<HarvestLotsForSale>> ListAsync(Guid? zoneId, Guid? salesOrderId, CancellationToken cancellationToken)
     {
         var zones = await zoneAccess.PermittedZonesAsync(PermissionFunctions.Harvests, PermissionAction.View, cancellationToken);
@@ -26,6 +28,12 @@ public sealed class HarvestLotForSaleService(
         }
 
         var forSale = await lots.ListForSaleAsync(ZoneIds(zones, zoneId), cancellationToken);
+        if (salesOrderId is not null)
+        {
+            var open = (await lots.OpenOrdersOfAsync(forSale.Select(l => l.Id).ToList(), cancellationToken)).ToLookup(o => o.LotId);
+            forSale = forSale.Where(l => HarvestLotInvoiceGuard.HoldingBack(open[l.Id], salesOrderId).Count == 0).ToList();
+        }
+
         var figures = await sales.FiguresAsync(forSale.Select(l => l.Id).ToList(), cancellationToken);
         // The kg left of each product on each lot, from the product ledger: a lot recorded before products has no lines and lists none.
         var balances = await productStock.LotBalancesAsync(

@@ -35,8 +35,15 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         return (sale, buyer, plan.LineId());
     }
 
-    private static Task<HttpResponseMessage> SellLotAsync(Sales.SaleSetup sale, Guid customerId, Guid lotId) =>
-        sale.Manager.Client.PostInvoiceAsync(Invoice(customerId, [Line(sale.ProductId, lotId, 1m)], Cash(ListPrice), lotId));
+    /// <summary>Sells the lot to the order its plan serves, the only one that may take it while it is open.</summary>
+    private static async Task<HttpResponseMessage> SellLotAsync(Sales.SaleSetup sale, Guid customerId, Guid lotId)
+    {
+        var orderCode = (await SheetAsync(sale.Owner.Client, $"/api/harvest-lots/{lotId}/cages")).GetProperty("orderCodes")[0].GetString();
+        var order = await SheetAsync(sale.Owner.Client, $"/api/sales-orders/by-code/{orderCode}");
+        var invoice = Invoice(customerId, [Line(sale.ProductId, lotId, 1m)], Cash(ListPrice), lotId);
+        invoice["salesOrderId"] = order.Id();
+        return await sale.Manager.Client.PostInvoiceAsync(invoice);
+    }
 
     [Fact]
     public async Task The_trader_weighs_beside_the_cooperative_and_the_lot_is_invoiced_only_once_they_agree()

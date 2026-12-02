@@ -61,6 +61,7 @@ public sealed class SalesInvoiceFactsReader(
     IFarmingZoneRepository zones,
     HarvestLotStatusService lotStatuses,
     HarvestLotAgreementGuard agreements,
+    HarvestLotInvoiceGuard invoiceable,
     ProductLotStockGuard lotStock,
     IHarvestLotSalesQuery lotSales,
     ZoneAccessGuard zoneAccess,
@@ -135,6 +136,12 @@ public sealed class SalesInvoiceFactsReader(
         if (lotStatuses.EnsureForSale(lineLots.Value!) is { } closed)
         {
             return closed;
+        }
+
+        // A lot of another open order, or with a cage corrected since its weighing, is not invoiced (decisions of 02/12/2026).
+        if (await invoiceable.EnsureInvoiceableAsync(lineLots.Value!, orderFacts?.Order.Id, cancellationToken) is { } notInvoiceable)
+        {
+            return notInvoiceable;
         }
 
         // A lot that has a trader is invoiced only with the trader's agreement to its weighing (owner decision of 24/11/2026).
