@@ -15,10 +15,10 @@ public class HarvestLotCageDispute : Entity
     /// <summary>The report on the lot this row belongs to: 1 for the first, then 2, 3 … after each weighing sent again.</summary>
     public int Round { get; set; }
 
-    /// <summary>The cooperative's cage reported, by its number on the weighing sheet.</summary>
+    /// <summary>The cage reported, by its number on the weighing sheet: one the cooperative weighed, or left out.</summary>
     public int CageNumber { get; set; }
 
-    /// <summary>The cooperative's kg of the cage when the trader reported it.</summary>
+    /// <summary>The cooperative's kg of the cage when the trader reported it; 0 for a cage the cooperative had not weighed (a weighed cage is always above 0).</summary>
     public decimal CooperativeKg { get; set; }
 
     /// <summary>The kg the trader says the cage has. Above 0, at most 3 decimals.</summary>
@@ -34,10 +34,10 @@ public class HarvestLotCageDispute : Entity
     /// <summary>How the cooperative answered, when it sent the weighing again; null while the report waits for it.</summary>
     public CageDisputeAnswer? Answer { get; set; }
 
-    /// <summary>The cooperative's kg of the cage when it answered (the same as <see cref="CooperativeKg"/> when kept).</summary>
+    /// <summary>The cooperative's kg of the cage when it answered (the same as <see cref="CooperativeKg"/> when kept); 0 when the cage is not on its sheet.</summary>
     public decimal? AnswerKg { get; set; }
 
-    /// <summary>The reason a kg was kept (required then), or a note to a cage weighed again.</summary>
+    /// <summary>The reason a kg was kept, or a cage left or taken off the sheet (required then), or a note to a cage weighed again.</summary>
     public string? AnswerNote { get; set; }
 
     public DateTimeOffset? AnsweredAt { get; set; }

@@ -14,12 +14,14 @@ namespace OMTS.Application.Features.Harvest;
 /// </summary>
 public sealed class HarvestWeighingNotifier(IZoneRecipientQuery recipients, INotificationDispatcher notifications)
 {
+    private const int MaxNumbersNamed = 10;
+
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
     /// <summary>To the trader: the weighing was completed (sent), and the answers to their latest report when it is sent again.</summary>
     public Task SentAsync(HarvestLot lot, Guid traderAccountId, IReadOnlyList<HarvestLotCageDispute> answered, CancellationToken cancellationToken)
     {
-        var figure = $"{lot.Cages.Count} lồng, {Kg(lot.WeighedKg ?? 0m)} kg";
+        var figure = $"{lot.Cages.Count} lồng, {Kg(lot.WeighedKg ?? 0m)} kg{DifferenceText(lot)}";
         var text = answered.Count == 0
             ? $"HTX đã gửi số cân lô {lot.LotCode}: {figure}. Mời bạn xem và đồng ý, hoặc báo lồng cân sai."
             : $"HTX đã trả lời {answered.Count} lồng bạn báo sai ở lô {lot.LotCode} (cân lại {answered.Count(d => d.Answer == CageDisputeAnswer.Reweighed)}, giữ số "
@@ -46,6 +48,28 @@ public sealed class HarvestWeighingNotifier(IZoneRecipientQuery recipients, INot
 
     private Task<IReadOnlyList<Guid>> WeighersAsync(Guid zoneId, CancellationToken cancellationToken) =>
         recipients.GetRecipientsAsync(zoneId, PermissionFunctions.HarvestLots, PermissionAction.Edit, cancellationToken);
+
+    /// <summary>" (thiếu 2 lồng: 3, 7; thừa 1 lồng: 21 so với lúc thu)", so the trader sees it before agreeing (owner decision of 02/12/2026); empty when the cages are those counted at the harvest.</summary>
+    internal static string DifferenceText(HarvestLot lot)
+    {
+        var (missing, extra) = LotCageSlots.Difference(lot.Cages.Select(c => c.Number), LotCageSlots.Of(lot));
+        var parts = new List<string>();
+        if (missing.Count > 0)
+        {
+            parts.Add($"thiếu {missing.Count} lồng: {Numbers(missing)}");
+        }
+
+        if (extra.Count > 0)
+        {
+            parts.Add($"thừa {extra.Count} lồng: {Numbers(extra)}");
+        }
+
+        return parts.Count == 0 ? string.Empty : $" ({string.Join("; ", parts)} so với lúc thu)";
+    }
+
+    /// <summary>The first numbers of a long list, so the notice of a lot with many cages left out stays short.</summary>
+    private static string Numbers(IReadOnlyList<int> numbers) =>
+        string.Join(", ", numbers.Take(MaxNumbersNamed)) + (numbers.Count > MaxNumbersNamed ? "…" : string.Empty);
 
     private static string Kg(decimal kg) => kg.ToString("#,##0.###", Vietnamese);
 }

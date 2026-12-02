@@ -34,7 +34,7 @@ public sealed class TraderWeighingService(
     public const string KgField = "Kg";
     public const string CagesField = "Cages";
 
-    /// <summary>The MSG-GEN-01 field of a reported cage that is not a cage the cooperative weighed.</summary>
+    /// <summary>The MSG-GEN-01 field of a reported cage that is not on the sheet (<see cref="LotWeighingRounds.MayReport"/>).</summary>
     public static string CageField(int number) => $"Cage {number}";
 
     private const int MaxPageSize = 100;
@@ -219,9 +219,9 @@ public sealed class TraderWeighingService(
     }
 
     /// <summary>
-    /// The trader reports cages of the cooperative's completed weighing as weighed wrong, each with the kg the trader says it has and a note (owner decision of 02/12/2026): a new report (round) that
-    /// waits for the cooperative, who is told. 409 MSG-GEN-09 while the weighing is not completed, a cage waits for completing again, the trader already agreed to it or a report already waits, or the
-    /// lot is Closed; MSG06 when the weighing was sent again since the sheet was read; MSG-GEN-01 on <c>Cages</c> (none, or a cage twice), <c>Cage {n}</c> (not a cage the cooperative weighed),
+    /// The trader reports cages of the cooperative's completed weighing as weighed wrong or left out, each with the kg the trader says it has and a note (owner decision of 02/12/2026): a new report
+    /// (round) that waits for the cooperative, who is told. 409 MSG-GEN-09 while the weighing is not completed, a cage waits for completing again, the trader already agreed to it or a report already waits, or the
+    /// lot is Closed; MSG06 when the weighing was sent again since the sheet was read; MSG-GEN-01 on <c>Cages</c> (none, or a cage twice), <c>Cage {n}</c> (not a cage of the sheet),
     /// <c>Cage {n} kg</c> and <c>Cage {n} note</c> (over 500 characters).
     /// </summary>
     public async Task<Result<LotWeighingSheet>> DisputeAsync(Guid lotId, DisputeLotWeighingRequest request, CancellationToken cancellationToken)
@@ -258,18 +258,17 @@ public sealed class TraderWeighingService(
         var entries = request.Cages ?? [];
         var check = new FieldCheck();
         check.Check(entries.Count > 0 && entries.All(e => e.Number is not null) && entries.Select(e => e.Number).Distinct().Count() == entries.Count, CagesField);
-        var reported = new List<(HarvestLotCage Cage, decimal Kg, string? Note)>();
+        var reported = new List<(int Number, decimal CooperativeKg, decimal Kg, string? Note)>();
         foreach (var entry in entries.Where(e => e.Number is not null))
         {
             var number = entry.Number!.Value;
-            var cage = cages.FirstOrDefault(c => c.Number == number);
             var note = LotWeighingRounds.Clean(entry.Note);
-            check.Check(cage is not null, CageField(number));
+            check.Check(LotWeighingRounds.MayReport(lot, number), CageField(number));
             check.Check(InvoiceMoney.IsKg(entry.Kg), $"Cage {number} kg");
             check.Check((note?.Length ?? 0) <= LotWeighingRounds.MaxNoteLength, $"Cage {number} note");
-            if (cage is not null && entry.Kg is { } kg)
+            if (entry.Kg is { } kg)
             {
-                reported.Add((cage, kg, note));
+                reported.Add((number, cages.FirstOrDefault(c => c.Number == number)?.Kg ?? 0m, kg, note));
             }
         }
 
@@ -280,14 +279,14 @@ public sealed class TraderWeighingService(
 
         var round = lot.CageDisputes.Count == 0 ? 1 : lot.CageDisputes.Max(d => d.Round) + 1;
         var now = timeProvider.GetUtcNow();
-        foreach (var (cage, kg, note) in reported.OrderBy(r => r.Cage.Number))
+        foreach (var (number, cooperativeKg, kg, note) in reported.OrderBy(r => r.Number))
         {
             var dispute = new HarvestLotCageDispute
             {
                 LotId = lot.Id,
                 Round = round,
-                CageNumber = cage.Number,
-                CooperativeKg = cage.Kg,
+                CageNumber = number,
+                CooperativeKg = cooperativeKg,
                 TraderKg = kg,
                 TraderNote = note,
                 ReportedAt = now,
@@ -297,10 +296,10 @@ public sealed class TraderWeighingService(
             lots.AddCageDispute(dispute);
         }
 
-        var numbers = reported.Select(r => r.Cage.Number).Order().ToList();
+        var numbers = reported.Select(r => r.Number).Order().ToList();
         audit.Record(HarvestLotAudit.Entry(HarvestLotAudit.WeighingDisputed, lot, lot.Raft.ZoneId) with
         {
-            After = new { Round = round, Cages = reported.OrderBy(r => r.Cage.Number).Select(r => new { r.Cage.Number, CooperativeKg = r.Cage.Kg, TraderKg = r.Kg, r.Note }).ToList() },
+            After = new { Round = round, Cages = reported.OrderBy(r => r.Number).Select(r => new { r.Number, r.CooperativeKg, TraderKg = r.Kg, r.Note }).ToList() },
         });
         // The version moves, so a sheet read before the report cannot agree to the weighing as if nothing was reported.
         unitOfWork.MarkChanged(lot);

@@ -13,7 +13,7 @@ namespace OMTS.Api.IntegrationTests.Harvest;
 /// <summary>
 /// Weighing at the port cage by cage (owner decision of 24/11/2026): each cage is saved as soon as it is weighed, the weighing sheet sums them, and completing the weighing gives the lot and its product
 /// line the sum of the cages. A cage corrected later changes nothing until the weighing is completed again. The cages are the slots 1 … the cages counted at the harvest (owner decision of 30/11/2026):
-/// a cage may be weighed by its number, else it takes the lowest slot not weighed yet, and a lot takes no more cages than it has slots.
+/// a cage may be weighed by its number, over the slots too (02/12/2026), else it takes the lowest slot not weighed yet.
 /// </summary>
 public class HarvestLotCageWeighingTests
 {
@@ -104,7 +104,7 @@ public class HarvestLotCageWeighingTests
     }
 
     [Fact]
-    public async Task A_lot_takes_no_more_cages_than_were_counted_at_the_harvest()
+    public async Task A_cage_over_the_count_of_the_harvest_is_weighed_only_when_asked_for_by_its_number()
     {
         using var lot = await OneLineLotAsync();
         await AddCageAsync(lot.Owner, lot.LotId, 48.5m);
@@ -115,15 +115,20 @@ public class HarvestLotCageWeighingTests
 
         Assert.Equal(("MSG-GEN-01", "Cages"), (refused.Text("code"), refused.Text("field")));
         Assert.Equal([1, 2, 3], Numbers(await SheetAsync(lot.Owner, lot.LotId)));
+
+        // Owner decision of 02/12/2026: one more cage than counted is weighed and completed.
+        var extra = await (await lot.Owner.PostCageAsync(lot.LotId.ToString(), null, 50m, number: 4)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal([1, 2, 3, 4], Numbers(extra));
+        Assert.Equal(198.75m, (await (await CompleteAsync(lot.Owner, lot.LotId)).ReadAsync(HttpStatusCode.OK)).GetProperty("lot").Kg("weighedKg"));
     }
 
     [Fact]
-    public async Task A_number_already_weighed_or_outside_the_slots_of_the_lot_is_refused()
+    public async Task A_number_already_weighed_or_below_one_is_refused()
     {
         using var lot = await OneLineLotAsync();
         await AddCageAsync(lot.Owner, lot.LotId, 48.5m);
 
-        foreach (var number in new[] { 1, 0, -1, 4 })
+        foreach (var number in new[] { 1, 0, -1 })
         {
             var refused = await (await lot.Owner.PostCageAsync(lot.LotId.ToString(), null, 50m, number: number)).ReadAsync(HttpStatusCode.BadRequest);
             Assert.Equal(("MSG-GEN-01", "Number"), (refused.Text("code"), refused.Text("field")));

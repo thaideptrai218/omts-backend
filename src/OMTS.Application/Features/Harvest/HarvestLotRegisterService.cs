@@ -25,13 +25,14 @@ public sealed class HarvestLotRegisterService(
     private const int MaxPageSize = 100;
 
     public Task<Result<HarvestLotRegisterPage>> SearchAsync(HarvestLotListQuery query, CancellationToken cancellationToken) =>
-        ReadAsync(query, query.Page, query.PageSize, MaxPageSize, cancellationToken);
+        ReadAsync(query, query.Page, query.PageSize, MaxPageSize, withStages: true, cancellationToken);
 
     /// <summary>The first <paramref name="maxRows"/> lots the filters match, in the list's order and with the same checks, read as one page: what the file of the list is made from.</summary>
     public Task<Result<HarvestLotRegisterPage>> FirstRowsAsync(HarvestLotListQuery query, int maxRows, CancellationToken cancellationToken) =>
-        ReadAsync(query, 1, maxRows, maxRows, cancellationToken);
+        ReadAsync(query, 1, maxRows, maxRows, withStages: false, cancellationToken);
 
-    private async Task<Result<HarvestLotRegisterPage>> ReadAsync(HarvestLotListQuery query, int requestedPage, int requestedSize, int maxPageSize, CancellationToken cancellationToken)
+    private async Task<Result<HarvestLotRegisterPage>> ReadAsync(
+        HarvestLotListQuery query, int requestedPage, int requestedSize, int maxPageSize, bool withStages, CancellationToken cancellationToken)
     {
         var zones = await zoneAccess.PermittedZonesAsync(PermissionFunctions.Harvests, PermissionAction.View, cancellationToken);
         if (zones.IsEmpty || (query.ZoneId is { } single && !zones.Allows(single)))
@@ -81,11 +82,13 @@ public sealed class HarvestLotRegisterService(
         }
 
         var filter = new HarvestLotFilter(
-            query.From, query.To, null, zones.Narrow(chosen.Value).ZoneIds, query.RaftId, query.ProductId, query.StatusId, query.Weighed, closeReason, query.HasPlan, query.Search);
-        return await ReadPageAsync(filter, sort.Value, descending, page, pageSize, cancellationToken);
+            query.From, query.To, null, zones.Narrow(chosen.Value).ZoneIds, query.RaftId, query.ProductId, query.StatusId, query.Weighed, closeReason, query.HasPlan, query.Search,
+            query.Disputed);
+        return await ReadPageAsync(filter, sort.Value, descending, page, pageSize, withStages, cancellationToken);
     }
 
-    private async Task<HarvestLotRegisterPage> ReadPageAsync(HarvestLotFilter filter, HarvestLotSort sort, bool descending, int page, int pageSize, CancellationToken cancellationToken)
+    private async Task<HarvestLotRegisterPage> ReadPageAsync(
+        HarvestLotFilter filter, HarvestLotSort sort, bool descending, int page, int pageSize, bool withStages, CancellationToken cancellationToken)
     {
         // The count and the sums come from one aggregate over every matching lot; only the page is read row by row, and only the page asks the sales side for its figures.
         var sums = await lots.SumsAsync(filter, cancellationToken);
@@ -99,6 +102,7 @@ public sealed class HarvestLotRegisterService(
         var ids = pageRows.Select(w => w.Row.Id).ToList();
         var productsOf = (await lots.ProductLinesOfAsync(ids, cancellationToken)).ToLookup(l => l.LotId);
         var planOf = (await harvestPlans.PlansOfLotsAsync(ids, cancellationToken)).ToDictionary(p => p.LotId);
+        var stageOf = withStages ? await StagesAsync(ids, cancellationToken) : new Dictionary<Guid, LotWeighingStage>();
         var people = pageRows.Select(w => w.Row.RecordedByAccountId).Distinct().ToList();
         var names = people.Count == 0 ? new Dictionary<Guid, string>() : await accounts.GetDisplayNamesAsync(people, cancellationToken);
         var items = pageRows.Select(w => new HarvestLotRegisterItem(
@@ -106,8 +110,23 @@ public sealed class HarvestLotRegisterService(
             productsOf[w.Row.Id].Select(p => new HarvestLotRegisterProduct(p.ProductId, p.Product.Code, p.Product.Name)).ToList(),
             w.Row.CageCount, w.Row.EstimatedKg, w.Row.WeighedKg, w.Row.WeighedAt, w.Figures, w.Row.StatusId, statusCatalog.DisplayNameOf(w.Row.StatusId), w.Row.CloseReason, w.Row.CloseDate,
             planOf.TryGetValue(w.Row.Id, out var plan) ? new HarvestLotPlanRef(plan.PlanId, plan.PlanCode) : null,
-            names.GetValueOrDefault(w.Row.RecordedByAccountId))).ToList();
+            names.GetValueOrDefault(w.Row.RecordedByAccountId),
+            stageOf.TryGetValue(w.Row.Id, out var stage) ? stage : null)).ToList();
         return new HarvestLotRegisterPage(items, sums.Count, page, pageSize, totals);
+    }
+
+    /// <summary>The stage of the weighing of each lot of the page that has a trader; the cages are read only for those.</summary>
+    private async Task<IReadOnlyDictionary<Guid, LotWeighingStage>> StagesAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken)
+    {
+        if (lotIds.Count == 0)
+        {
+            return new Dictionary<Guid, LotWeighingStage>();
+        }
+
+        var orders = await lots.OrdersOfAsync(lotIds, cancellationToken);
+        var withTrader = lotIds.Where(id => orders[id].Trader is not null).ToList();
+        var weighed = withTrader.Count == 0 ? [] : await lots.ListForWeighingStageAsync(withTrader, cancellationToken);
+        return weighed.ToDictionary(l => l.Id, l => LotWeighingRounds.Stage(l, [.. l.Cages]));
     }
 
     /// <summary>The ledger rows of one lot, oldest first: the harvest at its weighed kg, the sales (with the order of their invoice) and disposals, the sales returns, what the close took off, and the reversals that undid any of them.</summary>
