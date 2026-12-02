@@ -4,8 +4,8 @@ using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Harvest.Plans;
 
-/// <summary>What the rules need to know of a line: whether its lot is recorded, how many lanes it plans and how many of them are left out.</summary>
-public sealed record PlanLineFacts(bool HasLot, int LaneCount, int SkippedCount);
+/// <summary>What the rules need to know of a line: whether its lot is recorded, how many lanes it plans, how many of them are left out, and whether it was closed because the plan had enough cages.</summary>
+public sealed record PlanLineFacts(bool HasLot, int LaneCount, int SkippedCount, bool Closed = false);
 
 /// <summary>What the caller may do with a plan, which has the zones of its lines: the Owner everything; a Zone Manager only harvests (HARVESTS Create in a zone of a line it sees). Edit and Delete need the right in every zone of the plan.</summary>
 public sealed record HarvestPlanCaller(bool IsOwner, bool CanEdit, bool CanDelete);
@@ -58,14 +58,22 @@ public static class HarvestPlanRules
     /// <summary>A lane left out is put back while the plan is confirmed or being harvested; a plan already completed opens again (Harvesting).</summary>
     public static bool AllowsUnskip(int statusId) => statusId is StatusIds.HarvestPlan.Assigned or StatusIds.HarvestPlan.Harvesting or StatusIds.HarvestPlan.Completed;
 
+    /// <summary>The person in charge of the plan: who was chosen, else who made it.</summary>
+    public static Guid InChargeOf(HarvestPlan plan) => plan.ResponsibleAccountId ?? plan.CreatedByAccountId;
+
+    public static bool IsInCharge(HarvestPlan plan, Guid? accountId) => accountId == InChargeOf(plan);
+
+    /// <summary>The plan has the cages its order asks for; never when the order does not say them in cages.</summary>
+    public static bool EnoughCages(decimal? orderedCages, decimal harvestedCages) => orderedCages is > 0m && harvestedCages >= orderedCages;
+
     public static HarvestPlanLaneState LaneState(bool inLot, bool skipped) =>
         inLot ? HarvestPlanLaneState.Harvested : skipped ? HarvestPlanLaneState.Skipped : HarvestPlanLaneState.Planned;
 
     /// <summary>The facts of a loaded line: its lot, its lanes and the lanes left out.</summary>
-    public static PlanLineFacts FactsOf(HarvestPlanLine line) => new(line.Lot is not null, line.Lanes.Count, line.Lanes.Count(l => l.IsSkipped));
+    public static PlanLineFacts FactsOf(HarvestPlanLine line) => new(line.Lot is not null, line.Lanes.Count, line.Lanes.Count(l => l.IsSkipped), line.IsClosed);
 
-    /// <summary>A line is done with its lot, or when it has lanes and every one of them is left out.</summary>
-    public static bool LineDone(PlanLineFacts line) => line.HasLot || (line.LaneCount > 0 && line.SkippedCount >= line.LaneCount);
+    /// <summary>A line is done with its lot, when it was closed ("Đã đủ lồng"), or when it has lanes and every one of them is left out.</summary>
+    public static bool LineDone(PlanLineFacts line) => line.HasLot || line.Closed || (line.LaneCount > 0 && line.SkippedCount >= line.LaneCount);
 
     public static HarvestPlanLineState LineState(PlanLineFacts line) =>
         line.HasLot ? HarvestPlanLineState.Harvested : LineDone(line) ? HarvestPlanLineState.Skipped : HarvestPlanLineState.Open;
@@ -128,7 +136,8 @@ public static class HarvestPlanRules
     /// the plan the caller sees, whether the caller is the Owner or a Zone Manager. There is no reception, hand-over or finish button: a plan completes by itself when every line is done.
     /// </summary>
     /// <param name="canHarvestNow">Some line the caller sees is still open and in a zone where the caller may harvest.</param>
-    public static IReadOnlyList<HarvestPlanAction> AllowedActions(int statusId, HarvestPlanCaller caller, bool hasLot, bool canHarvestNow)
+    /// <param name="canFinish">The caller is in charge of the plan and it has the cages of its order (<see cref="EnoughCages"/>).</param>
+    public static IReadOnlyList<HarvestPlanAction> AllowedActions(int statusId, HarvestPlanCaller caller, bool hasLot, bool canHarvestNow, bool canFinish = false)
     {
         var actions = new List<HarvestPlanAction>();
         var mayEdit = caller.IsOwner || caller.CanEdit;
@@ -151,6 +160,11 @@ public static class HarvestPlanRules
         {
             actions.Add(HarvestPlanAction.Harvest);
             actions.Add(HarvestPlanAction.SkipLane);
+        }
+
+        if (AllowsHarvest(statusId) && canFinish)
+        {
+            actions.Add(HarvestPlanAction.EnoughCages);
         }
 
         return actions;

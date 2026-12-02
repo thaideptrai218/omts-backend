@@ -62,6 +62,7 @@ internal sealed class HarvestPlanRepository(OmtsDbContext db) : IHarvestPlanRepo
 
         return await db.HarvestPlanLanes.AsNoTracking()
             .Where(l => l.SkippedAt == null
+                && l.Line.ClosedAt == null
                 && rafts.Contains(l.Line.RaftId)
                 && !db.HarvestLots.Any(lot => lot.HarvestPlanLineId == l.LineId)
                 && OpenStatuses.Contains(l.Line.Plan.StatusId)
@@ -166,6 +167,11 @@ internal sealed class HarvestPlanRepository(OmtsDbContext db) : IHarvestPlanRepo
         var ids = orderIds.Distinct().ToList();
         return ids.Count == 0 ? [] : await db.SalesOrders.AsNoTracking().Include(o => o.Customer).Where(o => ids.Contains(o.Id)).ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<SalesOrder>> OrdersWithLinesAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken) =>
+        orderIds.Count == 0
+            ? []
+            : await db.SalesOrders.AsNoTracking().Include(o => o.Lines).Include(o => o.PurchaseRequest).Where(o => orderIds.Contains(o.Id)).AsSplitQuery().ToListAsync(cancellationToken);
 
     public void Add(HarvestPlan plan) => db.HarvestPlans.Add(plan);
 

@@ -1,5 +1,6 @@
 using OMTS.Application.Features.Harvest.Plans;
 using OMTS.Domain.Constants;
+using OMTS.Domain.Entities.Harvest;
 using static OMTS.Application.Features.Harvest.Plans.HarvestPlanAction;
 
 namespace OMTS.Application.UnitTests.Features.Harvest;
@@ -52,6 +53,49 @@ public class HarvestPlanRulesTests
 
         Assert.False(HarvestPlanRules.OrderLocked(hasLot: true, [kept, dropped], [kept]));
         Assert.False(HarvestPlanRules.OrderLocked(hasLot: true, [], [kept]));
+    }
+
+    // ---- The person in charge and the cages ----
+
+    [Theory]
+    [InlineData(null, 10d, false)]
+    [InlineData(0d, 10d, false)]
+    [InlineData(10d, 9.99d, false)]
+    [InlineData(10d, 10d, true)]
+    [InlineData(10d, 12d, true)]
+    public void A_plan_has_enough_cages_once_the_cages_of_its_order_are_recorded(double? ordered, double harvested, bool expected) =>
+        Assert.Equal(expected, HarvestPlanRules.EnoughCages((decimal?)ordered, (decimal)harvested));
+
+    [Fact]
+    public void Who_made_the_plan_is_in_charge_until_someone_is_chosen()
+    {
+        var (maker, chosen) = (Guid.NewGuid(), Guid.NewGuid());
+        var plan = new HarvestPlan { CreatedByAccountId = maker };
+
+        Assert.True(HarvestPlanRules.IsInCharge(plan, maker));
+        plan.ResponsibleAccountId = chosen;
+        Assert.Equal((true, false, false), (HarvestPlanRules.IsInCharge(plan, chosen), HarvestPlanRules.IsInCharge(plan, maker), HarvestPlanRules.IsInCharge(plan, null)));
+    }
+
+    [Fact]
+    public void A_closed_line_is_done_without_a_lot_and_a_plan_of_lots_and_closed_lines_is_completed()
+    {
+        var closed = new PlanLineFacts(false, 0, 0, Closed: true);
+
+        Assert.True(HarvestPlanRules.LineDone(closed));
+        Assert.False(HarvestPlanRules.LineLocked(closed));
+        Assert.Equal(HarvestPlanLineState.Skipped, HarvestPlanRules.LineState(closed));
+        Assert.Equal([Completed], HarvestPlanRules.Settle(Harvesting, [WithLot(), closed], allDoneBefore: false));
+        Assert.Equal([Harvesting], HarvestPlanRules.Settle(Completed, [Open(), closed], allDoneBefore: true));
+    }
+
+    [Fact]
+    public void Enough_cages_is_offered_only_while_the_plan_is_harvested_and_only_to_who_may()
+    {
+        Assert.Contains(EnoughCages, HarvestPlanRules.AllowedActions(Harvesting, Manager, hasLot: true, canHarvestNow: true, canFinish: true));
+        Assert.DoesNotContain(EnoughCages, HarvestPlanRules.AllowedActions(Harvesting, Owner, hasLot: true, canHarvestNow: true));
+        Assert.DoesNotContain(EnoughCages, HarvestPlanRules.AllowedActions(Completed, Manager, hasLot: true, canHarvestNow: false, canFinish: true));
+        Assert.DoesNotContain(EnoughCages, HarvestPlanRules.AllowedActions(Draft, Owner, hasLot: false, canHarvestNow: false, canFinish: true));
     }
 
     // ---- Lanes and lines ----

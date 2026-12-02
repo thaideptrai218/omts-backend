@@ -86,6 +86,7 @@ public sealed class HarvestPlanService(
             PlannedDate = BusinessClock.ToBusinessDate(ready.PlannedAt),
             Note = entries.Note,
             CreatedByAccountId = me,
+            ResponsibleAccountId = entries.ResponsibleAccountId ?? me,
         };
         foreach (var entry in entries.Lines)
         {
@@ -203,6 +204,7 @@ public sealed class HarvestPlanService(
         plan.PlannedAt = ready.PlannedAt;
         plan.PlannedDate = newDate;
         plan.Note = entries.Note;
+        plan.ResponsibleAccountId = entries.ResponsibleAccountId ?? plan.ResponsibleAccountId;
         ApplyOrders(plan, ready.Orders);
         ApplyLines(plan, entries, ready);
         await workPlans.EnsurePlansAsync(plan, StaffingByLine(entries), cancellationToken);
@@ -435,6 +437,12 @@ public sealed class HarvestPlanService(
             }
         }
 
+        // The person in charge of the order is an Owner or a Zone Manager of a zone of the lines.
+        if (entries.ResponsibleAccountId is { } responsible && !await MayBeInChargeAsync(responsible, raftById.Values.Select(r => r.ZoneId).Distinct(), cancellationToken))
+        {
+            invalid.Add("Responsible");
+        }
+
         var linked = stored?.Orders.Select(o => o.OrderId).ToHashSet() ?? [];
         var orders = await plans.OrdersByIdsAsync(entries.SalesOrderIds, cancellationToken);
         if (orders.Count != entries.SalesOrderIds.Count
@@ -486,6 +494,20 @@ public sealed class HarvestPlanService(
             new Dictionary<string, object?> { ["field"] = "Lines" });
     }
 
+    /// <summary>The account may be in charge of a plan with rafts in these zones: an active Owner, or an active Zone Manager of one of them.</summary>
+    private async Task<bool> MayBeInChargeAsync(Guid accountId, IEnumerable<Guid> zoneIds, CancellationToken cancellationToken)
+    {
+        foreach (var zoneId in zoneIds)
+        {
+            if (await workPlans.InChargeOfHarvestAsync(zoneId, accountId, cancellationToken) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The raft of a line can be harvested: In Use in a zone In Use, with an Open cycle.</summary>
     private async Task<AppError?> RaftRefusalAsync(Raft raft, CancellationToken cancellationToken)
     {
@@ -518,6 +540,12 @@ public sealed class HarvestPlanService(
             {
                 return AppError.Conflict(UserMessages.PlanLineAlreadyHarvested(plan.Code, line.Raft.Code), new Dictionary<string, object?> { ["lineId"] = line.Id });
             }
+        }
+
+        // A closed line can be taken out, or come back as it is: it records nothing on another raft.
+        if (plan.Lines.FirstOrDefault(l => l.IsClosed && entries.Lines.Any(e => e.Id == l.Id && e.RaftId != l.RaftId)) is { } closed)
+        {
+            return AppError.Conflict(UserMessages.PlanLineAlreadyHarvested(plan.Code, closed.Raft.Code), new Dictionary<string, object?> { ["lineId"] = closed.Id });
         }
 
         foreach (var entry in entries.Lines)
@@ -669,9 +697,9 @@ public sealed class HarvestPlanService(
         return new HarvestPlanSaved(await views.ViewAsync(plan, cancellationToken), saved.Text, saved.Code);
     }
 
-    /// <summary>The people each line needs and its person in charge as sent, by line number; a line that sends none keeps (or starts with) its own.</summary>
+    /// <summary>The people each line needs and its person in charge as sent, by line number; a line that sends none keeps its own, or starts with the person in charge of the plan when one is sent.</summary>
     private static IReadOnlyDictionary<int, HarvestLineStaffing> StaffingByLine(HarvestPlanEntries entries) =>
-        entries.Lines.ToDictionary(l => l.LineNumber, l => new HarvestLineStaffing(l.RequiredPeople, l.ResponsibleAccountId));
+        entries.Lines.ToDictionary(l => l.LineNumber, l => new HarvestLineStaffing(l.RequiredPeople, l.ResponsibleAccountId, entries.ResponsibleAccountId));
 
     private static object Snapshot(HarvestPlan plan, IReadOnlyDictionary<Guid, string> orderCodes) => new
     {

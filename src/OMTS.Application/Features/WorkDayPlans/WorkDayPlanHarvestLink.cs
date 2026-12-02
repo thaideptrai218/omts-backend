@@ -11,8 +11,11 @@ using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.WorkDayPlans;
 
-/// <summary>What a harvest plan line asks of its work-day plan: the people needed and the person in charge; null = leave as it is (a new plan starts with 1 person and the default person in charge).</summary>
-public sealed record HarvestLineStaffing(int? RequiredPeople, Guid? ResponsibleAccountId);
+/// <summary>
+/// What a harvest plan line asks of its work-day plan: the people needed and the person in charge; null = leave as it is (a new plan starts with 1 person and the default person in charge).
+/// <paramref name="PlanResponsibleId"/>: the person in charge of the harvest plan, for a new line that names no one, when they may be in charge in its zone.
+/// </summary>
+public sealed record HarvestLineStaffing(int? RequiredPeople, Guid? ResponsibleAccountId, Guid? PlanResponsibleId = null);
 
 /// <summary>
 /// Each line of a harvest plan (KHT) has exactly one work-day plan of kind Harvest, made, moved and cancelled with the line: its day and time are the planned time of the harvest plan, its place the raft of the line, its
@@ -42,7 +45,7 @@ public sealed class WorkDayPlanHarvestLink(
         JobType? harvestJob = null;
         foreach (var line in harvest.Lines.OrderBy(l => l.LineNumber))
         {
-            var (asked, inCharge) = staffingByLine.GetValueOrDefault(line.LineNumber) ?? new HarvestLineStaffing(null, null);
+            var (asked, inCharge, ofPlan) = staffingByLine.GetValueOrDefault(line.LineNumber) ?? new HarvestLineStaffing(null, null);
             if (line.WorkDayPlan is { } existing)
             {
                 if (!WorkDayPlanRules.Open(existing.Status))
@@ -66,7 +69,7 @@ public sealed class WorkDayPlanHarvestLink(
             }
 
             harvestJob ??= await jobTypes.FindInUseByPlanKindAsync(WorkDayPlanKind.Harvest, null, cancellationToken);
-            var chosen = inCharge is { } named ? await access.InChargeOfHarvestAsync(line.Raft.ZoneId, named, cancellationToken) : null;
+            var chosen = (inCharge ?? ofPlan) is { } named ? await access.InChargeOfHarvestAsync(line.Raft.ZoneId, named, cancellationToken) : null;
             var responsible = chosen?.Id ?? await access.ResponsibleForHarvestAsync(line.Raft.ZoneId, harvest.Executor, user.AccountId, cancellationToken) ?? harvest.CreatedByAccountId;
             var plan = new WorkDayPlan
             {
@@ -159,6 +162,18 @@ public sealed class WorkDayPlanHarvestLink(
         {
             await staffing.ReleaseAssignmentsAsync(plan, cancellationToken);
             crud.Cancel(plan, $"Kế hoạch thu hoạch {harvest.Code} đã hủy: {reason}");
+        }
+    }
+
+    /// <summary>
+    /// Lines of the harvest plan are closed without a lot: the work-day plans of theirs still open are cancelled with their assignments (removed unless the person checked in), and the people on them are told.
+    /// </summary>
+    public async Task CancelLinesAsync(HarvestPlan harvest, IEnumerable<HarvestPlanLine> lines, string reason, CancellationToken cancellationToken)
+    {
+        foreach (var plan in lines.Select(l => l.WorkDayPlan).OfType<WorkDayPlan>().Where(p => WorkDayPlanRules.Open(p.Status)).ToList())
+        {
+            await staffing.ReleaseAssignmentsAsync(plan, cancellationToken);
+            crud.Cancel(plan, $"Kế hoạch thu hoạch {harvest.Code}: {reason}.");
         }
     }
 

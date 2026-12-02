@@ -15,7 +15,8 @@ namespace OMTS.Application.Features.Harvest.Plans;
 /// Builds the answers: one plan with its lines, lanes, orders and buttons, and the rows of the list. The plan comes with its lines (raft and zone, lanes, product, lot) and orders. A Zone Manager gets only the lines of
 /// its own zones, so the zones, the progress and the buttons are those of what it sees.
 /// </summary>
-public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog statusCatalog, HarvestPlanAccess access, IHarvestPlanRepository planRepository)
+public sealed class HarvestPlanViews(
+    IAccountRepository accounts, IStatusCatalog statusCatalog, HarvestPlanAccess access, IHarvestPlanRepository planRepository, HarvestPlanCageTargets targets, ICurrentUser currentUser)
 {
     /// <param name="harvestZones">When given (the harvest screen), only the lines of these zones, among those the caller sees.</param>
     public async Task<HarvestPlanView> ViewAsync(HarvestPlan plan, CancellationToken cancellationToken, IReadOnlySet<Guid>? harvestZones = null) =>
@@ -28,7 +29,7 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
     {
         var scope = await access.ScopeAsync(PermissionAction.View, cancellationToken);
         var visibleOf = plans.ToDictionary(p => p.Id, p => HarvestPlanAccess.VisibleLines(p, scope).Where(l => harvestZones is null || harvestZones.Contains(l.Raft.ZoneId)).ToList());
-        var ids = plans.SelectMany(p => new[] { p.CreatedByAccountId, p.AssignedByAccountId, p.CancelledByAccountId }.OfType<Guid>()
+        var ids = plans.SelectMany(p => new[] { p.CreatedByAccountId, HarvestPlanRules.InChargeOf(p), p.AssignedByAccountId, p.CancelledByAccountId }.OfType<Guid>()
                 .Concat(visibleOf[p.Id].SelectMany(l => l.Lanes).Select(l => l.SkippedByAccountId).OfType<Guid>()))
             .Distinct().ToList();
         var names = ids.Count == 0 ? new Dictionary<Guid, string>() : await accounts.GetDisplayNamesAsync(ids, cancellationToken);
@@ -37,17 +38,18 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
         var openRaftIds = plans.SelectMany(p => visibleOf[p.Id].Where(l => l.Lot is null).Select(l => l.RaftId)).Distinct().ToList();
         IReadOnlyDictionary<Guid, CycleMaturity> maturity = openRaftIds.Count == 0 ? new Dictionary<Guid, CycleMaturity>() : await planRepository.CycleMaturityAsync(openRaftIds, cancellationToken);
 
+        var ordered = await targets.OfAsync(plans, cancellationToken);
         var views = new List<HarvestPlanView>(plans.Count);
         foreach (var plan in plans)
         {
-            views.Add(await ViewOfAsync(plan, visibleOf[plan.Id], names, maturity, cancellationToken));
+            views.Add(await ViewOfAsync(plan, visibleOf[plan.Id], names, maturity, ordered.TryGetValue(plan.Id, out var cages) ? cages : null, cancellationToken));
         }
 
         return views;
     }
 
     private async Task<HarvestPlanView> ViewOfAsync(
-        HarvestPlan plan, IReadOnlyList<HarvestPlanLine> visible, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, CycleMaturity> maturity, CancellationToken cancellationToken)
+        HarvestPlan plan, IReadOnlyList<HarvestPlanLine> visible, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, CycleMaturity> maturity, decimal? orderedCages, CancellationToken cancellationToken)
     {
         var caller = await access.CallerAsync(HarvestPlanAccess.ZoneIdsOf(plan), cancellationToken);
         AccountRef? Ref(Guid? id) => id is { } value ? new AccountRef(value, names.GetValueOrDefault(value) ?? string.Empty) : null;
@@ -79,16 +81,18 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
                 line.Lot is { } lot ? new HarvestPlanLotView(lot.Id, lot.LotCode, lot.CageCount, lot.EstimatedKg, lot.HarvestedAt, lot.WeighedKg) : null,
                 lanes, canHarvest, HarvestPlanRules.LineLocked(fact),
                 line.Lot is null && maturity.TryGetValue(line.RaftId, out var cycle) ? cycle.ExpectedHarvestDate : null,
-                WorkPlanOf(line)));
+                WorkPlanOf(line), line.IsClosed));
         }
 
         var hasLot = plan.Lines.Any(l => l.Lot is not null);
+        var harvestedCages = HarvestPlanCageTargets.Harvested(plan);
+        var canFinish = HarvestPlanRules.IsInCharge(plan, currentUser.AccountId) && HarvestPlanRules.EnoughCages(orderedCages, harvestedCages);
         return new HarvestPlanView(
             plan.Id, plan.Code, plan.StatusId, statusCatalog.DisplayNameOf(plan.StatusId), plan.Executor, ZonesOf(visible), plan.PlannedAt, plan.Note,
             Ref(plan.CreatedByAccountId), plan.AssignedAt, Ref(plan.AssignedByAccountId), plan.CompletedAt, plan.CancelledAt, Ref(plan.CancelledByAccountId), plan.CancelReason,
             lineViews, OrderViews(plan), Progress(visible),
-            HarvestPlanRules.AllowedActions(plan.StatusId, caller, hasLot, canHarvestNow),
-            plan.CreatedAt, RowVersionGuard.Encode(plan.RowVersion), StaffingOf(plan));
+            HarvestPlanRules.AllowedActions(plan.StatusId, caller, hasLot, canHarvestNow, canFinish),
+            plan.CreatedAt, RowVersionGuard.Encode(plan.RowVersion), StaffingOf(plan), Ref(HarvestPlanRules.InChargeOf(plan)), orderedCages, harvestedCages);
     }
 
     public async Task<IReadOnlyList<HarvestPlanListItem>> ListItemsAsync(IReadOnlyList<HarvestPlan> plans, CancellationToken cancellationToken)

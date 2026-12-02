@@ -76,6 +76,9 @@ public interface IHarvestPlanRepository
     void RemoveLine(HarvestPlanLine line);
     void AddLane(HarvestPlanLane lane);
     void RemoveLane(HarvestPlanLane lane);
+    /// <summary>These orders with their lines and the trader's request they were made from, read only.</summary>
+    Task<IReadOnlyList<SalesOrder>> OrdersWithLinesAsync(IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken);
+
     void AddOrderLink(SalesOrderHarvestPlan link);
     void RemoveOrderLink(SalesOrderHarvestPlan link);
 }

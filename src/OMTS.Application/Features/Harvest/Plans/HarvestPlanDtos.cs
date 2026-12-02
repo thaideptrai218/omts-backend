@@ -20,6 +20,8 @@ public enum HarvestPlanAction
     HandOver,
     /// <summary>"Chốt kế hoạch": a Draft whose every line has its people becomes Đã chốt.</summary>
     Confirm,
+    /// <summary>"Đã đủ lồng": the person in charge closes the rafts not harvested yet, as the cages of the order are reached.</summary>
+    EnoughCages,
 }
 
 /// <summary>A lane of a plan line: still to harvest, in the line's lot, or left out ("Không thu").</summary>
@@ -30,7 +32,7 @@ public enum HarvestPlanLaneState
     Skipped,
 }
 
-/// <summary>A line of a plan: still open, done with its lot, or done because every lane is left out.</summary>
+/// <summary>A line of a plan: still open, done with its lot, or done without one (every lane is left out, or it was closed because the plan had enough cages: <see cref="HarvestPlanLineView.Closed"/>).</summary>
 public enum HarvestPlanLineState
 {
     Open,
@@ -54,7 +56,7 @@ public sealed record HarvestPlanLaneView(
 /// <summary>The lot recorded from a line; <paramref name="WeighedKg"/> is null until the lot is weighed.</summary>
 public sealed record HarvestPlanLotView(Guid Id, string LotCode, decimal CageCount, decimal EstimatedKg, DateTimeOffset HarvestedAt, decimal? WeighedKg = null);
 
-/// <summary>A line of a plan with its lanes; <paramref name="Zone"/> is the zone of its raft; <paramref name="ExpectedProduct"/> the product of the raft's cultivation cycle. <paramref name="CanHarvest"/>: a lot can be recorded from it now, and lanes left out (the caller still needs HARVESTS Create). <paramref name="Locked"/>: it has a lot or a lane left out, so the Owner cannot change it. <paramref name="ExpectedHarvestDate"/>: the first day the oysters of the raft's Open cycle are mature (start plus the seed's maturity days), null when unknown; it only lets the screen WARN before an early harvest, never a refusal (HARV-01).</summary>
+/// <summary>A line of a plan with its lanes; <paramref name="Zone"/> is the zone of its raft; <paramref name="ExpectedProduct"/> the product of the raft's cultivation cycle. <paramref name="CanHarvest"/>: a lot can be recorded from it now, and lanes left out (the caller still needs HARVESTS Create). <paramref name="Locked"/>: it has a lot or a lane left out, so the Owner cannot change it. <paramref name="ExpectedHarvestDate"/>: the first day the oysters of the raft's Open cycle are mature (start plus the seed's maturity days), null when unknown; it only lets the screen WARN before an early harvest, never a refusal (HARV-01). <paramref name="Closed"/>: closed without a lot because the plan had enough cages.</summary>
 public sealed record HarvestPlanLineView(
     Guid Id,
     int LineNumber,
@@ -70,7 +72,8 @@ public sealed record HarvestPlanLineView(
     bool CanHarvest,
     bool Locked,
     DateOnly? ExpectedHarvestDate = null,
-    HarvestLineWorkPlanView? WorkPlan = null);
+    HarvestLineWorkPlanView? WorkPlan = null,
+    bool Closed = false);
 
 /// <summary>
 /// The work-day plan (Kế hoạch ngày làm) of the people who harvest a line: its id and code, its status (<c>Staffing</c> "Chưa đủ người", <c>Ready</c> "Đủ người", <c>Locked</c> "Đã chốt", <c>InProgress</c>, <c>Completed</c>, <c>Cancelled</c>), the people needed
@@ -86,6 +89,9 @@ public sealed record HarvestPlanProgressView(int Lines, int LinesDone, int Lanes
 
 /// <param name="Executor">Who harvests the plan, chosen when it is assigned: <c>ZoneManager</c> (the default; also for a Draft) or <c>Owner</c> (no reception or hand-over; Zone Managers do not see it).</param>
 /// <param name="Staffing">The people of the plan's lines against the people needed, summed over the work-day plans of the lines (<c>requiredPeople</c>, <c>confirmed</c>, <c>invited</c>, <c>declined</c>, <c>external</c> = people hired outside, <c>missing</c>, <c>ready</c>); <c>ready</c> false means a raft is short of people and the plan cannot be handed out.</param>
+/// <param name="Responsible">The person in charge of the order of the plan: who was chosen, else who made it.</param>
+/// <param name="OrderedCages">The cages the order asks for; null when the order does not say them in cages.</param>
+/// <param name="HarvestedCages">The cages of the lots recorded from every line of the plan, also those the caller does not see.</param>
 /// <param name="Zones">The zones of the lines the caller sees, by code. A Zone Manager gets only the lines (and so the zones and the progress) of its own zones.</param>
 public sealed record HarvestPlanView(
     Guid Id,
@@ -109,7 +115,10 @@ public sealed record HarvestPlanView(
     IReadOnlyList<HarvestPlanAction> AllowedActions,
     DateTimeOffset CreatedAt,
     string RowVersion,
-    HarvestPlanStaffingSummary? Staffing = null);
+    HarvestPlanStaffingSummary? Staffing = null,
+    AccountRef? Responsible = null,
+    decimal? OrderedCages = null,
+    decimal HarvestedCages = 0m);
 
 /// <summary>A row of the plan list.</summary>
 public sealed record HarvestPlanListItem(
@@ -162,8 +171,12 @@ public sealed record SaveHarvestPlanLineRequest(Guid? Id, Guid? RaftId, IReadOnl
 /// <param name="PlannedAt">When the harvest is planned; any time.</param>
 /// <param name="SalesOrderIds">The order the plan serves: exactly one (409 MSG-PLAN-07), open when it is newly linked, and not another one once a line has its lot (409 MSG-GEN-09 <c>PLAN_ORDER_LOCKED</c>).</param>
 /// <param name="RowVersion">Required on update.</param>
+/// <param name="ResponsibleAccountId">
+/// The person in charge of the order: an Owner or a Zone Manager of a zone of the lines (400 MSG-GEN-01 <c>Responsible</c> otherwise), who is also in charge of each new line that names no one and is in a zone of theirs.
+/// Empty: a new plan is the caller's, a plan kept keeps its person.
+/// </param>
 public sealed record SaveHarvestPlanRequest(
-    string? Code, DateTimeOffset? PlannedAt, string? Note, IReadOnlyList<Guid>? SalesOrderIds, IReadOnlyList<SaveHarvestPlanLineRequest>? Lines, string? RowVersion);
+    string? Code, DateTimeOffset? PlannedAt, string? Note, IReadOnlyList<Guid>? SalesOrderIds, IReadOnlyList<SaveHarvestPlanLineRequest>? Lines, string? RowVersion, Guid? ResponsibleAccountId = null);
 
 /// <summary>Assign, receive, hand over or finish a plan; the row version is checked when sent.</summary>
 /// <param name="Executor">Only for <c>assign</c>: who harvests the plan, <c>ZoneManager</c> (default) or <c>Owner</c>; any other value is 400 MSG-GEN-01 <c>Executor</c>. Ignored by the other actions.</param>
