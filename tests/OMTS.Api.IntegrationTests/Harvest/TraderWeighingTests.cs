@@ -25,13 +25,13 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         trader.PostAsJsonAsync(Mine(lotId, "agree"), new { rowVersion = sheet.Text("rowVersion") });
 
     /// <summary>A sale setup, a trader with an order of theirs, and the line of an assigned plan of the raft (lane 3) that serves the order.</summary>
-    private async Task<(Sales.SaleSetup Sale, Sales.TraderActor Buyer, Guid LineId)> TraderPlanAsync(params Guid[] moreOrders)
+    private async Task<(Sales.SaleSetup Sale, Sales.TraderActor Buyer, Guid LineId)> TraderPlanAsync()
     {
         var sale = await factory.SaleSetupAsync();
         var buyer = await Sales.PurchaseRequestTestKit.TraderAsync(factory);
         var owner = sale.Owner.Client;
         var order = (await owner.CreateOrderAsync(OrderBody(buyer.Profile.Id, sale.ProductId, await owner.BaseUnitIdAsync(sale.ProductId)))).GetProperty("order");
-        var plan = await owner.AssignedPlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", new[] { order.Id() }.Concat(moreOrders).ToArray()));
+        var plan = await owner.AssignedPlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", new[] { order.Id() }));
         return (sale, buyer, plan.LineId());
     }
 
@@ -148,28 +148,6 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal("MSG-GEN-08", await (await sale.Manager.Client.GetAsync("/api/me/weighings")).ErrorCodeAsync());
         Assert.Equal("MSG-GEN-08", await (await sale.Owner.Client.GetAsync(Mine(lotId))).ErrorCodeAsync());
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/api/me/weighings")).StatusCode);
-    }
-
-    [Fact]
-    public async Task A_lot_harvested_for_orders_of_two_traders_has_no_trader_and_needs_no_agreement()
-    {
-        var other = await Sales.PurchaseRequestTestKit.TraderAsync(factory);
-        var sale = await factory.SaleSetupAsync();
-        var owner = sale.Owner.Client;
-        var unit = await owner.BaseUnitIdAsync(sale.ProductId);
-        var buyer = await Sales.PurchaseRequestTestKit.TraderAsync(factory);
-        var orders = new[]
-        {
-            (await owner.CreateOrderAsync(OrderBody(buyer.Profile.Id, sale.ProductId, unit))).GetProperty("order").Id(),
-            (await owner.CreateOrderAsync(OrderBody(other.Profile.Id, sale.ProductId, unit))).GetProperty("order").Id(),
-        };
-        var plan = await owner.AssignedPlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", orders));
-        var lotId = (await owner.HarvestLotAsync(sale.RaftId, HarvestFields.OfLanes(3).FromPlanLine(plan.LineId()))).Id();
-
-        var staff = await SheetAsync(owner, $"/api/harvest-lots/{lotId}/cages");
-        Assert.Equal((JsonValueKind.Null, false, 2), (staff.GetProperty("traderName").ValueKind, staff.GetProperty("needsAgreement").GetBoolean(), staff.GetProperty("orderCodes").GetArrayLength()));
-        Assert.Equal(HttpStatusCode.NotFound, (await buyer.Client.GetAsync(Mine(lotId))).StatusCode);
-        await (await SellLotAsync(sale, buyer.Profile.Id, lotId)).ReadAsync(HttpStatusCode.Created);
     }
 
     // Owner decision of 02/12/2026: the harvest of a purchase request is planned and locked, the Owner accepts the request, and only then are its cages weighed.

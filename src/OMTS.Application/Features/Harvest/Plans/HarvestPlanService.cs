@@ -111,7 +111,7 @@ public sealed class HarvestPlanService(
 
     // ---- Changing ----
 
-    /// <summary>Replaces the header, the orders and the lines of a plan that is not over. Once confirmed, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03).</summary>
+    /// <summary>Replaces the header, the order and the lines of a plan that is not over. Once confirmed, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03); a plan with a lot takes no other order.</summary>
     // The work-day plans of the lines move with the plan, which saves twice when a person's first assignment of a day changes hands: all in one transaction.
     public Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(() => UpdateCoreAsync(planId, request, cancellationToken), result => result.IsSuccess, cancellationToken);
@@ -168,6 +168,13 @@ public sealed class HarvestPlanService(
         if (!isDraft && await CheckHandedOverEditAsync(plan, entries, ready, cancellationToken) is { } refused)
         {
             return refused;
+        }
+
+        if (HarvestPlanRules.OrderLocked(plan.Lines.Any(l => l.Lot is not null), plan.Orders.Select(o => o.OrderId).ToList(), entries.SalesOrderIds))
+        {
+            return AppError.Conflict(
+                UserMessages.HarvestRefused($"Kế hoạch {plan.Code} đã có lô thu hoạch nên không đổi được đơn đặt hàng."),
+                new Dictionary<string, object?> { ["reasonCode"] = HarvestPlanRules.OrderLockedReason, ["field"] = "SalesOrderIds" });
         }
 
         var (code, codeError) = await codes.ForEditAsync(entries.Code, plan.Id, plan.Code, cancellationToken);
@@ -376,15 +383,15 @@ public sealed class HarvestPlanService(
     // ---- Checking ----
 
     /// <summary>
-    /// What the entries name, checked against the database: the rafts (of any zone) and their lanes and the orders, then the lanes against the other open plans (MSG-PLAN-02). The rafts come tracked, with their zone and lanes;
+    /// What the entries name, checked against the database: the rafts (of any zone) and their lanes and the order, then the lanes against the other open plans (MSG-PLAN-02). The rafts come tracked, with their zone and lanes;
     /// the product of each raft is that of its Open cycle.
     /// </summary>
     private async Task<Result<Prepared>> PrepareAsync(HarvestPlanEntries entries, HarvestPlan? stored, CancellationToken cancellationToken)
     {
-        // A plan is made for sales orders (MSG-PLAN-07): one plan may serve many orders, but never none.
-        if (entries.SalesOrderIds.Count == 0)
+        // A plan is made for exactly one sales order (MSG-PLAN-07), and one order has at most one active plan (MSG-PLAN-08 below).
+        if (!HarvestPlanRules.ServesOneOrder(entries.SalesOrderIds))
         {
-            return AppError.Conflict(UserMessages.PlanNeedsSalesOrder(), new Dictionary<string, object?> { ["field"] = "SalesOrderIds" });
+            return AppError.Conflict(UserMessages.PlanNeedsOneSalesOrder(), new Dictionary<string, object?> { ["field"] = "SalesOrderIds" });
         }
 
         var invalid = new List<string>();
@@ -436,7 +443,7 @@ public sealed class HarvestPlanService(
             invalid.Add("Sales orders");
         }
 
-        // One order has at most one active plan (MSG-PLAN-08); a plan may serve many orders. A cancelled plan frees its orders.
+        // One order has at most one active plan (MSG-PLAN-08). A cancelled plan frees its order.
         if (invalid.Count == 0 && orders.Count > 0)
         {
             var existing = await plans.PlansOfOrdersAsync(orders.Select(o => o.Id).ToList(), cancellationToken);

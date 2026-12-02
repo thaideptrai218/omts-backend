@@ -287,7 +287,7 @@ public class HarvestPlanApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
     }
 
     [Fact]
-    public async Task One_plan_links_many_orders_and_an_order_keeps_cancelled_plan_history_but_has_only_one_active_plan()
+    public async Task A_plan_serves_one_order_and_an_order_keeps_cancelled_plan_history_but_has_only_one_active_plan()
     {
         var sale = await factory.SaleSetupAsync();
         var client = sale.Owner.Client;
@@ -295,8 +295,12 @@ public class HarvestPlanApiTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var first = (await client.CreateOrderAsync(OrderBody(sale.CustomerId, sale.ProductId, unit))).GetProperty("order");
         var second = (await client.CreateOrderAsync(OrderBody(sale.CustomerId, sale.ProductId, unit))).GetProperty("order");
 
-        var planOne = await client.CreatePlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", new[] { first.Id(), second.Id() }));
-        Assert.Equal(2, planOne.GetProperty("orders").GetArrayLength());
+        var two = await (await client.PostPlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", new[] { first.Id(), second.Id() })))
+            .PlanProblemAsync(HttpStatusCode.Conflict, "MSG-PLAN-07");
+        Assert.Equal("SalesOrderIds", two.Text("field"));
+
+        var planOne = await client.CreatePlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", new[] { first.Id() }));
+        Assert.Equal(first.Text("code"), Assert.Single(planOne.GetProperty("orders").EnumerateArray()).Text("code"));
         var secondBody = PlanBody(PlanLine(sale.RaftId, [4])).WithPlanField("salesOrderIds", new[] { first.Id() });
         var refused = await (await client.PostPlanAsync(secondBody)).PlanProblemAsync(HttpStatusCode.Conflict, "MSG-PLAN-08");
         Assert.Equal("SalesOrderIds", refused.Text("field"));

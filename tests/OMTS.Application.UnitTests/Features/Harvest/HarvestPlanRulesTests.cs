@@ -26,6 +26,34 @@ public class HarvestPlanRulesTests
     private static PlanLineFacts AllSkipped(int lanes = 2) => new(false, lanes, lanes);
     private static PlanLineFacts SomeSkipped(int lanes = 2) => new(false, lanes, 1);
 
+    // ---- The order ----
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void A_plan_serves_exactly_one_order(int orders, bool expected) =>
+        Assert.Equal(expected, HarvestPlanRules.ServesOneOrder([.. Enumerable.Range(0, orders).Select(_ => Guid.NewGuid())]));
+
+    [Fact]
+    public void A_plan_with_a_lot_takes_no_other_order()
+    {
+        var (stored, other) = (Guid.NewGuid(), Guid.NewGuid());
+
+        Assert.True(HarvestPlanRules.OrderLocked(hasLot: true, [stored], [other]));
+        Assert.False(HarvestPlanRules.OrderLocked(hasLot: true, [stored], [stored]));
+        Assert.False(HarvestPlanRules.OrderLocked(hasLot: false, [stored], [other]));
+    }
+
+    [Fact]
+    public void An_older_plan_with_several_orders_and_a_lot_can_be_brought_down_to_one_of_them()
+    {
+        var (kept, dropped) = (Guid.NewGuid(), Guid.NewGuid());
+
+        Assert.False(HarvestPlanRules.OrderLocked(hasLot: true, [kept, dropped], [kept]));
+        Assert.False(HarvestPlanRules.OrderLocked(hasLot: true, [], [kept]));
+    }
+
     // ---- Lanes and lines ----
 
     [Theory]

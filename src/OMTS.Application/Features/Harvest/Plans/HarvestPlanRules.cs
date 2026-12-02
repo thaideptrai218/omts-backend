@@ -23,7 +23,18 @@ public static class HarvestPlanRules
     public const int MaxNoteLength = 1000;
     public const int MaxLineNoteLength = 500;
     public const int MaxSkipReasonLength = 500;
-    public const int MaxOrders = 20;
+    /// <summary>The reason of the MSG-GEN-09 that refuses another order on a plan that has a lot.</summary>
+    public const string OrderLockedReason = "PLAN_ORDER_LOCKED";
+
+    /// <summary>A plan is made for exactly one sales order, so a lot recorded from it has the one customer of that order (decision of 02/12/2026).</summary>
+    public static bool ServesOneOrder(IReadOnlyCollection<Guid> orderIds) => orderIds.Count == 1;
+
+    /// <summary>
+    /// Once a line has its lot the plan takes no other order: the lot was harvested for the customer of its order, who weighs it and agrees to the weighing. Taking orders off an older plan that has several is still
+    /// allowed.
+    /// </summary>
+    public static bool OrderLocked(bool hasLot, IReadOnlyCollection<Guid> storedOrderIds, IReadOnlyCollection<Guid> wantedOrderIds) =>
+        hasLot && storedOrderIds.Count > 0 && wantedOrderIds.Any(id => !storedOrderIds.Contains(id));
 
     /// <summary>Draft, Assigned (Đã chốt) or Harvesting: the plan is not over. Received and HandedOver are no longer reached (older plans were moved on): they count as open only so a plan not yet moved is never lost from a list.</summary>
     public static bool IsOpen(int statusId) =>

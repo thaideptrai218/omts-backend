@@ -32,7 +32,7 @@ internal static class HarvestPlanEntryReader
         }
 
         var orderIds = (request.SalesOrderIds ?? []).Distinct().ToList();
-        if (orderIds.Count > HarvestPlanRules.MaxOrders || orderIds.Contains(Guid.Empty))
+        if (orderIds.Contains(Guid.Empty))
         {
             invalid.Add("Sales orders");
         }

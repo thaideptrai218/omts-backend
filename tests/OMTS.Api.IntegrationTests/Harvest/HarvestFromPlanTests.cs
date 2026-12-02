@@ -172,6 +172,27 @@ public class HarvestFromPlanTests(AuthApiFactory factory) : IClassFixture<AuthAp
     }
 
     [Fact]
+    public async Task A_plan_with_a_lot_takes_no_other_order()
+    {
+        var sale = await factory.SaleSetupAsync();
+        var client = sale.Owner.Client;
+        var unit = await client.BaseUnitIdAsync(sale.ProductId);
+        var first = (await client.CreateOrderAsync(OrderBody(sale.CustomerId, sale.ProductId, unit))).GetProperty("order");
+        var second = (await client.CreateOrderAsync(OrderBody(sale.CustomerId, sale.ProductId, unit))).GetProperty("order");
+        // Two lines, so the plan is still open after the lot of the first.
+        var plan = await client.ReceivedPlanAsync(PlanBody(PlanLine(sale.RaftId, [3]), PlanLine(sale.RaftId, [4])).WithPlanField("salesOrderIds", new[] { first.Id() }));
+        await client.HarvestLotAsync(sale.RaftId, HarvestFields.OfLanes(3).FromPlanLine(plan.LineId()));
+
+        var open = await client.GetPlanAsync(plan.Id());
+        var update = PlanBody(PlanLine(sale.RaftId, [3], plan.LineId()), PlanLine(sale.RaftId, [4], plan.LineId(1)))
+            .WithPlanField("rowVersion", open.Text("rowVersion")).WithPlanField("salesOrderIds", new[] { second.Id() });
+        var refused = await (await client.PutAsJsonAsync($"{PlanRoute}/{plan.Id()}", update)).PlanProblemAsync(HttpStatusCode.Conflict, "MSG-GEN-09");
+
+        Assert.Equal("PLAN_ORDER_LOCKED", refused.Text("reasonCode"));
+        Assert.Equal(first.Id(), Assert.Single((await client.GetPlanAsync(plan.Id())).GetProperty("orders").EnumerateArray()).Id());
+    }
+
+    [Fact]
     public async Task The_lots_for_sale_of_a_plan_that_serves_the_order_come_first_and_are_suggested()
     {
         var sale = await factory.SaleSetupAsync();

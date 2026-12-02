@@ -21,9 +21,9 @@ public class HarvestPlanMaturityTests
     }
 
     [Fact]
-    public void A_plan_without_a_sales_order_answers_MSG_PLAN_07_in_Vietnamese()
+    public void A_plan_without_exactly_one_sales_order_answers_MSG_PLAN_07_in_Vietnamese()
     {
-        var message = UserMessages.PlanNeedsSalesOrder();
+        var message = UserMessages.PlanNeedsOneSalesOrder();
 
         Assert.Equal(MessageCodes.Plan07, message.Code);
         Assert.Contains("đơn đặt hàng", message.Text);

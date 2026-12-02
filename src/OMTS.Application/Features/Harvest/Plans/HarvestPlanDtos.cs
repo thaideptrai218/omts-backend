@@ -160,7 +160,7 @@ public sealed record SaveHarvestPlanLineRequest(Guid? Id, Guid? RaftId, IReadOnl
 /// <summary>Create (POST) and update (PUT) of a plan, which spans the rafts of its lines whatever their zones (a <c>zoneId</c> sent is ignored); an update replaces the header, the orders and the lines.</summary>
 /// <param name="Code">1-30 letters, digits and . _ -; empty = the next KHT on create, the stored one on update.</param>
 /// <param name="PlannedAt">When the harvest is planned; any time.</param>
-/// <param name="SalesOrderIds">The orders the plan serves (open ones may be newly linked); none is fine.</param>
+/// <param name="SalesOrderIds">The order the plan serves: exactly one (409 MSG-PLAN-07), open when it is newly linked, and not another one once a line has its lot (409 MSG-GEN-09 <c>PLAN_ORDER_LOCKED</c>).</param>
 /// <param name="RowVersion">Required on update.</param>
 public sealed record SaveHarvestPlanRequest(
     string? Code, DateTimeOffset? PlannedAt, string? Note, IReadOnlyList<Guid>? SalesOrderIds, IReadOnlyList<SaveHarvestPlanLineRequest>? Lines, string? RowVersion);

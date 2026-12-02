@@ -1572,9 +1572,9 @@ public static class UserMessages
         Parameters = new Dictionary<string, object?> { ["plan_code"] = planCode },
     };
 
-    /// <summary>MSG-PLAN-07: a harvest plan is made for sales orders, so it needs at least one.</summary>
-    public static UserMessage PlanNeedsSalesOrder() => new(
-        Plan07, "Kế hoạch thu hoạch phải gắn với ít nhất một đơn đặt hàng. Hãy chọn đơn đặt hàng cần thu hoạch.");
+    /// <summary>MSG-PLAN-07: a harvest plan is made for exactly one sales order.</summary>
+    public static UserMessage PlanNeedsOneSalesOrder() => new(
+        Plan07, "Mỗi kế hoạch thu hoạch gắn với đúng một đơn đặt hàng. Hãy chọn một đơn đặt hàng cần thu hoạch.");
 
     /// <summary>MSG-PLAN-08: an order already has an active harvest plan; one order has at most one.</summary>
     public static UserMessage PlanOrderAlreadyPlanned(string orderCode, string planCode) => new(
