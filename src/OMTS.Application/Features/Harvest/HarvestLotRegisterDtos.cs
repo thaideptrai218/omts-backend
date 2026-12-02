@@ -9,15 +9,17 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="Search">Text in the lot code or the code of the harvest plan.</param>
 /// <param name="Sort"><c>code</c> (the default), <c>harvestedAt</c> or <c>remainingKg</c>.</param>
 /// <param name="SortDir"><c>asc</c> or <c>desc</c> (the default).</param>
+/// <param name="Disputed">True: lots whose trader reported wrong cages the cooperative has not answered yet (owner decision of 02/12/2026); false: the others.</param>
 public sealed record HarvestLotListQuery(
     DateOnly? From = null, DateOnly? To = null, Guid? ZoneId = null, Guid? RaftId = null, Guid? ProductId = null, int? StatusId = null, bool? Weighed = null, string? CloseReason = null,
     bool? HasPlan = null, string? Search = null, int Page = 1, int PageSize = 20, string? Sort = null, string? SortDir = null,
-    Guid[]? ZoneIds = null);
+    Guid[]? ZoneIds = null, bool? Disputed = null);
 
 /// <summary>A product the lot is split into.</summary>
 public sealed record HarvestLotRegisterProduct(Guid ProductId, string Code, string Name);
 
 /// <summary>A lot of the list, with its figures (BR-HARVEST-07).</summary>
+/// <param name="WeighingStage">Where the weighing sent back and forth with the trader stands, as on the weighing sheet; null for a lot that has no trader, and in the exported file.</param>
 public sealed record HarvestLotRegisterItem(
     Guid Id,
     string LotCode,
@@ -39,7 +41,8 @@ public sealed record HarvestLotRegisterItem(
     HarvestLotCloseReason? CloseReason,
     DateOnly? CloseDate,
     HarvestLotPlanRef? HarvestPlan,
-    string? RecordedByName);
+    string? RecordedByName,
+    LotWeighingStage? WeighingStage = null);
 
 /// <summary>The sums of every lot the filters match, not only the page. <paramref name="WeighedKg"/> counts the weighed lots only.</summary>
 public sealed record HarvestLotRegisterTotals(decimal CageCount, decimal EstimatedKg, decimal WeighedKg, decimal SoldKg, decimal RemainingKg, decimal LostKg);

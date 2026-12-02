@@ -89,7 +89,7 @@ public sealed class HarvestLotsController(
     /// <summary>
     /// The harvest lot list of the zones the caller can read, any status, with the sums of every match. Query: <c>from</c> and <c>to</c> (harvest date, yyyy-MM-dd), <c>zoneId</c>, <c>raftId</c>, <c>productId</c>,
     /// <c>statusId</c>, <c>weighed</c> (true: weighed, false: waiting for the weighing), <c>closeReason</c> (Unsold, Spoiled, TimeLimitReached, SoldWholeLot), <c>hasPlan</c>, <c>search</c> (lot code or harvest plan code),
-    /// <c>page</c>, <c>pageSize</c> (1 to 100) and <c>sort</c> (<c>code</c> by default, <c>harvestedAt</c>, <c>remainingKg</c>) with <c>sortDir</c> (<c>desc</c> by default, or <c>asc</c>).
+    /// <c>disputed</c> (true: the trader reported wrong cages that wait for the cooperative), <c>page</c>, <c>pageSize</c> (1 to 100) and <c>sort</c> (<c>code</c> by default, <c>harvestedAt</c>, <c>remainingKg</c>) with <c>sortDir</c> (<c>desc</c> by default, or <c>asc</c>).
     /// </summary>
     [HttpGet("api/harvest-lots")]
     [ProducesResponseType<HarvestLotRegisterPage>(StatusCodes.Status200OK)]
@@ -189,7 +189,9 @@ public sealed class HarvestLotsController(
     /// <summary>
     /// Weighs one more cage (owner decision of 24/11/2026): <c>kg</c> (above 0, at most 3 decimals), <c>productId</c> (one of the lot's product lines; left out, the product of its only line, as a lot holds one) and an optional
     /// <c>clientOperationId</c> made by the app, so a cage sent again after a lost answer is not weighed twice. The lot keeps its kg until the weighing is completed (<c>weigh</c>). A Zone Manager of the
-    /// lot's zone or the Cooperative Owner. 200 with the sheet; 409 MSG-GEN-09 when the lot is Closed.
+    /// lot's zone or the Cooperative Owner. <c>number</c> (optional) is the cage on the scale; left out, the lowest slot not weighed. A number over the cages counted at the harvest is one more cage than
+    /// counted (owner decision of 02/12/2026). 200 with the sheet; 400 MSG-GEN-01 on <c>Number</c> (already weighed) and <c>Cages</c> (every slot weighed and no number asked for); 409 MSG-GEN-09 when the
+    /// lot is Closed.
     /// </summary>
     [HttpPost("api/harvest-lots/{lotId:guid}/cages")]
     [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
@@ -213,7 +215,8 @@ public sealed class HarvestLotsController(
     /// not before the harvest, not in the future) and <c>rowVersion</c> of the sheet. A lot Awaiting weighing becomes Open, for sale; an Open or Reopened lot is weighed again after a cage was corrected. The
     /// Harvest rows of the product ledger are written at the weighed kg (again: the earlier ones undone, nothing else touched) and the figures of the lot count from them. MSG-GEN-01 names <c>Cages</c> (none
     /// weighed), <c>Line {n} cages</c> (a product line with no cage) and <c>Cage {number} product</c> (a cage whose product is no longer on the lot). A Zone Manager of the lot's zone or the Cooperative Owner.
-    /// 200 with the lot and MSG-GEN-05; 409 MSG-GEN-09 when the lot is Closed.
+    /// Fewer or more cages than counted at the harvest complete too (owner decision of 02/12/2026). A cage the trader reported that is kept, left out or taken off needs a reason in <c>answers</c>
+    /// (MSG-GEN-01 on <c>Cage {n} answer</c>). 200 with the lot and MSG-GEN-05; 409 MSG-GEN-09 when the lot is Closed.
     /// </summary>
     [HttpPost("api/harvest-lots/{lotId:guid}/weigh")]
     [ProducesResponseType<HarvestLotChanged>(StatusCodes.Status200OK)]
