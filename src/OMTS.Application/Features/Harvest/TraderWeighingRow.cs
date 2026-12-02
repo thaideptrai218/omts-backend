@@ -8,6 +8,7 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="WeighedKg">The cooperative's completed weighing; null until it is completed.</param>
 /// <param name="Agreed">The trader agreed to the weighing the lot has now.</param>
 /// <param name="NeedsAgreement">Not agreed yet: every lot of a trader needs the agreement before it is invoiced.</param>
+/// <param name="Stage">Where the weighing stands between the cooperative and the trader (owner decision of 02/12/2026).</param>
 public sealed record TraderWeighingRow(
     Guid LotId, string LotCode, DateTimeOffset HarvestedAt, IReadOnlyList<string> OrderCodes, string? ProductName, int CageCount, decimal CagesKg, int TraderCageCount, decimal TraderCagesKg,
-    decimal? WeighedKg, DateTimeOffset? WeighedAt, int StatusId, string Status, bool Agreed, bool NeedsAgreement);
+    decimal? WeighedKg, DateTimeOffset? WeighedAt, int StatusId, string Status, bool Agreed, bool NeedsAgreement, LotWeighingStage Stage);

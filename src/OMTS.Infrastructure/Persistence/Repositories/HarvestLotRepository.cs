@@ -231,6 +231,7 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
         db.HarvestRecordEmployees.RemoveRange(lot.Crew);
         db.HarvestLotCages.RemoveRange(lot.Cages);
         db.HarvestLotTraderCages.RemoveRange(lot.TraderCages);
+        db.HarvestLotCageDisputes.RemoveRange(lot.CageDisputes);
         db.HarvestLots.Remove(lot);
     }
 
@@ -253,6 +254,8 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
     public void AddTraderCage(HarvestLotTraderCage cage) => db.HarvestLotTraderCages.Add(cage);
 
     public void RemoveTraderCage(HarvestLotTraderCage cage) => db.HarvestLotTraderCages.Remove(cage);
+
+    public void AddCageDispute(HarvestLotCageDispute dispute) => db.HarvestLotCageDisputes.Add(dispute);
 
     public async Task<IReadOnlyDictionary<Guid, HarvestLotOrders>> OrdersOfAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken)
     {
@@ -297,6 +300,7 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
             .Include(l => l.ProductLines).ThenInclude(p => p.Product)
             .Include(l => l.Cages)
             .Include(l => l.TraderCages)
+            .Include(l => l.CageDisputes)
             .OrderByDescending(l => l.HarvestedAt)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
@@ -312,6 +316,7 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
             .Include(l => l.ProductLines).ThenInclude(p => p.Product)
             .Include(l => l.Cages)
             .Include(l => l.TraderCages)
+            .Include(l => l.CageDisputes)
             .Include(l => l.Raft).ThenInclude(r => r.Zone)
             .AsSplitQuery();
 }

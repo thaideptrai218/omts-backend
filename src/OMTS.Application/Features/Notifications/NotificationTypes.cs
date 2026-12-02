@@ -173,6 +173,18 @@ public static class NotificationTypes
     /// <summary>MSG-CLAIM-05, a new sales return, to the Cooperative Owner (BR-CLAIM-03); to the Accountant the same message goes as <see cref="CustomerMoneyOwedBack"/>, only when money is owed back.</summary>
     public const string SalesReturnRecorded = "SALES_RETURN_RECORDED";
 
+    /// <summary>
+    /// The cooperative completed the weighing of a lot of a trader, and so sent it: to the trader account, who agrees or reports the cages weighed wrong (owner decision of 02/12/2026). A ready
+    /// Vietnamese sentence (no SRS code yet). Opens the trader's weighing sheet.
+    /// </summary>
+    public const string HarvestWeighingSent = "HARVEST_WEIGHING_SENT";
+
+    /// <summary>The trader reported cages of the weighing as weighed wrong: to the Owners and the staff who weigh in the lot's zone. Opens the weighing sheet.</summary>
+    public const string HarvestWeighingDisputed = "HARVEST_WEIGHING_DISPUTED";
+
+    /// <summary>The trader agreed to the weighing: to the Owners and the staff who weigh in the lot's zone. Opens the weighing sheet.</summary>
+    public const string HarvestWeighingAgreed = "HARVEST_WEIGHING_AGREED";
+
     public static readonly IReadOnlyList<NotificationTypeDefinition> All =
     [
         new("WORK_ASSIGNMENT", "work assignment", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
@@ -292,6 +304,12 @@ public static class NotificationTypes
         // Opens the invoice (SALE-09), which shows the return.
         new(SalesReturnRecorded, "New sales return", Default, [CooperativeOwner],
             NotificationOpenAccess.InZone(PermissionFunctions.SalesInvoices, PermissionAction.View)),
+        // The weighing sent back and forth between the cooperative and the trader (owner decision of 02/12/2026): each opens the weighing sheet of the lot.
+        new(HarvestWeighingSent, "Weighing sent to the trader", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
+        new(HarvestWeighingDisputed, "Trader reported wrong cages", Default, [CooperativeOwner, ZoneManager],
+            NotificationOpenAccess.InZone(PermissionFunctions.Harvests, PermissionAction.View)),
+        new(HarvestWeighingAgreed, "Trader agreed to the weighing", Default, [CooperativeOwner, ZoneManager],
+            NotificationOpenAccess.InZone(PermissionFunctions.Harvests, PermissionAction.View)),
     ];
 
     private static readonly Dictionary<string, NotificationTypeDefinition> ByCode = All.ToDictionary(t => t.Code, StringComparer.Ordinal);

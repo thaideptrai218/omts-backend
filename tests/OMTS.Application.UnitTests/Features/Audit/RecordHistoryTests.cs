@@ -32,7 +32,7 @@ public class RecordHistoryTests
     public static TheoryData<string, string> Actions => new()
     {
         { "HarvestLot", "HarvestLot.Created" }, { "HarvestLot", "HarvestLot.Corrected" }, { "HarvestLot", "HarvestLot.Removed" }, { "HarvestLot", "HarvestLot.Closed" },
-        { "HarvestLot", "HarvestLot.Reopened" }, { "HarvestLot", "HarvestLot.Weighed" }, { "HarvestLot", "HarvestLot.Reweighed" }, { "HarvestLot", "HarvestLot.WeighingAgreed" },
+        { "HarvestLot", "HarvestLot.Reopened" }, { "HarvestLot", "HarvestLot.Weighed" }, { "HarvestLot", "HarvestLot.Reweighed" }, { "HarvestLot", "HarvestLot.WeighingAgreed" }, { "HarvestLot", "HarvestLot.WeighingDisputed" },
         { "HarvestLot", "HarvestLot.LaneFinished" }, { "HarvestLot", "HarvestLot.TraceCorrected" }, { "HarvestLot", "HarvestLot.Published" }, { "HarvestLot", "HarvestLot.Republished" },
         { "HarvestLot", "HarvestLot.Withdrawn" },
         { "SeedingRecord", "SeedingRecord.Created" }, { "SeedingRecord", "SeedingRecord.Corrected" }, { "SeedingRecord", "SeedingRecord.Removed" }, { "SeedingRecord", "SeedingRecord.TraceCorrected" },

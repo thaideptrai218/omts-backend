@@ -166,6 +166,7 @@ internal static class RecordHistoryLabels
         ["Weighed"] = "Cân lô",
         ["Reweighed"] = "Cân lại lô",
         ["WeighingAgreed"] = "Thương nhân xác nhận cân",
+        ["WeighingDisputed"] = "Thương nhân báo lồng cân sai",
         ["Published"] = "Công khai truy xuất",
         ["Republished"] = "Công khai lại truy xuất",
         ["Withdrawn"] = "Rút công khai truy xuất",

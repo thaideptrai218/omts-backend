@@ -198,4 +198,67 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var weighed = await (await owner.PostCageAsync(lotId.ToString(), null, 12.5m)).ReadAsync(HttpStatusCode.OK);
         Assert.Equal((JsonValueKind.Null, true, 1), (weighed.GetProperty("awaitingRequestCode").ValueKind, weighed.GetProperty("canEdit").GetBoolean(), weighed.GetProperty("cages").GetArrayLength()));
     }
+
+    // Owner decision of 02/12/2026: completing sends the weighing to the trader, who agrees or reports the wrong cages with their kg and a note; the cooperative weighs each again or keeps its kg
+    // with a reason and sends it again, until the trader agrees. Each move tells the other side.
+    [Fact]
+    public async Task The_trader_reports_wrong_cages_and_the_cooperative_answers_each_until_the_trader_agrees()
+    {
+        var (sale, buyer, lineId) = await TraderPlanAsync();
+        var owner = sale.Owner.Client;
+        var lotId = (await owner.RecordLotAsync(sale.RaftId, new HarvestFields { Lanes = ["3"], Cages = "2" }.FromPlanLine(lineId))).Id();
+        (await owner.PostCageAsync(lotId.ToString(), null, 41m)).EnsureSuccessStatusCode();
+        var weighed = await (await owner.PostCageAsync(lotId.ToString(), null, 42m)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal(("Weighing", false), (weighed.Text("stage"), (await SheetAsync(buyer.Client, Mine(lotId))).GetProperty("canDispute").GetBoolean()));
+        (await owner.PostAsJsonAsync($"/api/harvest-lots/{lotId}/weigh", new { rowVersion = weighed.Text("rowVersion") })).EnsureSuccessStatusCode();
+
+        var sent = await SheetAsync(buyer.Client, Mine(lotId));
+        Assert.Equal(("AwaitingTrader", true, true), (sent.Text("stage"), sent.GetProperty("canDispute").GetBoolean(), sent.GetProperty("canAgree").GetBoolean()));
+
+        var invalid = await buyer.Client.PostAsJsonAsync(Mine(lotId, "dispute"),
+            new { rowVersion = sent.Text("rowVersion"), cages = new object[] { new { number = 3, kg = 40m }, new { number = 1, kg = 0m } } });
+        Assert.Equal(["Cage 1 kg", "Cage 3"], (await Sales.PurchaseRequestTestKit.InvalidFieldsAsync(invalid)).Order());
+
+        var disputed = await (await buyer.Client.PostAsJsonAsync(Mine(lotId, "dispute"), new
+        {
+            rowVersion = sent.Text("rowVersion"),
+            cages = new object[] { new { number = 2, kg = 40m }, new { number = 1, kg = 39.5m, note = "Cân thiếu" } },
+        })).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal(("AwaitingCooperative", 1, false), (disputed.Text("stage"), disputed.GetProperty("round").GetInt32(), disputed.GetProperty("canDispute").GetBoolean()));
+        var reported = disputed.GetProperty("disputes");
+        Assert.Equal((2, 1, 41m, 39.5m, "Cân thiếu"), (reported.GetArrayLength(), reported[0].GetProperty("cageNumber").GetInt32(), reported[0].Kg("cooperativeKg"), reported[0].Kg("traderKg"), reported[0].Text("traderNote")));
+        Assert.Equal(JsonValueKind.Null, reported[0].GetProperty("answer").ValueKind);
+        // One report at a time: the cooperative answers this one first.
+        var twice = await buyer.Client.PostAsJsonAsync(Mine(lotId, "dispute"), new { rowVersion = disputed.Text("rowVersion"), cages = new[] { new { number = 1, kg = 39m } } });
+        Assert.Equal("MSG-GEN-09", (await twice.ReadAsync(HttpStatusCode.Conflict)).Text("code"));
+
+        // The cooperative weighs cage 1 again and keeps cage 2, which needs a reason.
+        var staff = await SheetAsync(owner, $"/api/harvest-lots/{lotId}/cages");
+        Assert.Equal("AwaitingCooperative", staff.Text("stage"));
+        var first = staff.GetProperty("cages").EnumerateArray().Single(c => c.GetProperty("number").GetInt32() == 1).Id();
+        var reweighed = await (await owner.PutAsJsonAsync($"/api/harvest-lots/{lotId}/cages/{first}", new { kg = 40m })).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal("AwaitingCooperative", reweighed.Text("stage"));
+        var noReason = await owner.PostAsJsonAsync($"/api/harvest-lots/{lotId}/weigh", new { rowVersion = reweighed.Text("rowVersion") });
+        Assert.Equal(["Cage 2 answer"], await Sales.PurchaseRequestTestKit.InvalidFieldsAsync(noReason));
+        (await owner.PostAsJsonAsync($"/api/harvest-lots/{lotId}/weigh", new
+        {
+            rowVersion = reweighed.Text("rowVersion"),
+            answers = new[] { new { cageNumber = 2, note = "Cân lại trước mặt thương lái, đúng 42 kg" } },
+        })).EnsureSuccessStatusCode();
+
+        var answered = await SheetAsync(buyer.Client, Mine(lotId));
+        Assert.Equal(("AwaitingTrader", 82m, true), (answered.Text("stage"), answered.Kg("weighedKg"), answered.GetProperty("canDispute").GetBoolean()));
+        var answers = answered.GetProperty("disputes").EnumerateArray().Select(d => d.GetProperty("answer")).ToList();
+        Assert.Equal(("Reweighed", 40m), (answers[0].Text("kind"), answers[0].Kg("kg")));
+        Assert.Equal(("Kept", 42m, "Cân lại trước mặt thương lái, đúng 42 kg"), (answers[1].Text("kind"), answers[1].Kg("kg"), answers[1].Text("note")));
+        Assert.Equal("AwaitingTrader", (await buyer.Client.GetFromJsonAsync<JsonElement>("/api/me/weighings")).GetProperty("items")[0].Text("stage"));
+
+        var agreed = await (await AgreeAsync(buyer.Client, lotId, answered)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal(("Agreed", 82m), (agreed.Text("stage"), agreed.GetProperty("agreement").Kg("agreedKg")));
+
+        var notices = (await Sales.PurchaseRequestTestKit.NotificationRowsAsync(factory, lotId)).Where(n => n.Channel == Domain.Enums.NotificationChannel.InApp).Select(n => n.Type).ToList();
+        Assert.Equal(2, notices.Count(t => t == "HARVEST_WEIGHING_SENT"));
+        Assert.Contains("HARVEST_WEIGHING_DISPUTED", notices);
+        Assert.Contains("HARVEST_WEIGHING_AGREED", notices);
+    }
 }

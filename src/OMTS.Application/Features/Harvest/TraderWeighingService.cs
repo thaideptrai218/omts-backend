@@ -17,11 +17,13 @@ namespace OMTS.Application.Features.Harvest;
 /// The trader's side of the weighing at the port (owner decision of 24/11/2026): the trader of a lot (<see cref="Common.Models.HarvestLotOrders.Trader"/>) weighs every cage beside the cooperative on
 /// their own phone, sees the two lists side by side, and agrees to the weighing once the cooperative completed it. The cooperative's cages stay the official weighing: when the two differ the trader
 /// agrees to the cooperative's figure, or the cooperative corrects its cages and completes again. A lot of a trader is invoiced only with the agreement (<see cref="HarvestLotAgreementGuard"/>).
-/// The API checks that the caller is a trader; a lot that is not theirs answers as not found (only the trader's own data).
+/// The API checks that the caller is a trader; a lot that is not theirs answers as not found (only the trader's own data). Instead of agreeing, the trader may report cages weighed wrong with their own kg
+/// (owner decision of 02/12/2026); the cooperative answers them when it completes the weighing again (<see cref="HarvestLotWeighingService"/>).
 /// </summary>
 public sealed class TraderWeighingService(
     IHarvestLotRepository lots,
     LotWeighingSheetBuilder sheets,
+    HarvestWeighingNotifier notifier,
     RowVersionGuard rowVersions,
     AuditLogService audit,
     IStatusCatalog statusCatalog,
@@ -30,6 +32,10 @@ public sealed class TraderWeighingService(
     TimeProvider timeProvider)
 {
     public const string KgField = "Kg";
+    public const string CagesField = "Cages";
+
+    /// <summary>The MSG-GEN-01 field of a reported cage that is not a cage the cooperative weighed.</summary>
+    public static string CageField(int number) => $"Cage {number}";
 
     private const int MaxPageSize = 100;
 
@@ -47,7 +53,7 @@ public sealed class TraderWeighingService(
         var items = shown.Select(lot => new TraderWeighingRow(
             lot.Id, lot.LotCode, lot.HarvestedAt, orders[lot.Id].OrderCodes, lot.ProductLines.OrderBy(l => l.LineNumber).FirstOrDefault()?.Product?.Name,
             lot.Cages.Count, lot.Cages.Sum(c => c.Kg), lot.TraderCages.Count, lot.TraderCages.Sum(c => c.Kg), lot.WeighedKg, lot.WeighedAt, lot.StatusId,
-            statusCatalog.DisplayNameOf(lot.StatusId), lot.IsWeighingAgreed, !lot.IsWeighingAgreed)).ToList();
+            statusCatalog.DisplayNameOf(lot.StatusId), lot.IsWeighingAgreed, !lot.IsWeighingAgreed, LotWeighingRounds.Stage(lot, [.. lot.Cages]))).ToList();
         return new Paged<TraderWeighingRow>(items, pageNumber, size, all.Count);
     }
 
@@ -207,9 +213,104 @@ public sealed class TraderWeighingService(
             After = new { lot.WeighingAgreedKg, lot.WeighingAgreedFor, TraderCages = lot.TraderCages.Count, TraderCagesKg = lot.TraderCages.Sum(c => c.Kg) },
         });
         unitOfWork.MarkChanged(lot);
+        await notifier.AgreedAsync(lot, lot.Raft.ZoneId, await TraderNameAsync(lot, cancellationToken), weighedKg, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await SheetOfAsync(lot, cancellationToken);
     }
+
+    /// <summary>
+    /// The trader reports cages of the cooperative's completed weighing as weighed wrong, each with the kg the trader says it has and a note (owner decision of 02/12/2026): a new report (round) that
+    /// waits for the cooperative, who is told. 409 MSG-GEN-09 while the weighing is not completed, a cage waits for completing again, the trader already agreed to it or a report already waits, or the
+    /// lot is Closed; MSG06 when the weighing was sent again since the sheet was read; MSG-GEN-01 on <c>Cages</c> (none, or a cage twice), <c>Cage {n}</c> (not a cage the cooperative weighed),
+    /// <c>Cage {n} kg</c> and <c>Cage {n} note</c> (over 500 characters).
+    /// </summary>
+    public async Task<Result<LotWeighingSheet>> DisputeAsync(Guid lotId, DisputeLotWeighingRequest request, CancellationToken cancellationToken)
+    {
+        var lot = await lots.GetForEditAsync(lotId, cancellationToken);
+        if (lot is null || !await IsTraderOfAsync(lot, cancellationToken))
+        {
+            return AppError.NotFound;
+        }
+
+        if (await rowVersions.CheckAsync(lot, request.RowVersion, cancellationToken) is { } conflict)
+        {
+            return conflict;
+        }
+
+        if (lot.StatusId == StatusIds.HarvestLot.Closed)
+        {
+            return AppError.Conflict(UserMessages.WrongStatus($"Harvest lot {lot.LotCode}", statusCatalog.DisplayNameOf(lot.StatusId)));
+        }
+
+        var cages = lot.Cages.ToList();
+        var stage = LotWeighingRounds.Stage(lot, cages);
+        if (stage != LotWeighingStage.AwaitingTrader)
+        {
+            var state = stage switch
+            {
+                LotWeighingStage.Agreed => "agreed by the trader",
+                LotWeighingStage.AwaitingCooperative => "awaiting the cooperative's answer to the cages reported",
+                _ => "not completed",
+            };
+            return AppError.Conflict(UserMessages.WrongStatus($"Weighing of harvest lot {lot.LotCode}", state));
+        }
+
+        var entries = request.Cages ?? [];
+        var check = new FieldCheck();
+        check.Check(entries.Count > 0 && entries.All(e => e.Number is not null) && entries.Select(e => e.Number).Distinct().Count() == entries.Count, CagesField);
+        var reported = new List<(HarvestLotCage Cage, decimal Kg, string? Note)>();
+        foreach (var entry in entries.Where(e => e.Number is not null))
+        {
+            var number = entry.Number!.Value;
+            var cage = cages.FirstOrDefault(c => c.Number == number);
+            var note = LotWeighingRounds.Clean(entry.Note);
+            check.Check(cage is not null, CageField(number));
+            check.Check(InvoiceMoney.IsKg(entry.Kg), $"Cage {number} kg");
+            check.Check((note?.Length ?? 0) <= LotWeighingRounds.MaxNoteLength, $"Cage {number} note");
+            if (cage is not null && entry.Kg is { } kg)
+            {
+                reported.Add((cage, kg, note));
+            }
+        }
+
+        if (!check.IsValid)
+        {
+            return check.ToError();
+        }
+
+        var round = lot.CageDisputes.Count == 0 ? 1 : lot.CageDisputes.Max(d => d.Round) + 1;
+        var now = timeProvider.GetUtcNow();
+        foreach (var (cage, kg, note) in reported.OrderBy(r => r.Cage.Number))
+        {
+            var dispute = new HarvestLotCageDispute
+            {
+                LotId = lot.Id,
+                Round = round,
+                CageNumber = cage.Number,
+                CooperativeKg = cage.Kg,
+                TraderKg = kg,
+                TraderNote = note,
+                ReportedAt = now,
+                ReportedByAccountId = Trader(),
+            };
+            lot.CageDisputes.Add(dispute);
+            lots.AddCageDispute(dispute);
+        }
+
+        var numbers = reported.Select(r => r.Cage.Number).Order().ToList();
+        audit.Record(HarvestLotAudit.Entry(HarvestLotAudit.WeighingDisputed, lot, lot.Raft.ZoneId) with
+        {
+            After = new { Round = round, Cages = reported.OrderBy(r => r.Cage.Number).Select(r => new { r.Cage.Number, CooperativeKg = r.Cage.Kg, TraderKg = r.Kg, r.Note }).ToList() },
+        });
+        // The version moves, so a sheet read before the report cannot agree to the weighing as if nothing was reported.
+        unitOfWork.MarkChanged(lot);
+        await notifier.DisputedAsync(lot, lot.Raft.ZoneId, await TraderNameAsync(lot, cancellationToken), numbers, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await SheetOfAsync(lot, cancellationToken);
+    }
+
+    private async Task<string> TraderNameAsync(HarvestLot lot, CancellationToken cancellationToken) =>
+        (await lots.OrdersOfAsync([lot.Id], cancellationToken))[lot.Id].Trader?.Name ?? string.Empty;
 
     /// <summary>The lot tracked for the trader's cages: the trader's lot (404 otherwise), not Closed (MSG-GEN-09).</summary>
     private async Task<Result<HarvestLot>> EditableAsync(Guid lotId, CancellationToken cancellationToken)

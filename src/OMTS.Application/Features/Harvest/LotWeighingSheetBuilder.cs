@@ -33,6 +33,9 @@ public sealed class LotWeighingSheetBuilder(IHarvestLotRepository lots, IStatusC
         var needsCompleting = NeedsCompleting(lot, cages);
         var agreed = orders.Trader is not null && lot.IsWeighingAgreed;
         var awaitingRequest = orders.UnacceptedRequestCodes.FirstOrDefault();
+        var stage = orders.Trader is null ? (LotWeighingStage?)null : LotWeighingRounds.Stage(lot, cages);
+        IReadOnlyList<HarvestLotCageDispute> latest = orders.Trader is null ? [] : LotWeighingRounds.Latest(lot);
+        var canAgree = traderView && open && lot.WeighedKg is not null && !needsCompleting && !agreed;
         return new LotWeighingSheet(
             lot.Id, lot.LotCode, lot.StatusId, statusCatalog.DisplayNameOf(lot.StatusId), RowVersionGuard.Encode(lot.RowVersion), lot.CageCount, lot.EstimatedKg,
             [.. cages.Select(c => new LotCageView(c.Id, c.Number, c.ProductId, c.Kg, c.WeighedAt))],
@@ -41,10 +44,18 @@ public sealed class LotWeighingSheetBuilder(IHarvestLotRepository lots, IStatusC
             [.. traderCages.Select(c => new LotTraderCageView(c.Id, c.Number, c.Kg, c.WeighedAt))], traderCages.Sum(c => c.Kg),
             agreed ? new LotWeighingAgreement(lot.WeighingAgreedAt!.Value, lot.WeighingAgreedKg!.Value) : null,
             orders.Trader is not null && !agreed,
-            traderView && open && lot.WeighedKg is not null && !needsCompleting && !agreed,
+            canAgree,
             LotCageSlots.Of(lot),
-            awaitingRequest);
+            awaitingRequest,
+            stage,
+            latest.Count == 0 ? null : latest[0].Round,
+            [.. latest.Select(View)],
+            canAgree && stage != LotWeighingStage.AwaitingCooperative);
     }
+
+    private static LotCageDisputeView View(HarvestLotCageDispute d) =>
+        new(d.Id, d.Round, d.CageNumber, d.CooperativeKg, d.TraderKg, d.TraderNote, d.ReportedAt,
+            d.Answer is { } kind ? new LotCageDisputeAnswerView(kind, d.AnswerKg ?? d.CooperativeKg, d.AnswerNote, d.AnsweredAt ?? d.ReportedAt) : null);
 
     /// <summary>The cages differ from the last completed weighing; a lot with no cage (weighed before cages, or not started) has nothing to complete.</summary>
     internal static bool NeedsCompleting(HarvestLot lot, IReadOnlyList<HarvestLotCage> cages)
