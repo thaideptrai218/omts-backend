@@ -17,7 +17,7 @@ namespace OMTS.Api.Controllers;
 public sealed class HarvestLotsController(
     HarvestLotReadService reads, HarvestLotRecordingService recording, HarvestLotCorrectionService corrections, HarvestLotRemovalService removals, HarvestLotClosingService closing,
     HarvestLotForSaleService forSale, HarvestLaneFinishService laneFinish, HarvestLanesFinishService lanesFinish, HarvestCrewService crews, HarvestLotWeighingService weighing, HarvestLotCageService cages,
-    HarvestLotSheetService sheets,
+    HarvestLotSheetService sheets, HarvestSheetClosingService sheetClosing,
     HarvestLotReopeningService reopening, HarvestLotRegisterService register, HarvestLotRegisterFileService registerFiles) : ControllerBase
 {
     private const string PhotosField = "Photos";
@@ -179,7 +179,7 @@ public sealed class HarvestLotsController(
         (await register.MovementsAsync(lotId, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// The weighing sheets (phiếu cân) of a lot with the lot's counts: the cages harvested and weighed over every sheet, the kg of the lot, and one row per sheet (its order, customer, cages, kg and stage). Harvests View,
+    /// The weighing sheets (phiếu cân) of a lot with the lot's counts: the cages harvested and weighed over every sheet, the kg of the lot, and one row per sheet (its order, customer, cages, kg and stage). the Cooperative Owner,
     /// zone-scoped.
     /// </summary>
     [HttpGet("api/harvest-lots/{lotId:guid}/sheets")]
@@ -189,7 +189,7 @@ public sealed class HarvestLotsController(
 
     /// <summary>
     /// Makes a weighing sheet: <c>salesOrderId</c> (an open order, or an order of the lot's harvest plan) for the Cooperative Owner only (403 <c>OWNER_ONLY</c> otherwise); with none, the sheet of cages weighed for no
-    /// order yet, which anyone who may weigh the lot makes, and the lot's existing one that is not invoiced is returned. 200 with the sheet; 400 MSG-GEN-01 on <c>Sales order</c>; 409 MSG-GEN-09 when the lot is Closed.
+    /// order yet, and the lot's existing one that is not invoiced is returned. 200 with the sheet; 400 MSG-GEN-01 on <c>Sales order</c>; 409 MSG-GEN-09 when the lot is Closed.
     /// </summary>
     [HttpPost("api/harvest-lots/{lotId:guid}/sheets")]
     [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
@@ -217,7 +217,7 @@ public sealed class HarvestLotsController(
 
     /// <summary>
     /// The weighing sheet (phiếu cân) of a lot: the cages weighed at the port in numbered order, the sum per product line, the last completed weighing, <c>needsCompleting</c> when the cages changed since and
-    /// <c>canEdit</c>, with the sheet's order, customer and trader. Harvests View, zone-scoped.
+    /// <c>canEdit</c>, with the sheet's order, customer and trader. The Cooperative Owner.
     /// </summary>
     [HttpGet("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/cages")]
     [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
@@ -226,8 +226,8 @@ public sealed class HarvestLotsController(
 
     /// <summary>
     /// Weighs one more cage into the sheet (owner decision of 24/11/2026): <c>kg</c> (above 0, at most 3 decimals), <c>productId</c> (one of the lot's product lines; left out, the product of its only line, as a lot holds one)
-    /// and an optional <c>clientOperationId</c> made by the app, so a cage sent again after a lost answer is not weighed twice. The sheet keeps its kg until the weighing is completed (<c>weigh</c>). A Zone Manager of the
-    /// lot's zone or the Cooperative Owner. <c>number</c> (optional) is the cage on the scale of the sheet; left out, the lowest number not taken on the sheet. 200 with the sheet; 400 MSG-GEN-01 on <c>Number</c>
+    /// and an optional <c>clientOperationId</c> made by the app, so a cage sent again after a lost answer is not weighed twice. The sheet keeps its kg until the weighing is completed (<c>weigh</c>). The Cooperative Owner only (403 <c>OWNER_ONLY</c>).
+    /// <c>number</c> (optional) is the cage on the scale of the sheet; left out, the lowest number not taken on the sheet. 200 with the sheet; 400 MSG-GEN-01 on <c>Number</c>
     /// (already taken) and <c>Cages</c> (the sheet is full); 409 MSG-GEN-09 when the lot is Closed, <c>SHEET_INVOICED</c> or <c>REQUEST_NOT_ACCEPTED</c>.
     /// </summary>
     [HttpPost("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/cages")]
@@ -237,7 +237,7 @@ public sealed class HarvestLotsController(
 
     /// <summary>
     /// Weighs a cage again or puts it under another product of the lot (<c>kg</c> and <c>productId</c>), or moves it to another sheet of the lot (<c>moveToSheetId</c>, which takes the next number there; with no
-    /// <c>kg</c> the cage only moves). Whoever may weigh the lot moves a cage while neither sheet is completed; once one is, only the Owner (409 <c>CAGE_MOVE_REFUSED</c>). Neither sheet may have an invoice. Both sheets lose
+    /// <c>kg</c> the cage only moves). The Cooperative Owner moves a cage; neither sheet may be closed (409 <c>WEIGHING_LOCKED</c>) or have an invoice. Both sheets lose
     /// their agreement. Same callers and answers as weighing a cage.
     /// </summary>
     [HttpPut("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/cages/{cageId:guid}")]
@@ -255,13 +255,25 @@ public sealed class HarvestLotsController(
     /// Completes the weighing of the sheet ("Hoàn tất") from its cages: the kg of the sheet are the sum of its cages and the kg of the lot the sum of its completed sheets; <c>weighedAt</c> (default now, not before the
     /// harvest, not in the future) and <c>rowVersion</c> of the sheet. A lot Awaiting weighing becomes Open, for sale, on its first completed sheet; a sheet is completed again after a cage was corrected. The Harvest rows of
     /// the product ledger follow the lot's kg (the earlier ones undone, nothing else touched). MSG-GEN-01 names <c>Cages</c> (none weighed on the sheet) and <c>Cage {number} product</c> (a cage whose product is no longer on
-    /// the lot). A Zone Manager of the lot's zone or the Cooperative Owner. A cage the trader reported that is kept, left out or taken off needs a reason in <c>answers</c> (MSG-GEN-01 on <c>Cage {n} answer</c>). 200
+    /// the lot). The Cooperative Owner only (403 <c>OWNER_ONLY</c>), as every sheet route. A cage the trader reported that is kept, left out or taken off needs a reason in <c>answers</c> (MSG-GEN-01 on <c>Cage {n} answer</c>). 200
     /// with the lot, the sheet and MSG-GEN-05; 409 MSG-GEN-09 when the lot is Closed, <c>SHEET_INVOICED</c> or <c>REQUEST_NOT_ACCEPTED</c>.
     /// </summary>
     [HttpPost("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/weigh")]
     [ProducesResponseType<WeighingSheetWeighed>(StatusCodes.Status200OK)]
     public async Task<IActionResult> WeighSheet(Guid lotId, Guid sheetId, WeighHarvestLotRequest request, CancellationToken cancellationToken) =>
         (await weighing.WeighAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>"Chốt phiếu cân" (the Cooperative Owner only, 403 <c>OWNER_ONLY</c>): <c>rowVersion</c> of the sheet, <c>onBehalf</c> with a <c>reason</c> for a trader who cannot weigh or agree. 409 <c>NO_TRADER</c>, <c>WEIGHING_NOT_COMPLETED</c>, <c>CAGES_NOT_MATCHING</c> (<c>cageNumbers</c>), <c>WEIGHING_NOT_AGREED</c>, <c>SHEET_INVOICED</c>. A closed sheet changes no more (409 <c>WEIGHING_LOCKED</c>) and may be invoiced.</summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/weighing/close")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CloseSheet(Guid lotId, Guid sheetId, CloseWeighingSheetRequest request, CancellationToken cancellationToken) =>
+        (await sheetClosing.CloseAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>"Mở lại phiếu cân" (the Cooperative Owner only): <c>rowVersion</c> and <c>reason</c>; the agreement is withdrawn and the trader told. 409 <c>WEIGHING_NOT_CLOSED</c>, <c>SHEET_INVOICED</c>.</summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/weighing/reopen")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReopenSheet(Guid lotId, Guid sheetId, ReopenWeighingSheetRequest request, CancellationToken cancellationToken) =>
+        (await sheetClosing.ReopenAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
     /// The weighing sheet of a lot that has a single sheet (the route of before the sheets; the sheet routes are preferred): as <c>sheets/{sheetId}/cages</c>. A lot with several sheets answers 409 MSG-GEN-09 with

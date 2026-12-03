@@ -99,11 +99,12 @@ internal sealed class DemoHarvestLotStep : IDemoSeedStep
     }
 
     /// <summary>
-    /// The weighing of a recorded lot as the Zone Manager does it at the port: cage by cage, 98 % of the estimate of each product line (or of the lot) shared over its cages, then completed, so the lot is
+    /// The weighing of a recorded lot as the Cooperative Owner does it at the port (the weighing sheets are the Owner's only): cage by cage, 98 % of the estimate of each product line (or of the lot) shared over its cages, then completed, so the lot is
     /// for sale.
     /// </summary>
     private static async Task WeighAsync(DemoSeedContext context, HarvestLotView lot, string raftCode, CancellationToken cancellationToken)
     {
+        using var asOwner = context.Get<AmbientActor>().Use(context.OwnerId);
         var cages = context.Get<HarvestLotCageService>();
         var shares = lot.ProductLines.Count == 0
             ? [((Guid?)null, lot.CageCount, lot.EstimatedKg)]

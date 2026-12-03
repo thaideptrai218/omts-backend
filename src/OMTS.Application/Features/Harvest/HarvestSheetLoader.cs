@@ -13,7 +13,8 @@ namespace OMTS.Application.Features.Harvest;
 public sealed record LoadedSheet(HarvestLot Lot, HarvestLotWeighingSheet Sheet);
 
 /// <summary>
-/// Finds the lot and the weighing sheet the cooperative works on and checks who may: reading a sheet is Harvests View in the lot's zone, weighing and managing is HarvestLots Edit in it while the lot is not Closed
+/// Finds the lot and the weighing sheet the cooperative works on and checks who may: the sheets are the Cooperative Owner's alone on the cooperative's side (owner decision of 03/12/2026: a Zone Manager and an Accountant
+/// see no weighing sheet, 403 OWNER_ONLY), weighing and managing while the lot is not Closed
 /// (MSG-GEN-09), and nothing changes on a sheet that has an invoice line. The routes that name no sheet (the lot-level routes of before the sheets) act on the only sheet of the lot: a lot with several answers
 /// 409 <see cref="SeveralSheetsReason"/> naming them. To weigh a sheet, a purchase request behind its order must be accepted (<see cref="HarvestLotRequestGuard"/>).
 /// </summary>
@@ -22,7 +23,7 @@ public sealed class HarvestSheetLoader(IHarvestLotRepository lots, HarvestLotVie
     public const string SeveralSheetsReason = "SEVERAL_WEIGHING_SHEETS";
     public const string InvoicedReason = "SHEET_INVOICED";
 
-    /// <summary>The lot with its sheets for reading: Harvests View in the lot's zone.</summary>
+    /// <summary>The lot with its sheets for reading: the Cooperative Owner.</summary>
     public async Task<Result<HarvestLot>> ViewableLotAsync(Guid lotId, CancellationToken cancellationToken)
     {
         var lot = await lots.GetAsync(lotId, cancellationToken);
@@ -31,10 +32,10 @@ public sealed class HarvestSheetLoader(IHarvestLotRepository lots, HarvestLotVie
             return AppError.NotFound;
         }
 
-        return await zoneAccess.AllowsAsync(PermissionFunctions.Harvests, PermissionAction.View, lot.Raft.ZoneId, cancellationToken) ? lot : AppError.Forbidden;
+        return await zoneAccess.IsCooperativeOwnerAsync(cancellationToken) ? lot : HarvestLotSheetService.OwnerOnly();
     }
 
-    /// <summary>The sheet and its lot for reading: Harvests View in the lot's zone.</summary>
+    /// <summary>The sheet and its lot for reading: the Cooperative Owner.</summary>
     public async Task<Result<LoadedSheet>> ForViewAsync(Guid lotId, Guid? sheetId, CancellationToken cancellationToken)
     {
         var lot = await ViewableLotAsync(lotId, cancellationToken);
@@ -45,7 +46,7 @@ public sealed class HarvestSheetLoader(IHarvestLotRepository lots, HarvestLotVie
     /// The lot tracked with the sheet for changing it: the caller may weigh the lot (HarvestLots Edit on its zone), the lot is not Closed (MSG-GEN-09) and the sheet is not invoiced (409 <see cref="InvoicedReason"/>,
     /// unless <paramref name="allowInvoiced"/>); to weigh or correct a cage (<paramref name="weighing"/>), a purchase request behind the sheet's order is accepted (409 <see cref="HarvestLotRequestGuard.ReasonCode"/>).
     /// </summary>
-    public async Task<Result<LoadedSheet>> ForEditAsync(Guid lotId, Guid? sheetId, bool weighing, CancellationToken cancellationToken, bool allowInvoiced = false)
+    public async Task<Result<LoadedSheet>> ForEditAsync(Guid lotId, Guid? sheetId, bool weighing, CancellationToken cancellationToken, bool allowInvoiced = false, bool allowClosed = false)
     {
         var lot = await EditableLotAsync(lotId, cancellationToken);
         if (!lot.IsSuccess)
@@ -65,6 +66,12 @@ public sealed class HarvestSheetLoader(IHarvestLotRepository lots, HarvestLotVie
             return invoiced;
         }
 
+        // Nothing changes on a closed sheet until the Owner reopens it (409 WEIGHING_LOCKED).
+        if (!allowClosed && SheetWeighingMatch.Locked(sheet) is { } locked)
+        {
+            return locked;
+        }
+
         if (weighing && HarvestLotRequestGuard.EnsureAccepted(lot.Value!, sheet) is { } notAccepted)
         {
             return notAccepted;
@@ -82,9 +89,9 @@ public sealed class HarvestSheetLoader(IHarvestLotRepository lots, HarvestLotVie
             return AppError.NotFound;
         }
 
-        if (!await zoneAccess.AllowsAsync(PermissionFunctions.HarvestLots, PermissionAction.Edit, lot.Raft.ZoneId, cancellationToken))
+        if (!await zoneAccess.IsCooperativeOwnerAsync(cancellationToken))
         {
-            return AppError.Forbidden;
+            return HarvestLotSheetService.OwnerOnly();
         }
 
         if (lot.StatusId is not (StatusIds.HarvestLot.AwaitingWeighing or StatusIds.HarvestLot.Open or StatusIds.HarvestLot.Reopened))

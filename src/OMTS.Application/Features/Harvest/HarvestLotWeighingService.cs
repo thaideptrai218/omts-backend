@@ -18,7 +18,7 @@ namespace OMTS.Application.Features.Harvest;
 /// <summary>
 /// Completes the weighing of a sheet from the cages weighed at the port (owner decision of 24/11/2026; <see cref="HarvestLotCageService"/> saves them one by one): the kg of the sheet are the sum of its cages, the
 /// weighed kg of the lot become the sum of its completed sheets (<see cref="LotWeighingTotals"/>), they replace the estimate for every figure, and the lot becomes for sale on the first completed sheet (Awaiting weighing to
-/// Open). A Zone Manager of the lot's zone, any of them and not only who recorded it, or the Cooperative Owner; never an Accountant (§I.4.4). A sheet that is completed again after a cage was corrected is completed
+/// Open). The Cooperative Owner only, as every sheet operation (owner decision of 03/12/2026); a closed sheet is not completed again. A sheet that is completed again after a cage was corrected is completed
 /// the same way: the Harvest rows of the product ledger of the lot are undone and written at the new kg of the lot, which moves the stock by what the sheet changed and nothing else on the ledger; a completion that
 /// leaves the kg of the lot as they were writes nothing. The weighing is audited with its before and after values; the days before automatic close count from the day of the latest weighing of a lot that was never reopened.
 /// The crew is not checked out by a weighing. A sheet whose order comes from a purchase request the Owner has not accepted yet is not weighed (<see cref="HarvestLotRequestGuard"/>), and one with an invoice does not
@@ -50,7 +50,12 @@ public sealed class HarvestLotWeighingService(
     /// <param name="sheetId">The sheet; null for the lot-level route, which completes the only sheet of the lot.</param>
     public async Task<Result<WeighingSheetWeighed>> WeighAsync(Guid lotId, Guid? sheetId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
     {
-        request = await stamp.ForCallerAsync(request, cancellationToken);
+        var stamped = await stamp.ForCallerAsync(request, cancellationToken);
+        return await SheetWeighingMatch.AloneAsync(unitOfWork, lotId, () => WeighCoreAsync(lotId, sheetId, stamped, cancellationToken), cancellationToken);
+    }
+
+    private async Task<Result<WeighingSheetWeighed>> WeighCoreAsync(Guid lotId, Guid? sheetId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
+    {
         var editable = await loader.ForEditAsync(lotId, sheetId, weighing: true, cancellationToken);
         if (!editable.IsSuccess)
         {

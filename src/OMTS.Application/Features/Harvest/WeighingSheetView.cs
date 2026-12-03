@@ -1,7 +1,7 @@
 namespace OMTS.Application.Features.Harvest;
 
 /// <summary>
-/// One weighing sheet (phiếu cân) of a lot as the cooperative and the trader of the sheet both see it (owner decisions of 24/11/2026 and 03/12/2026): the cooperative's cages, the official weighing, beside the
+/// One weighing sheet (phiếu cân) of a lot as the cooperative and the trader of the sheet both see it (owner decisions of 24/11/2026 and 03/12/2026): the cooperative's cages beside the
 /// trader's own cages, compared cage number by cage number, and the trader's agreement to the completed weighing. The sheet is for at most one sales order; its customer is the trader.
 /// </summary>
 /// <param name="SheetId">The sheet; the id the sheet routes take.</param>
@@ -23,12 +23,12 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="WeighedKg">The kg of this sheet in its last completed weighing; null until the weighing is completed.</param>
 /// <param name="NeedsCompleting">The cages differ from the last completed weighing: never completed, or a cage was weighed, corrected, moved or removed since. The sheet keeps the kg of the last completed weighing until then.</param>
 /// <param name="CanEdit">
-/// The caller may weigh now, and the lot is not Closed. On the cooperative's sheet: weigh, correct or remove its cages and complete the weighing (a Zone Manager of the lot's zone or the Cooperative Owner). On the
+/// The caller may weigh now, and the lot is not Closed. On the cooperative's sheet: weigh, correct or remove its cages and complete the weighing (the Cooperative Owner, on a sheet not closed). On the
 /// trader's sheet: weigh, correct or remove the trader's own cages.
 /// </param>
 /// <param name="OrderCodes">The order of the sheet as a list of zero or one code (older clients).</param>
 /// <param name="TraderName">The trader of the sheet (the customer of its order, who has an account); null when it has none: no trader cages and no agreement then.</param>
-/// <param name="TraderCages">The trader's cages by number, compared with the cooperative's cage of the same number; the cooperative's cages are the official weighing.</param>
+/// <param name="TraderCages">The trader's cages by number, compared with the cooperative's cage of the same number; both sides must match on every number before the trader agrees.</param>
 /// <param name="Agreement">The trader's agreement to the weighing the sheet has now; null when none, or when the weighing was completed again with another figure since.</param>
 /// <param name="NeedsAgreement">The sheet has a trader and no agreement to its weighing now: it cannot be invoiced yet.</param>
 /// <param name="CanAgree">On the trader's sheet only: the weighing is completed, no cage waits for completing again, the trader has not agreed to it yet and the lot is not Closed.</param>
@@ -40,13 +40,19 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="CanDispute">On the trader's sheet only: the trader may report wrong cages now (as <c>CanAgree</c>, and no report waits for the cooperative).</param>
 /// <param name="OrderKg">The kg the sheet's order asks for of the products the lot holds (quantity times the kg of the unit); null for a sheet without an order.</param>
 /// <param name="WeighedByName">Who completed the sheet's weighing last; null until it is completed.</param>
+/// <param name="CooperativeKgHidden">On the trader's sheet while the trader has not recorded every cage the cooperative weighed (owner decision of 03/12/2026): <c>Cages[].Kg</c>, <c>CagesKg</c>, <c>WeighedKg</c>, the product totals in kg and the cooperative's kg of the reports are null.</param>
+/// <param name="MismatchedCages">The cage numbers the two sides do not agree on (missing on a side, or another kg); empty for a sheet with no trader. While the kg are hidden, only the cooperative's numbers the trader has no kg for.</param>
+/// <param name="Closure">The Owner closed the sheet: it is locked on both sides, and only then invoiced; null while it is open.</param>
+/// <param name="CanClose">The Owner may close: completed, every cage matches and the trader agreed.</param>
+/// <param name="CanCloseOnBehalf">The Owner may close on the trader's behalf, with a reason: completed.</param>
+/// <param name="CanReopen">The Owner may reopen the closed sheet, with a reason.</param>
 public sealed record WeighingSheetView(
     Guid SheetId, int SheetNumber, string SheetCode, Guid? SalesOrderId, string? OrderCode, string? CustomerCode, string? CustomerName, bool Invoiced, bool Completed, bool CanChangeOrder, bool CanMoveCages,
     Guid LotId, string LotCode, int StatusId, string Status, string RowVersion, decimal HarvestedCages, decimal EstimatedKg, IReadOnlyList<LotCageView> Cages,
-    IReadOnlyList<LotCageProductTotal> Products, decimal CagesKg, decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool CanEdit,
+    IReadOnlyList<LotCageProductTotal> Products, decimal? CagesKg, decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool CanEdit,
     IReadOnlyList<string> OrderCodes, string? TraderName, IReadOnlyList<LotTraderCageView> TraderCages, decimal TraderCagesKg, LotWeighingAgreement? Agreement, bool NeedsAgreement,
     bool CanAgree, int CageSlots, string? AwaitingRequestCode, LotWeighingStage? Stage, int? Round, IReadOnlyList<LotCageDisputeView> Disputes, bool CanDispute,
-    decimal? OrderKg, string? WeighedByName);
+    decimal? OrderKg, string? WeighedByName, bool CooperativeKgHidden, IReadOnlyList<int> MismatchedCages, WeighingSheetClosure? Closure, bool CanClose, bool CanCloseOnBehalf, bool CanReopen);
 
 /// <summary>One sheet in the list of a lot's sheets: who it is for, how many cages and kg, and where it stands.</summary>
 /// <param name="CageCount">The cages weighed on the sheet by the cooperative.</param>
@@ -58,7 +64,7 @@ public sealed record WeighingSheetView(
 /// <param name="WeighedByName">As on <see cref="WeighingSheetView"/>.</param>
 public sealed record WeighingSheetRow(
     Guid SheetId, int Number, string Code, Guid? SalesOrderId, string? OrderCode, string? CustomerCode, string? CustomerName, int CageCount, decimal CagesKg, int TraderCageCount,
-    decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool Completed, bool Agreed, bool NeedsAgreement, bool Invoiced, LotWeighingStage? Stage, string RowVersion, decimal? OrderKg, string? WeighedByName);
+    decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool Completed, bool Agreed, bool NeedsAgreement, bool Invoiced, LotWeighingStage? Stage, string RowVersion, decimal? OrderKg, string? WeighedByName, bool Closed);
 
 /// <summary>The sheets of a lot with the counts of the lot: harvested cages against cages weighed over every sheet, and the kg of the lot.</summary>
 /// <param name="HarvestedCages">The cages counted at the harvest (whole cages).</param>

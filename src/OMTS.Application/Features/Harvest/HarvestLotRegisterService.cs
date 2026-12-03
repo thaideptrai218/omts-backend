@@ -86,7 +86,8 @@ public sealed class HarvestLotRegisterService(
 
         var filter = new HarvestLotFilter(
             query.From, query.To, null, zones.Narrow(chosen.Value).ZoneIds, query.RaftId, query.ProductId, query.StatusId, query.Weighed, closeReason, query.HasPlan, query.Search,
-            query.Disputed);
+            // Which lots have reported cages is told by the weighing sheets, which are the Cooperative Owner's: the filter is not applied for anyone else.
+            await zoneAccess.IsCooperativeOwnerAsync(cancellationToken) ? query.Disputed : null);
         return await ReadPageAsync(filter, sort.Value, descending, page, pageSize, withStages, cancellationToken);
     }
 
@@ -106,6 +107,7 @@ public sealed class HarvestLotRegisterService(
         var productsOf = (await lots.ProductLinesOfAsync(ids, cancellationToken)).ToLookup(l => l.LotId);
         var planOf = (await harvestPlans.PlansOfLotsAsync(ids, cancellationToken)).ToDictionary(p => p.LotId);
         var sheetsOf = withStages ? await SheetFactsAsync(ids, cancellationToken) : new Dictionary<Guid, LotSheetFacts>();
+        var seesSheets = await zoneAccess.IsCooperativeOwnerAsync(cancellationToken);
         var people = pageRows.Select(w => w.Row.RecordedByAccountId).Distinct().ToList();
         var names = people.Count == 0 ? new Dictionary<Guid, string>() : await accounts.GetDisplayNamesAsync(people, cancellationToken);
         var items = pageRows.Select(w => new HarvestLotRegisterItem(
@@ -114,8 +116,8 @@ public sealed class HarvestLotRegisterService(
             w.Row.CageCount, w.Row.EstimatedKg, w.Row.WeighedKg, w.Row.WeighedAt, w.Figures, w.Row.StatusId, statusCatalog.DisplayNameOf(w.Row.StatusId), w.Row.CloseReason, w.Row.CloseDate,
             planOf.TryGetValue(w.Row.Id, out var plan) ? new HarvestLotPlanRef(plan.PlanId, plan.PlanCode) : null,
             names.GetValueOrDefault(w.Row.RecordedByAccountId),
-            sheetsOf.TryGetValue(w.Row.Id, out var facts) ? facts.Stage : null,
-            facts?.SheetCount ?? 0, facts?.CompletedSheetCount ?? 0, facts?.AutoCloseHeld ?? false)).ToList();
+            sheetsOf.TryGetValue(w.Row.Id, out var facts) && seesSheets ? facts.Stage : null,
+            seesSheets ? facts?.SheetCount ?? 0 : 0, seesSheets ? facts?.CompletedSheetCount ?? 0 : 0, facts?.AutoCloseHeld ?? false)).ToList();
         return new HarvestLotRegisterPage(items, sums.Count, page, pageSize, totals);
     }
 

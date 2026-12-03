@@ -55,6 +55,19 @@ public class HarvestLotWeighingSheet : AuditableEntity
     /// <summary>The <see cref="WeighedAt"/> of the weighing the trader agreed to.</summary>
     public DateTimeOffset? WeighingAgreedFor { get; set; }
 
+    /// <summary>
+    /// When the Cooperative Owner closed the sheet (owner decision of 03/12/2026); null while it is open. A closed sheet is locked on both sides, and a sheet of a trader is invoiced only once closed.
+    /// </summary>
+    public DateTimeOffset? WeighingClosedAt { get; set; }
+
+    /// <summary>The Owner who closed; null for a sheet closed by the migration from an agreement given before there was a closing.</summary>
+    public Guid? WeighingClosedByAccountId { get; set; }
+
+    /// <summary>Why the Owner closed on the trader's behalf; null when the trader agreed.</summary>
+    public string? WeighingCloseReason { get; set; }
+
+    public bool IsWeighingClosed => WeighingClosedAt is not null;
+
     /// <summary>The cages weighed at the port for this sheet, numbered 1, 2 … in the order they went on the scale.</summary>
     public ICollection<HarvestLotCage> Cages { get; set; } = [];
 

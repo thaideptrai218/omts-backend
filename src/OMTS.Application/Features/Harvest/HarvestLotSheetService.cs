@@ -14,7 +14,7 @@ namespace OMTS.Application.Features.Harvest;
 
 /// <summary>
 /// The weighing sheets of a lot (owner decision of 03/12/2026): a lot holds one or more sheets, each for at most one sales order. Only the Cooperative Owner makes a sheet for an order, sets, changes or removes a sheet's
-/// order, and deletes an empty sheet; anyone who may weigh the lot (HarvestLots Edit on its zone) makes and uses the sheet without an order, which is free stock. An order is an open one (Draft or Delivering) or a
+/// order, and deletes an empty sheet; the sheet without an order, which is free stock, is the Owner's too, as every sheet (owner decision of 03/12/2026). An order is an open one (Draft or Delivering) or a
 /// non-cancelled order of the lot's harvest plan; several sheets may be for one order. Changing or removing the order clears the agreement, closes the old trader's open reports with a note, and takes the old trader's
 /// cages off the sheet when the trader is another account; a sheet that is completed is sent to the new trader at once. Nothing changes on a sheet that has an invoice (409 <see cref="HarvestSheetLoader.InvoicedReason"/>).
 /// A sheet is deleted only when it is empty and was never completed; a lot keeps at least one. A lot with several product lines (an older lot) keeps its one sheet, as its lines are weighed per sheet. When an order is
@@ -43,7 +43,7 @@ public sealed class HarvestLotSheetService(
 
     private const int MaxNumberAttempts = 3;
 
-    /// <summary>The lot's counts and its sheets, one row each, by number. Harvests View.</summary>
+    /// <summary>The lot's counts and its sheets, one row each, by number. The Cooperative Owner.</summary>
     public async Task<Result<LotWeighingSummary>> ListAsync(Guid lotId, CancellationToken cancellationToken)
     {
         var lot = await loader.ViewableLotAsync(lotId, cancellationToken);
@@ -51,7 +51,7 @@ public sealed class HarvestLotSheetService(
     }
 
     /// <summary>
-    /// Makes a sheet of the lot. Without an order: anyone who may weigh the lot, and the lot's sheet without an order that is not invoiced is returned when there is one. With an order: the Owner only (403 otherwise);
+    /// Makes a sheet of the lot, by the Owner only (403 otherwise). Without an order, the lot's sheet without an order that is not invoiced is returned when there is one;
     /// 400 MSG-GEN-01 on <see cref="OrderField"/> when it is not an order the sheet may be for; 409 when the lot has several product lines.
     /// </summary>
     public async Task<Result<WeighingSheetView>> CreateAsync(Guid lotId, CreateWeighingSheetRequest request, CancellationToken cancellationToken)
@@ -281,16 +281,7 @@ public sealed class HarvestLotSheetService(
     internal void ReleaseTrader(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid? oldTrader)
     {
         ClearAgreement(sheet);
-        var now = timeProvider.GetUtcNow();
-        foreach (var dispute in LotWeighingRounds.Open(sheet))
-        {
-            var kg = sheet.Cages.FirstOrDefault(c => c.Number == dispute.CageNumber)?.Kg ?? 0m;
-            dispute.Answer = kg != dispute.CooperativeKg ? CageDisputeAnswer.Reweighed : CageDisputeAnswer.Kept;
-            dispute.AnswerKg = kg;
-            dispute.AnswerNote = ClosedNote;
-            dispute.AnsweredAt = now;
-            dispute.AnsweredByAccountId = currentUser.AccountId;
-        }
+        AnswerOpenReports(sheet, ClosedNote);
 
         if (oldTrader is not null && oldTrader != SheetOrderFacts.TraderAccountOf(sheet))
         {
@@ -302,9 +293,27 @@ public sealed class HarvestLotSheetService(
         }
     }
 
-    /// <summary>The agreement of the sheet is cleared: the trader of its order agrees again, once the weighing is sent.</summary>
+    /// <summary>The reports of the trader that wait are closed with <paramref name="note"/>, at the cooperative's kg as they are.</summary>
+    internal void AnswerOpenReports(HarvestLotWeighingSheet sheet, string note)
+    {
+        var now = timeProvider.GetUtcNow();
+        foreach (var dispute in LotWeighingRounds.Open(sheet))
+        {
+            var kg = sheet.Cages.FirstOrDefault(c => c.Number == dispute.CageNumber)?.Kg ?? 0m;
+            dispute.Answer = kg != dispute.CooperativeKg ? CageDisputeAnswer.Reweighed : CageDisputeAnswer.Kept;
+            dispute.AnswerKg = kg;
+            dispute.AnswerNote = note;
+            dispute.AnsweredAt = now;
+            dispute.AnsweredByAccountId = currentUser.AccountId;
+        }
+    }
+
+    /// <summary>The agreement of the sheet, and its closing if it has one, are cleared: the trader of its order agrees again, once the weighing is sent.</summary>
     internal static void ClearAgreement(HarvestLotWeighingSheet sheet)
     {
+        sheet.WeighingClosedAt = null;
+        sheet.WeighingClosedByAccountId = null;
+        sheet.WeighingCloseReason = null;
         sheet.WeighingAgreedAt = null;
         sheet.WeighingAgreedByAccountId = null;
         sheet.WeighingAgreedKg = null;
@@ -324,7 +333,7 @@ public sealed class HarvestLotSheetService(
         return open || (await lots.OrdersOfAsync([lot.Id], cancellationToken))[lot.Id].OrderCodes.Contains(order.Code) ? order : AppError.Invalid(OrderField);
     }
 
-    private static AppError OwnerOnly() => new(
+    internal static AppError OwnerOnly() => new(
         ErrorKind.Forbidden, UserMessages.NoPermission, new Dictionary<string, object?> { ["reasonCode"] = NotOwnerReason });
 
     private static AppError SeveralLines(HarvestLot lot) => new(

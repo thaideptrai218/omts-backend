@@ -6,4 +6,4 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="CagesKg">The sum of those cages.</param>
 /// <param name="WeighedKg">The kg of the line in the last completed weighing; null until the weighing is completed.</param>
 public sealed record LotCageProductTotal(
-    int LineNumber, Guid ProductId, string ProductCode, string ProductName, decimal HarvestedCages, int WeighedCages, decimal CagesKg, decimal? WeighedKg);
+    int LineNumber, Guid ProductId, string ProductCode, string ProductName, decimal HarvestedCages, int WeighedCages, decimal? CagesKg, decimal? WeighedKg);

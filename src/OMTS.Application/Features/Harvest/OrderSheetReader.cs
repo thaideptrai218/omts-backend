@@ -11,7 +11,7 @@ public sealed record OrderSheetProductKg(Guid ProductId, string ProductCode, str
 /// <summary>
 /// A weighing sheet of an order as the invoice editor, the harvest plan and the order show it. <paramref name="Stage"/> is null for a sheet that has no trader; <paramref name="WeighedKg"/> and <paramref name="WeighedAt"/> are null
 /// until the sheet is completed; <paramref name="Products"/> lists the products with kg above 0 (empty for a lot recorded before products); <paramref name="InvoiceCode"/> is the invoice that stands on the sheet, if any.
-/// <paramref name="CanInvoice"/>: the sheet is ready for an invoice of its order now (the order and the lot are open, the sheet is completed, unchanged, agreed when it has a trader, and on no invoice).
+/// <paramref name="CanInvoice"/>: the sheet is ready for an invoice of its order now (the order and the lot are open, the sheet is completed, unchanged, closed when it has a trader, and on no invoice).
 /// </summary>
 public sealed record OrderSheetView(
     Guid SheetId, string SheetCode, Guid LotId, string LotCode, Guid ZoneId, string ZoneCode, DateTimeOffset HarvestedAt, DateTimeOffset? WeighedAt, int CageCount, decimal? WeighedKg,
@@ -38,7 +38,7 @@ public sealed class OrderSheetReader(IHarvestLotRepository lots)
     {
         var lot = sheet.Lot;
         var hasTrader = SheetOrderFacts.TraderAccountOf(sheet) is not null;
-        var ready = sheet.WeighedKg is > 0m && !LotWeighingSheetBuilder.NeedsCompleting(lot, sheet) && (!hasTrader || sheet.IsWeighingAgreed);
+        var ready = sheet.WeighedKg is > 0m && !LotWeighingSheetBuilder.NeedsCompleting(lot, sheet) && (!hasTrader || sheet.IsWeighingClosed);
         var products = lot.ProductLines.OrderBy(l => l.LineNumber)
             .Select(l => new OrderSheetProductKg(l.ProductId, l.Product?.Code ?? string.Empty, l.Product?.Name ?? string.Empty, HarvestLotReserve.SheetKgOf(lot, sheet, l.ProductId)))
             .Where(p => p.Kg > 0m).ToList();

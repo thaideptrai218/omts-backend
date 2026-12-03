@@ -14,7 +14,8 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="NeedsAgreement">Not agreed yet: a sheet of a trader needs the agreement before it is invoiced.</param>
 /// <param name="Invoiced">The sheet is on an invoice that stands.</param>
 /// <param name="Stage">Where the weighing stands between the cooperative and the trader (owner decision of 02/12/2026).</param>
+/// <param name="Closed">The Owner closed the sheet (owner decision of 03/12/2026). <c>CagesKg</c> and <c>WeighedKg</c> are null while the trader has not recorded every cage the cooperative weighed.</param>
 public sealed record TraderWeighingRow(
     Guid SheetId, string SheetCode, int SheetNumber, Guid LotId, string LotCode, DateTimeOffset HarvestedAt, string? OrderCode, string? CustomerName, IReadOnlyList<string> OrderCodes, string? ProductName,
-    int CageCount, decimal CagesKg, int TraderCageCount, decimal TraderCagesKg, decimal? WeighedKg, DateTimeOffset? WeighedAt, int StatusId, string Status, bool Agreed, bool NeedsAgreement,
-    bool Invoiced, LotWeighingStage Stage);
+    int CageCount, decimal? CagesKg, int TraderCageCount, decimal TraderCagesKg, decimal? WeighedKg, DateTimeOffset? WeighedAt, int StatusId, string Status, bool Agreed, bool NeedsAgreement,
+    bool Invoiced, LotWeighingStage Stage, bool Closed);
