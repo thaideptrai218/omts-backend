@@ -13,6 +13,23 @@ namespace OMTS.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // The old API still serves while the migration runs: without the locks a photo saved between the copy and the drop is lost, and one removed there comes back without its file. Held until the migration commits.
+            migrationBuilder.Sql(
+                """
+                DECLARE @locked int;
+                IF EXISTS (SELECT 1 FROM [RaftPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [LaneIncidentPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [NurseryBatchPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [SeedingRecordPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [CyclePlanPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [CultivationLogPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [HarvestLotPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [QualityClaimPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [InputItemPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [ProductPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                IF EXISTS (SELECT 1 FROM [LandingPhotos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                """);
+
             migrationBuilder.CreateTable(
                 name: "PhotoTypes",
                 columns: table => new
@@ -319,6 +336,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Locked until the migration commits, for the same reason as in Up.
+            migrationBuilder.Sql(
+                """
+                DECLARE @locked int;
+                IF EXISTS (SELECT 1 FROM [Photos] WITH (TABLOCKX, HOLDLOCK)) SET @locked = 1;
+                """);
+
             migrationBuilder.CreateTable(
                 name: "CultivationLogPhotos",
                 columns: table => new
