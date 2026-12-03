@@ -60,11 +60,10 @@ internal sealed class HarvestLotPhotoConfiguration : IEntityTypeConfiguration<Ha
     public void Configure(EntityTypeBuilder<HarvestLotPhoto> builder)
     {
         builder.HasOne(x => x.Lot).WithMany(l => l.Photos).HasForeignKey(x => x.LotId);
-        builder.Property(x => x.FileKey).HasMaxLength(Lengths.Url);
+        builder.Property(x => x.LotId).HasColumnName("HarvestLotId");
 
-        // One file per slot and only the allowed slots: no save can leave more than the maximum on a lot.
+        // One file per slot (the allowed slots are checked on the table): no save can leave more than the maximum on a lot.
         builder.HasIndex(x => new { x.LotId, x.SortOrder }).IsUnique();
-        builder.ToTable(t => t.HasCheckConstraint("CK_HarvestLotPhoto_SortOrder", $"[SortOrder] BETWEEN 1 AND {HarvestLot.MaxPhotos}"));
     }
 }
 

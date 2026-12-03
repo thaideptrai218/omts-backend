@@ -1,6 +1,7 @@
 using OMTS.Domain.Common;
 using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Enums;
+using OMTS.Domain.Entities.Platform;
 
 namespace OMTS.Domain.Entities.Sales;
 
@@ -31,13 +32,11 @@ public class ProductCategory : AuditableEntity
     public ProductCategory? Parent { get; set; }
 }
 
-/// <summary>A photo of a product (at most five), kept in file storage under <see cref="StorageKey"/>.</summary>
-public class ProductPhoto : Entity
+/// <summary>A photo of a product (at most five), kept in file storage under <see cref="Photo.FileKey"/>.</summary>
+public class ProductPhoto() : Photo(PhotoTypeIds.Product)
 {
     public Guid ProductId { get; set; }
     public Product Product { get; set; } = null!;
-    public string StorageKey { get; set; } = string.Empty;
-    public int SortOrder { get; set; }
 }
 
 /// <summary>One row of the price history of a product: written for each unit of the product when it is created (no old price) and every time the price of a unit changes.</summary>

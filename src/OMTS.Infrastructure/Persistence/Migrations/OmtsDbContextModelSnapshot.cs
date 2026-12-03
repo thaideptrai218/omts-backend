@@ -564,98 +564,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("CultivationLogs");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("FileKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<Guid>("LogId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LogId", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("CultivationLogPhotos", t =>
-                        {
-                            t.HasCheckConstraint("CK_CultivationLogPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 10");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CyclePlanPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("CycleId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("FileKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CycleId", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("CyclePlanPhotos", t =>
-                        {
-                            t.HasCheckConstraint("CK_CyclePlanPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 3");
-                        });
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.LaneProgressChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -909,57 +817,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryBatchPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("FileKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<Guid>("NurseryBatchId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Phase")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("NurseryBatchId", "Phase", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("NurseryBatchPhotos", t =>
-                        {
-                            t.HasCheckConstraint("CK_NurseryBatchPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 3");
-                        });
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryRecordEmployee", b =>
                 {
                     b.Property<Guid>("NurseryBatchId")
@@ -1089,52 +946,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("SeedingRecordLanes", t =>
                         {
                             t.HasCheckConstraint("CK_SeedingRecordLane_SeededPercent", "[SeededPercent] > 0 AND [SeededPercent] <= 100");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("FileKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<Guid>("SeedingRecordId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SeedingRecordId", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("SeedingRecordPhotos", t =>
-                        {
-                            t.HasCheckConstraint("CK_SeedingRecordPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 3");
                         });
                 });
 
@@ -1528,52 +1339,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("LaneIncidentMaterials");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.LaneIncidentPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("FileKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<Guid>("IncidentId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("IncidentId", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("LaneIncidentPhotos", t =>
-                        {
-                            t.HasCheckConstraint("CK_LaneIncidentPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 3");
-                        });
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Farming.Raft", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1649,52 +1414,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Raft_Coordinates", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] BETWEEN -90 AND 90 AND [Longitude] BETWEEN -180 AND 180)");
 
                             t.HasCheckConstraint("CK_Raft_Geometry", "([LengthM] IS NULL OR [LengthM] BETWEEN 1 AND 500) AND ([WidthM] IS NULL OR [WidthM] BETWEEN 1 AND 200)");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.RaftPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("FileKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<Guid>("RaftId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RaftId", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("RaftPhotos", t =>
-                        {
-                            t.HasCheckConstraint("CK_RaftPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 3");
                         });
                 });
 
@@ -2075,52 +1794,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("HarvestLotLanes", t =>
                         {
                             t.HasCheckConstraint("CK_HarvestLotLane_HarvestedPercent", "[HarvestedPercent] IS NULL OR ([HarvestedPercent] > 0 AND [HarvestedPercent] <= 100)");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("FileKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<Guid>("LotId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LotId", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("HarvestLotPhotos", t =>
-                        {
-                            t.HasCheckConstraint("CK_HarvestLotPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 10");
                         });
                 });
 
@@ -3056,36 +2729,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("ZoneId");
 
                     b.ToTable("EmployeeWorkingZones");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Identity.LandingPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Caption")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("Section")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<string>("StorageKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Section", "SortOrder");
-
-                    b.ToTable("LandingPhotos");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.LoginSession", b =>
@@ -5427,6 +5070,144 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("Notifications");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Platform.Photo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FileKey")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("Link");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TypeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TypeId");
+
+                    b.ToTable("Photos", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator<int>("TypeId");
+
+                    b.UseTphMappingStrategy();
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Platform.PhotoType", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("TypeId");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("TypeName");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("PhotoTypes", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Name = "Bè"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Name = "Sự cố làn"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Name = "Bắt đầu đợt ươm"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Name = "Hoàn tất đợt ươm"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Name = "Xuống giống"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Name = "Kế hoạch vụ nuôi"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Name = "Nhật ký canh tác"
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Name = "Lô thu hoạch"
+                        },
+                        new
+                        {
+                            Id = 9,
+                            Name = "Khiếu nại chất lượng"
+                        },
+                        new
+                        {
+                            Id = 10,
+                            Name = "Vật tư"
+                        },
+                        new
+                        {
+                            Id = 11,
+                            Name = "Sản phẩm"
+                        },
+                        new
+                        {
+                            Id = 12,
+                            Name = "Trang giới thiệu"
+                        });
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Platform.Status", b =>
                 {
                     b.Property<int>("Id")
@@ -6647,30 +6428,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("ParentId");
 
                     b.ToTable("InputItemGroups", (string)null);
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ItemId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<string>("StorageKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ItemId");
-
-                    b.ToTable("InputItemPhotos");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemUnit", b =>
@@ -8411,30 +8168,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("ProductDisposalLines");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ProductId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<string>("StorageKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ProductId");
-
-                    b.ToTable("ProductPhotos");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductPriceChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8961,34 +8694,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_QualityClaim_PriceCutRequested_Has_Amount", "[StatusId] <> 3707 OR [OfferAmount] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_QualityClaim_Rejected_Has_Note", "[StatusId] <> 3702 OR [ResponseNote] IS NOT NULL");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Sales.QualityClaimPhoto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ClaimId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("FileKey")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ClaimId", "SortOrder")
-                        .IsUnique();
-
-                    b.ToTable("QualityClaimPhotos", t =>
-                        {
-                            t.HasCheckConstraint("CK_QualityClaimPhoto_SortOrder", "[SortOrder] BETWEEN 1 AND 10");
                         });
                 });
 
@@ -9965,6 +9670,265 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("LogId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("CultivationLogId");
+
+                    b.HasIndex("LogId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("[CultivationLogId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(7);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CyclePlanPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("CycleId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("CultivationCycleId");
+
+                    b.HasIndex("CycleId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("[CultivationCycleId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(6);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryBatchPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("NurseryBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasIndex("NurseryBatchId", "TypeId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("[NurseryBatchId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("SeedingRecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasIndex("SeedingRecordId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("[SeedingRecordId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(5);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Farming.LaneIncidentPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("LaneIncidentId");
+
+                    b.HasIndex("IncidentId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("[LaneIncidentId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(2);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Farming.RaftPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("RaftId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasIndex("RaftId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("[RaftId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(1);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("LotId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("HarvestLotId");
+
+                    b.HasIndex("LotId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("[HarvestLotId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(8);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Identity.LandingPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<string>("Section")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasIndex("Section", "SortOrder");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(12);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("InputItemId");
+
+                    b.HasIndex("ItemId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(10);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(11);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.QualityClaimPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("QualityClaimId");
+
+                    b.HasIndex("ClaimId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("[QualityClaimId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(9);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryCompletionPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Cultivation.NurseryBatchPhoto");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(4);
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryStartPhoto", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Cultivation.NurseryBatchPhoto");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Photos_Owner", "(([TypeId] IN (1) AND [RaftId] IS NOT NULL) OR ([TypeId] NOT IN (1) AND [RaftId] IS NULL)) AND (([TypeId] IN (2) AND [LaneIncidentId] IS NOT NULL) OR ([TypeId] NOT IN (2) AND [LaneIncidentId] IS NULL)) AND (([TypeId] IN (3, 4) AND [NurseryBatchId] IS NOT NULL) OR ([TypeId] NOT IN (3, 4) AND [NurseryBatchId] IS NULL)) AND (([TypeId] IN (5) AND [SeedingRecordId] IS NOT NULL) OR ([TypeId] NOT IN (5) AND [SeedingRecordId] IS NULL)) AND (([TypeId] IN (6) AND [CultivationCycleId] IS NOT NULL) OR ([TypeId] NOT IN (6) AND [CultivationCycleId] IS NULL)) AND (([TypeId] IN (7) AND [CultivationLogId] IS NOT NULL) OR ([TypeId] NOT IN (7) AND [CultivationLogId] IS NULL)) AND (([TypeId] IN (8) AND [HarvestLotId] IS NOT NULL) OR ([TypeId] NOT IN (8) AND [HarvestLotId] IS NULL)) AND (([TypeId] IN (9) AND [QualityClaimId] IS NOT NULL) OR ([TypeId] NOT IN (9) AND [QualityClaimId] IS NULL)) AND (([TypeId] IN (10) AND [InputItemId] IS NOT NULL) OR ([TypeId] NOT IN (10) AND [InputItemId] IS NULL)) AND (([TypeId] IN (11) AND [ProductId] IS NOT NULL) OR ([TypeId] NOT IN (11) AND [ProductId] IS NULL)) AND (([TypeId] IN (12) AND [Section] IS NOT NULL) OR ([TypeId] NOT IN (12) AND [Section] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Photos_SortOrder", "([TypeId] NOT IN (1) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (2) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (3, 4) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (5) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (6) OR [SortOrder] BETWEEN 1 AND 3) AND ([TypeId] NOT IN (7) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (8) OR [SortOrder] BETWEEN 1 AND 10) AND ([TypeId] NOT IN (9) OR [SortOrder] BETWEEN 1 AND 10)");
+                        });
+
+                    b.HasDiscriminator().HasValue(3);
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.CashBook.CashVoucher", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.CashBook.CashAccount", "CashAccount")
@@ -10041,28 +10005,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Cycle");
 
                     b.Navigation("Raft");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Cultivation.CultivationLog", "Log")
-                        .WithMany("Photos")
-                        .HasForeignKey("LogId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Log");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CyclePlanPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Cultivation.CultivationCycle", "Cycle")
-                        .WithMany("PlanPhotos")
-                        .HasForeignKey("CycleId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Cycle");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.LaneProgressChange", b =>
@@ -10172,17 +10114,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Zone");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryBatchPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Cultivation.NurseryBatch", "NurseryBatch")
-                        .WithMany("Photos")
-                        .HasForeignKey("NurseryBatchId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("NurseryBatch");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryRecordEmployee", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
@@ -10283,17 +10214,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Lane");
-
-                    b.Navigation("SeedingRecord");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Cultivation.SeedingRecord", "SeedingRecord")
-                        .WithMany("Photos")
-                        .HasForeignKey("SeedingRecordId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
 
                     b.Navigation("SeedingRecord");
                 });
@@ -10423,17 +10343,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Incident");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.LaneIncidentPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Farming.LaneIncident", "Incident")
-                        .WithMany("Photos")
-                        .HasForeignKey("IncidentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Incident");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Farming.Raft", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Platform.Status", "Status")
@@ -10451,17 +10360,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Status");
 
                     b.Navigation("Zone");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.RaftPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Farming.Raft", "Raft")
-                        .WithMany("Photos")
-                        .HasForeignKey("RaftId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Raft");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", b =>
@@ -10609,17 +10507,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Lane");
-
-                    b.Navigation("Lot");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
-                        .WithMany("Photos")
-                        .HasForeignKey("LotId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
 
                     b.Navigation("Lot");
                 });
@@ -11675,6 +11562,15 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("RecipientAccount");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Platform.Photo", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Platform.PhotoType", null)
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.FarmingInputItem", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Purchasing.InputItemCategory", "ItemGroup")
@@ -11788,17 +11684,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Parent");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Purchasing.FarmingInputItem", "Item")
-                        .WithMany("Photos")
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Item");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemUnit", b =>
@@ -12337,17 +12222,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Sales.Product", "Product")
-                        .WithMany("Photos")
-                        .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Product");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductPriceChange", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
@@ -12495,17 +12369,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Invoice");
 
                     b.Navigation("Status");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Sales.QualityClaimPhoto", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Sales.QualityClaim", "Claim")
-                        .WithMany("Photos")
-                        .HasForeignKey("ClaimId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Claim");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.QualityClaimRound", b =>
@@ -12864,6 +12727,116 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Invoice");
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Cultivation.CultivationLog", "Log")
+                        .WithMany("Photos")
+                        .HasForeignKey("LogId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Log");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CyclePlanPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Cultivation.CultivationCycle", "Cycle")
+                        .WithMany("PlanPhotos")
+                        .HasForeignKey("CycleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cycle");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryBatchPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Cultivation.NurseryBatch", "NurseryBatch")
+                        .WithMany("Photos")
+                        .HasForeignKey("NurseryBatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("NurseryBatch");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Cultivation.SeedingRecord", "SeedingRecord")
+                        .WithMany("Photos")
+                        .HasForeignKey("SeedingRecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SeedingRecord");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Farming.LaneIncidentPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Farming.LaneIncident", "Incident")
+                        .WithMany("Photos")
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Incident");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Farming.RaftPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Farming.Raft", "Raft")
+                        .WithMany("Photos")
+                        .HasForeignKey("RaftId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Raft");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
+                        .WithMany("Photos")
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lot");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Purchasing.FarmingInputItem", "Item")
+                        .WithMany("Photos")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Sales.Product", "Product")
+                        .WithMany("Photos")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.QualityClaimPhoto", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Sales.QualityClaim", "Claim")
+                        .WithMany("Photos")
+                        .HasForeignKey("ClaimId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Claim");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationCycle", b =>

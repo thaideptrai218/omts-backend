@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Files;
-using OMTS.Domain.Entities.Cultivation;
 
 namespace OMTS.Infrastructure.Persistence.Queries;
 
@@ -17,7 +16,7 @@ internal sealed class StoredFileReferenceQuery(OmtsDbContext db) : IStoredFileRe
     private IQueryable<string> KeysOf(string category) => category switch
     {
         FileCategories.RaftPhotos => db.RaftPhotos.Select(p => p.FileKey),
-        FileCategories.LandingPhotos => db.LandingPhotos.Select(p => p.StorageKey),
+        FileCategories.LandingPhotos => db.LandingPhotos.Select(p => p.FileKey),
         FileCategories.ZoneLicenses => db.ZoneComplianceDocuments.Where(d => d.EvidenceFileUrl != null).Select(d => d.EvidenceFileUrl!),
         FileCategories.CooperativeCoverPhotos => db.Cooperatives.Where(c => c.CoverPhotoUrl != null).Select(c => c.CoverPhotoUrl!),
         FileCategories.CooperativeCertifications => db.CooperativeCertifications.Where(c => c.FileUrl != null).Select(c => c.FileUrl!),
@@ -28,8 +27,8 @@ internal sealed class StoredFileReferenceQuery(OmtsDbContext db) : IStoredFileRe
         FileCategories.LaneIncidentPhotos => db.LaneIncidentPhotos.Select(p => p.FileKey),
         FileCategories.SeedingPhotos => db.SeedingRecordPhotos.Select(p => p.FileKey),
         FileCategories.CyclePlanPhotos => db.CyclePlanPhotos.Select(p => p.FileKey),
-        FileCategories.NurseryStartPhotos => db.NurseryBatchPhotos.Where(p => p.Phase == NurseryPhotoPhase.Start).Select(p => p.FileKey),
-        FileCategories.NurseryCompletionPhotos => db.NurseryBatchPhotos.Where(p => p.Phase == NurseryPhotoPhase.Completion).Select(p => p.FileKey),
+        FileCategories.NurseryStartPhotos => db.NurseryStartPhotos.Select(p => p.FileKey),
+        FileCategories.NurseryCompletionPhotos => db.NurseryCompletionPhotos.Select(p => p.FileKey),
         _ => throw new ArgumentOutOfRangeException(nameof(category), category, "No record column is known for this file category."),
     };
 }

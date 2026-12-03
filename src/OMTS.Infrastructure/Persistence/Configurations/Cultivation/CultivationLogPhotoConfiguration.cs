@@ -9,10 +9,9 @@ internal sealed class CultivationLogPhotoConfiguration : IEntityTypeConfiguratio
     public void Configure(EntityTypeBuilder<CultivationLogPhoto> builder)
     {
         builder.HasOne(x => x.Log).WithMany(l => l.Photos).HasForeignKey(x => x.LogId);
-        builder.Property(x => x.FileKey).HasMaxLength(Lengths.Url);
+        builder.Property(x => x.LogId).HasColumnName("CultivationLogId");
 
-        // One file per slot and only the allowed slots: no save can leave more than the maximum on a log.
+        // One file per slot (the allowed slots are checked on the table): no save can leave more than the maximum on a log.
         builder.HasIndex(x => new { x.LogId, x.SortOrder }).IsUnique();
-        builder.ToTable(t => t.HasCheckConstraint("CK_CultivationLogPhoto_SortOrder", $"[SortOrder] BETWEEN 1 AND {CultivationLog.MaxPhotos}"));
     }
 }

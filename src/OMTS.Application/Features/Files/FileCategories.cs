@@ -21,7 +21,7 @@ public static class FileCategories
     /// <summary>FARM-01 cover photo of the provenance page, <c>Cooperative.CoverPhotoUrl</c>.</summary>
     public const string CooperativeCoverPhotos = "cooperative-covers";
 
-    /// <summary>Pictures of the public introduction page, <c>LandingPhoto.StorageKey</c>.</summary>
+    /// <summary>Pictures of the public introduction page, <c>LandingPhoto.FileKey</c>.</summary>
     public const string LandingPhotos = "landing-photos";
 
     /// <summary>FARM-01.1 certificate file, <c>CooperativeCertification.FileUrl</c>.</summary>
@@ -41,7 +41,7 @@ public static class FileCategories
     /// <summary>Optional photos of a lane incident (damage or out of service), <c>LaneIncidentPhoto.FileKey</c>. Staff only.</summary>
     public const string LaneIncidentPhotos = "lane-incident-photos";
 
-    /// <summary>Photos of the start of a nursery batch, <c>NurseryBatchPhoto.FileKey</c> with phase Start (1 to 3, mandatory). Staff only.</summary>
+    /// <summary>Photos of the start of a nursery batch, <c>NurseryStartPhoto.FileKey</c> (1 to 3, mandatory). Staff only.</summary>
     public const string NurseryStartPhotos = "nursery-start-photos";
 
     /// <summary>On-site photos of a seeding session, <c>SeedingRecordPhoto.FileKey</c> (1 to 3, mandatory on a new session). Staff only.</summary>
@@ -50,6 +50,6 @@ public static class FileCategories
     /// <summary>Photos of the plan of a cycle started without a nursery batch, <c>CyclePlanPhoto.FileKey</c> (1 to 3, mandatory on a new cycle). Staff only.</summary>
     public const string CyclePlanPhotos = "cycle-plan-photos";
 
-    /// <summary>Photos of the completion of a nursery batch, <c>NurseryBatchPhoto.FileKey</c> with phase Completion (1 to 3, mandatory). Staff only.</summary>
+    /// <summary>Photos of the completion of a nursery batch, <c>NurseryCompletionPhoto.FileKey</c> (1 to 3, mandatory). Staff only.</summary>
     public const string NurseryCompletionPhotos = "nursery-completion-photos";
 }

@@ -70,6 +70,8 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
     public DbSet<LaneProgressChange> LaneProgressChanges => Set<LaneProgressChange>();
     public DbSet<NurseryBatch> NurseryBatches => Set<NurseryBatch>();
     public DbSet<NurseryBatchPhoto> NurseryBatchPhotos => Set<NurseryBatchPhoto>();
+    public DbSet<NurseryStartPhoto> NurseryStartPhotos => Set<NurseryStartPhoto>();
+    public DbSet<NurseryCompletionPhoto> NurseryCompletionPhotos => Set<NurseryCompletionPhoto>();
     public DbSet<WaterMeasurement> WaterMeasurements => Set<WaterMeasurement>();
     public DbSet<HarvestLot> HarvestLots => Set<HarvestLot>();
     public DbSet<HarvestLotLane> HarvestLotLanes => Set<HarvestLotLane>();
@@ -151,6 +153,8 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
     // System
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<Photo> Photos => Set<Photo>();
+    public DbSet<PhotoType> PhotoTypes => Set<PhotoType>();
     public DbSet<Status> Statuses => Set<Status>();
     public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
     public DbSet<ZnsCredential> ZnsCredentials => Set<ZnsCredential>();

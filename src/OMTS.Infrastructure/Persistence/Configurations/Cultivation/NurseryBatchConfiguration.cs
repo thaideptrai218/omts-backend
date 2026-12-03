@@ -43,11 +43,9 @@ internal sealed class NurseryBatchPhotoConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<NurseryBatchPhoto> builder)
     {
         builder.HasOne(x => x.NurseryBatch).WithMany(b => b.Photos).HasForeignKey(x => x.NurseryBatchId);
-        builder.Property(x => x.FileKey).HasMaxLength(Lengths.Url);
 
-        // One file per slot of each phase and only the allowed slots: no save can leave more than the maximum.
-        builder.HasIndex(x => new { x.NurseryBatchId, x.Phase, x.SortOrder }).IsUnique();
-        builder.ToTable(t => t.HasCheckConstraint("CK_NurseryBatchPhoto_SortOrder", $"[SortOrder] BETWEEN 1 AND {NurseryBatch.MaxPhotos}"));
+        // One file per slot of each phase (the allowed slots are checked on the table): no save can leave more than the maximum.
+        builder.HasIndex(x => new { x.NurseryBatchId, x.TypeId, x.SortOrder }).IsUnique();
     }
 }
 

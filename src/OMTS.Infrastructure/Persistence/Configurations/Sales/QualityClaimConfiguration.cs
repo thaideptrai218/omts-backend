@@ -71,10 +71,9 @@ internal sealed class QualityClaimPhotoConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<QualityClaimPhoto> builder)
     {
         builder.HasOne(x => x.Claim).WithMany(c => c.Photos).HasForeignKey(x => x.ClaimId);
-        builder.Property(x => x.FileKey).HasMaxLength(Lengths.Url);
+        builder.Property(x => x.ClaimId).HasColumnName("QualityClaimId");
 
-        // One file per slot and only the allowed slots.
+        // One file per slot (the allowed slots are checked on the table).
         builder.HasIndex(x => new { x.ClaimId, x.SortOrder }).IsUnique();
-        builder.ToTable(t => t.HasCheckConstraint("CK_QualityClaimPhoto_SortOrder", $"[SortOrder] BETWEEN 1 AND {QualityClaim.MaxPhotos}"));
     }
 }

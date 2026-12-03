@@ -40,5 +40,5 @@ internal sealed class LandingRepository(OmtsDbContext db) : ILandingRepository
     private static IQueryable<ShowcaseProductRow> Rows(IQueryable<Product> products) =>
         products.AsNoTracking().AsSplitQuery()
             .OrderBy(p => p.Name)
-            .Select(p => new ShowcaseProductRow(p.Name, p.Description, p.SizeMinCm, p.SizeMaxCm, p.Photos.OrderBy(x => x.SortOrder).Select(x => x.StorageKey).ToList()));
+            .Select(p => new ShowcaseProductRow(p.Name, p.Description, p.SizeMinCm, p.SizeMaxCm, p.Photos.OrderBy(x => x.SortOrder).Select(x => x.FileKey).ToList()));
 }

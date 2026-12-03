@@ -100,7 +100,7 @@ public class RaftsV2SqlServerTests
         foreach (var slot in new[] { 0, Raft.MaxPhotos + 1 })
         {
             var outside = await Assert.ThrowsAsync<DbUpdateException>(() => host.UseDbAsync(db => db.RaftPhotos.Add(new RaftPhoto { RaftId = raftId, SortOrder = slot, FileKey = "raft-photos/x.png" })));
-            Assert.Contains("CK_RaftPhoto_SortOrder", outside.InnerException!.Message);
+            Assert.Contains("CK_Photos_SortOrder", outside.InnerException!.Message);
         }
 
         // New lanes get the status In Use; the catalog holds the LANE group.

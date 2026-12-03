@@ -236,7 +236,7 @@ public sealed class ProductService(
         var snapshot = Snapshot(product, null);
         if (!await products.IsUsedAsync(product.Id, cancellationToken))
         {
-            var photoKeys = product.Photos.Select(p => p.StorageKey).ToList();
+            var photoKeys = product.Photos.Select(p => p.FileKey).ToList();
             foreach (var change in await products.PriceHistoryForEditAsync(product.Id, cancellationToken))
             {
                 products.RemovePriceChange(change);
@@ -301,7 +301,7 @@ public sealed class ProductService(
             return new AppError(ErrorKind.ServiceUnavailable, UserMessages.UploadFailed with { LegacyCode = MessageCodes.Legacy.Msg04 });
         }
 
-        var photo = new ProductPhoto { ProductId = product.Id, StorageKey = uploaded.Key!, SortOrder = product.Photos.Select(p => p.SortOrder).DefaultIfEmpty(-1).Max() + 1 };
+        var photo = new ProductPhoto { ProductId = product.Id, FileKey = uploaded.Key!, SortOrder = product.Photos.Select(p => p.SortOrder).DefaultIfEmpty(-1).Max() + 1 };
         products.AddPhoto(photo);
         product.Photos.Add(photo);
         audit.Record(new AuditEntry("Product.Updated", RecordType)
@@ -336,7 +336,7 @@ public sealed class ProductService(
             RecordId = product.Id, RecordCode = product.Code, Before = new { Photos = product.Photos.Count + 1 }, After = new { Photos = product.Photos.Count },
         });
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        await storage.DeleteAsync(photo.StorageKey, cancellationToken);
+        await storage.DeleteAsync(photo.FileKey, cancellationToken);
         return await DetailAsync(product, cancellationToken);
     }
 

@@ -148,13 +148,13 @@ public class CycleLogsQaTestsSqlServer
         foreach (var slot in new[] { 0, -1, 11 })
         {
             var refused = await Assert.ThrowsAsync<DbUpdateException>(() => host.UseDbAsync(db => db.CultivationLogPhotos.Add(Photo(log.Id(), slot))));
-            Assert.Contains("CK_CultivationLogPhoto_SortOrder", refused.InnerException!.Message);
+            Assert.Contains("CK_Photos_SortOrder", refused.InnerException!.Message);
         }
 
         await host.UseDbAsync(db => db.CultivationLogPhotos.Add(Photo(log.Id(), 10)));
         await host.UseDbAsync(db => db.CultivationLogPhotos.Add(Photo(other.Id(), 10)));
         var taken = await Assert.ThrowsAsync<DbUpdateException>(() => host.UseDbAsync(db => db.CultivationLogPhotos.Add(Photo(log.Id(), 10))));
-        Assert.Contains("IX_CultivationLogPhotos_LogId_SortOrder", taken.InnerException!.Message);
+        Assert.Contains("IX_Photos_CultivationLogId_SortOrder", taken.InnerException!.Message);
     }
 
     // A rerun adds no row, no file, no notification and no audit row, also after a log was really removed with its files.

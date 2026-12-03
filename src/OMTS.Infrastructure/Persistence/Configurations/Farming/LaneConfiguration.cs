@@ -39,11 +39,10 @@ internal sealed class LaneIncidentPhotoConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<LaneIncidentPhoto> builder)
     {
         builder.HasOne(x => x.Incident).WithMany(i => i.Photos).HasForeignKey(x => x.IncidentId);
-        builder.Property(x => x.FileKey).HasMaxLength(Lengths.Url);
+        builder.Property(x => x.IncidentId).HasColumnName("LaneIncidentId");
 
-        // One file per slot and only the allowed slots: parallel uploads can never leave more than the maximum.
+        // One file per slot (the allowed slots are checked on the table): parallel uploads can never leave more than the maximum.
         builder.HasIndex(x => new { x.IncidentId, x.SortOrder }).IsUnique();
-        builder.ToTable(t => t.HasCheckConstraint("CK_LaneIncidentPhoto_SortOrder", $"[SortOrder] BETWEEN 1 AND {LaneIncident.MaxPhotos}"));
     }
 }
 

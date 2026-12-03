@@ -21,7 +21,7 @@ public sealed class ProductViews(IProductRepository products, IVatRateRepository
         foreach (var (p, onHand) in rows)
         {
             var photo = withPhotos && p.Photos.OrderBy(x => x.SortOrder).FirstOrDefault() is { } first
-                ? await storage.GetReadUrlAsync(first.StorageKey, cancellationToken: cancellationToken)
+                ? await storage.GetReadUrlAsync(first.FileKey, cancellationToken: cancellationToken)
                 : null;
             result.Add(ViewOf(p, onHand, used.Contains(p.Id), photo, names, hidePrice, hideStock, vatCatalogue));
         }
@@ -37,7 +37,7 @@ public sealed class ProductViews(IProductRepository products, IVatRateRepository
         var photos = new List<ProductPhotoView>();
         foreach (var photo in product.Photos.OrderBy(p => p.SortOrder))
         {
-            photos.Add(new ProductPhotoView(photo.Id, await storage.GetReadUrlAsync(photo.StorageKey, cancellationToken: cancellationToken)));
+            photos.Add(new ProductPhotoView(photo.Id, await storage.GetReadUrlAsync(photo.FileKey, cancellationToken: cancellationToken)));
         }
 
         // A trader (who sees no stock) sees no source seed either: it is purchasing data.

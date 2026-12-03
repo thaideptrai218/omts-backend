@@ -15,7 +15,7 @@ internal static class NurseryPhotoRows
         var slot = 0;
         foreach (var key in keys)
         {
-            var photo = new NurseryBatchPhoto { NurseryBatchId = batch.Id, Phase = phase, SortOrder = ++slot, FileKey = key };
+            var photo = NurseryBatchPhoto.Of(batch.Id, phase, ++slot, key);
             batch.Photos.Add(photo);
             nurseries.AddPhoto(photo);
         }
@@ -35,7 +35,7 @@ internal static class NurseryPhotoRows
         foreach (var key in newKeys)
         {
             free.MoveNext();
-            var photo = new NurseryBatchPhoto { NurseryBatchId = batch.Id, Phase = phase, SortOrder = free.Current, FileKey = key };
+            var photo = NurseryBatchPhoto.Of(batch.Id, phase, free.Current, key);
             batch.Photos.Add(photo);
             nurseries.AddPhoto(photo);
         }

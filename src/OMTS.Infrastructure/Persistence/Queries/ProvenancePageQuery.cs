@@ -129,7 +129,7 @@ internal sealed class ProvenancePageQuery(OmtsDbContext db) : IProvenancePageQue
             var nurseries = await db.NurseryBatches.AsNoTracking()
                 .Where(b => batchIds.Contains(b.Id) && b.StatusId != StatusIds.NurseryBatch.Cancelled)
                 .OrderBy(b => b.StartDate)
-                .Select(b => new ProvenanceNurseryRow(b.StartDate, b.CompletedOn, b.Photos.OrderBy(p => p.Phase).ThenBy(p => p.SortOrder).Select(p => p.FileKey).ToList()))
+                .Select(b => new ProvenanceNurseryRow(b.StartDate, b.CompletedOn, b.Photos.OrderBy(p => p.TypeId).ThenBy(p => p.SortOrder).Select(p => p.FileKey).ToList()))
                 .ToListAsync(cancellationToken);
             farms.Add(new ProvenanceFarmRow(
                 lot.Id, lot.Area, lot.LengthM, lot.WidthM, lot.RaftLanes, lanes.Count,
