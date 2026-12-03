@@ -13,14 +13,13 @@ namespace OMTS.Application.Features.Sales.Invoices;
 
 /// <summary>
 /// The edit of an invoice in the caller's unit of work, like the edit of a purchase receipt: the invoice keeps its date, QR code, payments and customer; its code, lines, money and note change, the
-/// product ledger changes only for a line that changed (the Sale rows are undone and the lines posted again), a lot whose "sold the whole lot" tick changed is closed or reopened, what the invoice can no
+/// product ledger changes only for a line that changed (the Sale rows are undone and the lines posted again), a lot follows its kg (sold out closes, kg given back reopens one this invoice closed), what the invoice can no
 /// longer hold of the advance of its order is cut, the order moves along (it completes when every line is delivered; it never reopens because an invoice got smaller), and one audit event holds the totals
 /// and the lines before and after. The invoice is always marked changed, so a parallel edit or cancellation cannot both win.
 /// </summary>
 public sealed class SalesInvoiceEditWriter(
     ISalesInvoiceRepository invoices,
     ISalesOrderRepository orders,
-    HarvestLotStatusService lotStatuses,
     SalesInvoiceLotSettler lotSettler,
     ProductStockLedger productLedger,
     SalesInvoiceAdvanceTrimmer trimmer,
@@ -65,20 +64,7 @@ public sealed class SalesInvoiceEditWriter(
             unitOfWork.MarkChanged(profile.Customer);
         }
 
-        foreach (var lot in plan.LotsToClose)
-        {
-            if (await lotStatuses.CloseSoldWholeLotAsync(lot, today, invoice.Id, cancellationToken) is { } refused)
-            {
-                throw new InvalidOperationException($"Harvest lot {lot.LotCode} was checked for sale and cannot be closed by invoice {invoice.Code}: {refused.Message.Text}");
-            }
-        }
-
-        foreach (var lot in plan.LotsToReopen)
-        {
-            await lotStatuses.ReopenAsync(lot, today, HarvestLotReopenCause.SoldWholeTickRemoved, invoice.Id, cancellationToken: cancellationToken);
-        }
-
-        // A lot the edited invoice leaves with no kg closes, and one it closed by selling it out reopens when the edit gives kg back.
+        // The status of a lot follows its kg only (owner decision of 02/12/2026): a lot the edited invoice leaves with no kg closes, and one this invoice closed reopens when the edit gives kg back.
         await lotSettler.SettleAsync(invoice, kgBefore, cancellationToken);
 
         if (plan.Order is { } order)
@@ -141,7 +127,6 @@ public sealed class SalesInvoiceEditWriter(
             line.Amount = edited.Amount;
             edited.Vat.ApplyTo(line);
             line.VatAmount = edited.VatAmount;
-            line.SoldWholeLot = edited.SoldWholeLot;
             line.HarvestLot = edited.Lot;
             if (i >= existing.Count)
             {

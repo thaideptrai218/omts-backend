@@ -50,7 +50,7 @@ public sealed record SalesInvoicePaymentEntry(decimal? CashAmount, SalesInvoiceR
 /// <param name="Note">At most 1000 characters.</param>
 /// <param name="ZoneId">Ignored for an invoice made from an order (the zone of its first lot is taken).</param>
 /// <param name="TakesRequestInFull">With a linked request; true when left out (BR-SALE-01).</param>
-/// <param name="NotSoldWholeLotIds">The lots whose "sold the whole lot" mark the Zone Manager cleared: every other lot of the invoice is closed (BR-HARVEST-04).</param>
+/// <param name="NotSoldWholeLotIds">Ignored, kept so older clients still bind: a lot closes only when the invoice leaves it with no kg (owner decision of 02/12/2026).</param>
 /// <param name="DiscountDecidedByOwner">The answer Yes to MSG-SALE-10 for the discount; not asked of the Owner.</param>
 /// <param name="DeduplicationKey">The same key again returns the first invoice and creates nothing.</param>
 public sealed record CreateSalesInvoiceRequest(
@@ -75,7 +75,7 @@ public sealed record CreateSalesInvoiceRequest(
 /// The debt moves by the difference of the totals; payments stay as they are.
 /// </summary>
 /// <param name="RowVersion">The version read: a parallel change makes this one stale, 409 MSG06.</param>
-/// <param name="NotSoldWholeLotIds">The lots whose "sold the whole lot" mark is cleared (BR-HARVEST-04).</param>
+/// <param name="NotSoldWholeLotIds">Ignored, kept so older clients still bind: the status of a lot follows its kg (owner decision of 02/12/2026).</param>
 /// <param name="ConfirmOwedBack">The answer Yes to MSG-SALE-17.</param>
 public sealed record EditSalesInvoiceRequest(
     string? RowVersion,

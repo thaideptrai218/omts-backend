@@ -20,7 +20,6 @@ internal sealed record SalesInvoiceEntries(
     Guid? RequestId,
     bool TakesRequestInFull,
     IReadOnlyList<SalesInvoiceLineEntries> Lines,
-    IReadOnlySet<Guid> NotSoldWholeLotIds,
     decimal Discount,
     bool DiscountDecidedByOwner,
     decimal OtherCharges,
@@ -92,13 +91,6 @@ internal static class SalesInvoiceEntryReader
         }
 
         var lines = ReadLines(request.Lines, invalid);
-        var lotIds = lines.Select(l => l.LotId).ToHashSet();
-        var notSoldWhole = (request.NotSoldWholeLotIds ?? []).ToHashSet();
-        if (!notSoldWhole.IsSubsetOf(lotIds))
-        {
-            invalid.Add("Sold the whole lot");
-        }
-
         var discount = request.Discount ?? 0m;
         if (!InvoiceMoney.IsWholeAmount(discount))
         {
@@ -157,7 +149,6 @@ internal static class SalesInvoiceEntryReader
             request.PurchaseRequestId,
             request.PurchaseRequestId is not null && (request.TakesRequestInFull ?? true),
             lines,
-            notSoldWhole,
             discount,
             request.DiscountDecidedByOwner,
             otherCharges,

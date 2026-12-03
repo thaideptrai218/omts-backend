@@ -19,7 +19,7 @@ public enum HarvestLotReopenCause
     /// <summary>SALE-08 cancels the invoice that closed the lot.</summary>
     SalesInvoiceCancelled,
 
-    /// <summary>SALE-07 removes the tick that closed the lot.</summary>
+    /// <summary>History only: SALE-07 removed the tick that closed the lot. Since 02/12/2026 a lot follows its kg and nothing writes this cause; old audit rows still name it.</summary>
     SoldWholeTickRemoved,
 
     /// <summary>An invoice that sold the lot out is edited and the lot has kg again.</summary>
@@ -52,7 +52,7 @@ public sealed class HarvestLotStatusService(IStatusCatalog statusCatalog, AuditL
         return null;
     }
 
-    /// <summary>The "sold the whole lot" tick (SALE-05, SALE-07): Closed with a leftover of 0, and the invoice named, so only it reopens the lot.</summary>
+    /// <summary>An invoice sold the lot out (SALE-05, SALE-07; the status follows the kg since 02/12/2026): Closed with a leftover of 0, and the invoice named, so only it reopens the lot.</summary>
     /// <param name="actorAccountId">The account named in the audit log; null for the current user.</param>
     public async Task<AppError?> CloseSoldWholeLotAsync(HarvestLot lot, DateOnly date, Guid salesInvoiceId, CancellationToken cancellationToken = default, Guid? actorAccountId = null)
     {

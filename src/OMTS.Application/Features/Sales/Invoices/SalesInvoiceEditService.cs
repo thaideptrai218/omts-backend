@@ -57,12 +57,6 @@ public sealed class SalesInvoiceEditService(
         }
 
         var lines = SalesInvoiceEntryReader.ReadLines(request.Lines, invalid);
-        var notSoldWhole = (request.NotSoldWholeLotIds ?? []).ToHashSet();
-        if (!notSoldWhole.IsSubsetOf(lines.Select(l => l.LotId)))
-        {
-            invalid.Add("Sold the whole lot");
-        }
-
         if (request.Discount is not null && !InvoiceMoney.IsWholeAmount(request.Discount))
         {
             invalid.Add("Discount");
@@ -76,6 +70,6 @@ public sealed class SalesInvoiceEditService(
         var note = SalesInvoiceEntryReader.ReadNote(request.Note, invalid);
         return invalid.Count > 0
             ? (null, invalid.Distinct().ToList())
-            : (new SalesInvoiceEditEntries(DocumentCodes.Typed(request.Code), lines, notSoldWhole, request.Discount, request.OtherCharges, note, request.Note is not null, request.ConfirmOwedBack), invalid);
+            : (new SalesInvoiceEditEntries(DocumentCodes.Typed(request.Code), lines, request.Discount, request.OtherCharges, note, request.Note is not null, request.ConfirmOwedBack), invalid);
     }
 }

@@ -18,7 +18,6 @@ namespace OMTS.Application.Features.Sales.Invoices;
 /// </summary>
 public sealed class SalesInvoiceWriter(
     ISalesInvoiceRepository invoices,
-    HarvestLotStatusService lotStatuses,
     SalesInvoiceLotSettler lotSettler,
     ProductStockLedger productLedger,
     SalesOrderProgress orderProgress,
@@ -89,7 +88,6 @@ public sealed class SalesInvoiceWriter(
                 PriceSource = line.PriceSource,
                 Amount = line.Amount,
                 VatAmount = line.VatAmount,
-                SoldWholeLot = !entries.NotSoldWholeLotIds.Contains(line.Lot.Id),
             };
             line.Vat.ApplyTo(invoiceLine);
             invoice.Lines.Add(invoiceLine);
@@ -120,17 +118,7 @@ public sealed class SalesInvoiceWriter(
             TakeTransfer(invoice, transfer, now);
         }
 
-        // BR-HARVEST-04: a ticked lot is closed with the reason Sold whole lot and a leftover of 0, naming this invoice, so only it reopens the lot.
-        foreach (var lot in facts.Lots.Where(l => !entries.NotSoldWholeLotIds.Contains(l.Id) && (sellerOnTransfer is null || l.IsForSale)))
-        {
-            // EnsureForSale (SalesInvoiceFactsReader) refused every lot no longer for sale, so a refusal here is a bug, never an answer.
-            if (await lotStatuses.CloseSoldWholeLotAsync(lot, today, invoice.Id, cancellationToken) is { } refused)
-            {
-                throw new InvalidOperationException($"Harvest lot {lot.LotCode} was checked for sale and cannot be closed by invoice {invoice.Code}: {refused.Message.Text}");
-            }
-        }
-
-        // A lot this invoice leaves with no kg is sold out and closes too.
+        // The status of a lot follows its kg only (owner decision of 02/12/2026): a lot this invoice leaves with no kg is sold out and closes; the line marks are set there too.
         await lotSettler.SettleAsync(invoice, new Dictionary<Guid, decimal>(), cancellationToken);
         return invoice;
     }

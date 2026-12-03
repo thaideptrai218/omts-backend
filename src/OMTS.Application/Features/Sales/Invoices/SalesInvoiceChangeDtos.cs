@@ -6,7 +6,7 @@ namespace OMTS.Application.Features.Sales.Invoices;
 /// <param name="Reason">Required (BR-SALE-10).</param>
 /// <param name="RowVersion">The version read: a parallel correction or cancellation makes this one stale, 409 MSG06.</param>
 /// <param name="Lines">Data entry error: every line the invoice will have (BR-SALE-10 (2)).</param>
-/// <param name="NotSoldWholeLotIds">Data entry error: the lots whose "sold the whole lot" mark is cleared (BR-HARVEST-04).</param>
+/// <param name="NotSoldWholeLotIds">Not accepted by a correction (use the edit); the status of a lot follows its kg.</param>
 /// <param name="Discount">Data entry error; null keeps the current one.</param>
 /// <param name="OtherCharges">Data entry error; null keeps the current ones.</param>
 /// <param name="CustomerId">Data entry error: another profile (SALE-07.5); a walk-in invoice with money to give back gets one with either kind (SALE-07.2). Null keeps the current one.</param>

@@ -17,7 +17,7 @@ public class SalesInvoiceTransferDecisionsTests
     private readonly Customer customer = new() { Name = "Chị Hoa" };
 
     private SalesInvoiceEntries Entries(decimal kg, decimal cash = 0m) =>
-        new(null, false, null, Guid.NewGuid(), null, false, [new SalesInvoiceLineEntries(1, milky.Id, lot.Id, kg, null, false)], new HashSet<Guid>(), 0m, false, 0m, cash,
+        new(null, false, null, Guid.NewGuid(), null, false, [new SalesInvoiceLineEntries(1, milky.Id, lot.Id, kg, null, false)], 0m, false, 0m, cash,
             SalesInvoiceRestPayment.Transfer, null, false, Code: "HD000005");
 
     private SalesInvoiceFacts Facts(decimal kg, bool walkIn = false, params decimal[] transfers)
