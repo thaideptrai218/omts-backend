@@ -52,19 +52,15 @@ internal static class WorkTestKit
     }
 
     /// <summary>
-    /// An employee who logged in to the employee app with a code of the Zone Manager (LABOR-03): the client carries the employee-app token, which is what the
-    /// employee reads and sends their own work with (<c>/api/me/*</c> takes no other token). The employee is also linked to a staff account, as a staff member's is.
+    /// An employee whose profile is linked to a staff account (<c>Employee.AccountId</c>), and a client signed in with that account: what the employee reads and sends their own work with.
     /// </summary>
     public static async Task<(Guid EmployeeId, HttpClient Client)> AddLinkedEmployeeAsync(WorkSetup s, bool staff = false)
     {
         var employeeId = await AddEmployeeAsync(s, staff: staff);
         var account = await s.Factory.AddAccountAsync(NewCode(), Password, SubjectType.Staff);
-        await s.Factory.GrantAsync(account, StaffRole.ZoneManager, s.Zone);
+        await s.Factory.GrantAsync(account, StaffRole.Employee, s.Zone);
         await s.Factory.UpdateAsync<Employee>(employeeId, e => e.AccountId = account.Id);
-        var phone = await s.Factory.QueryAsync(db => db.Employees.AsNoTracking().Where(e => e.Id == employeeId).Select(e => e.PhoneNumber!).SingleAsync());
-        var code = await EmployeeAppKit.IssueCodeAsync(s.Manager, employeeId);
-        var tokens = await (await EmployeeAppKit.LoginWithCodeAsync(s.Factory.CreateClient(), phone, code)).JsonAsync(HttpStatusCode.OK);
-        return (employeeId, s.Factory.AsEmployee(tokens));
+        return (employeeId, await s.Factory.LoginAsync(account.Username));
     }
 
     public static string Day(DateOnly date) => date.ToString("yyyy-MM-dd");

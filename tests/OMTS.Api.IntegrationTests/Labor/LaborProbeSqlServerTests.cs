@@ -39,11 +39,15 @@ public class LaborProbeSqlServerTests
     private static async Task<Guid> NewEmployeeAsync(ProbeSetup s) =>
         IdOf(await CreateAsync(s.Owner, Profile($"Worker {NewCode()}", NewPhone(), s.Zone.Id)));
 
-    /// <summary>The employee reads and sends their own work with the token of a login to the employee app.</summary>
+    /// <summary>The employee reads and sends their own work with the account linked to their profile.</summary>
     private static async Task<HttpClient> LinkedClientAsync(ProbeSetup s, Guid employeeId)
     {
-        var phone = await QueryAsync(s.Api, db => db.Employees.Where(e => e.Id == employeeId).Select(e => e.PhoneNumber!).SingleAsync());
-        return await EmployeeAppKit.EmployeeClientAsync(s.Owner, s.Api.CreateClient, employeeId, phone);
+        var account = await s.Api.AddAccountAsync(NewCode(), Password);
+        await ChangeAsync(s.Api, db => db.Employees.Single(e => e.Id == employeeId).AccountId = account.Id);
+        var client = s.Api.CreateClient();
+        var tokens = await LoginTokensAsync(client, account.Username);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokens.GetProperty("accessToken").GetString());
+        return client;
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------

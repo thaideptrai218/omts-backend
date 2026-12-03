@@ -27,7 +27,6 @@ public sealed partial class WorkDayPlanAttendanceService(
     AttendanceRecordingService recording,
     IPlanAttendanceCodes codes,
     IEmployeeRepository employees,
-    ICurrentEmployee currentEmployee,
     ICurrentUser currentUser,
     TimeProvider timeProvider,
     IAttendanceSessionRepository sessions,
@@ -98,7 +97,7 @@ public sealed partial class WorkDayPlanAttendanceService(
     /// <summary>
     /// The caller scanned a code: the check-in or the check-out it stands for is recorded for the caller, who must be a confirmed person of its plan, while the session of the code is open and the caller is near enough to the
     /// point of the session (the radius plus the accuracy of the position, or the GPS allowance when it has none; the position is exchanged on the server from the Zalo token of the Zalo user the caller account is linked
-    /// to) on a device that has not recorded another person in the session. The caller is the employee of the employee app token, or the employee profile linked to the account of the Mini App
+    /// to) on a device that has not recorded another person in the session. The caller is the employee profile linked to the account of the Mini App
     /// (Employee.AccountId); 403 for an account with no profile; 429 after too many scans in a minute.
     /// 400 MSG-LABOR-13 on QR code for a code that is not genuine or has expired, 400 on Device ID without a device, on Plan member for a person not confirmed on the plan; 409 MSG-GEN-09 with a <c>reasonCode</c>:
     /// <c>LOCATION_REQUIRED</c> (also for an account with no Zalo link), <c>TOO_FAR</c> (with <c>distanceMeters</c>), <c>DEVICE_USED</c>, <c>SESSION_CLOSED</c>, and <c>STILL_CHECKED_IN</c>, <c>WRONG_PLAN</c> as LABOR-04 answers.
@@ -365,8 +364,7 @@ public sealed partial class WorkDayPlanAttendanceService(
     }
 
     private async Task<Guid?> CallerEmployeeAsync(CancellationToken cancellationToken) =>
-        currentEmployee.EmployeeId
-        ?? (currentUser.AccountId is { } accountId ? (await employees.GetByAccountIdAsync(accountId, cancellationToken))?.Id : null);
+        currentUser.AccountId is { } accountId ? (await employees.GetByAccountIdAsync(accountId, cancellationToken))?.Id : null;
 
     private static AppError NotRecognized => new(ErrorKind.Validation, WorkMessages.QrCodeNotRecognized, new Dictionary<string, object?> { ["field"] = CodeField });
 

@@ -23,8 +23,7 @@ namespace OMTS.Application.Features.Labor.Work;
 /// LABOR-10 and LABOR-05: an employee sends a request to the Cooperative Owner (leave, or a missed check-in or check-out) and can cancel it
 /// while it is Awaiting review; the Owner approves it, with an optional note, or rejects it, with a note (BR-LABOR-08). Approving a missed
 /// time records it in the attendance of the day with the method Request. The employee of a call is the one linked to the caller's account.
-/// The push to the employee of the result (MSG-LABOR-15) needs the employee app and its linked device (LABOR-06), which does not exist yet:
-/// the employee sees the result in their requests.
+/// The result is not sent to the employee (MSG-LABOR-15): they see it in their requests.
 /// </summary>
 public sealed class EmployeeRequestService(
     IEmployeeRequestRepository requests,
@@ -41,7 +40,6 @@ public sealed class EmployeeRequestService(
     RowVersionGuard rowVersions,
     IStatusCatalog statusCatalog,
     ICurrentUser currentUser,
-    ICurrentEmployee currentEmployee,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider)
@@ -408,11 +406,9 @@ public sealed class EmployeeRequestService(
         return finalized is null ? null : from > finalized.PeriodStart ? from : finalized.PeriodStart;
     }
 
-    /// <summary>The employee of the call: the one of the employee app token, else the profile linked to the signed-in account (the Mini App signed in with its account).</summary>
+    /// <summary>The employee profile linked to the signed-in account (<c>Employee.AccountId</c>); null for an account with no profile.</summary>
     private async Task<Employee?> OwnEmployeeAsync(CancellationToken cancellationToken) =>
-        currentEmployee.EmployeeId is { } employeeId ? await employees.GetByIdAsync(employeeId, cancellationToken)
-        : currentUser.AccountId is { } accountId ? await employees.GetByAccountIdAsync(accountId, cancellationToken)
-        : null;
+        currentUser.AccountId is { } accountId ? await employees.GetByAccountIdAsync(accountId, cancellationToken) : null;
 
     private AppError AlreadyReviewed(EmployeeRequest request) => AppError.Conflict(
         WorkMessages.AlreadyReviewed(request.StatusId == StatusIds.EmployeeRequest.Approved ? "approved" : "rejected"),

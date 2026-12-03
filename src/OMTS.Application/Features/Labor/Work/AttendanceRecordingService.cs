@@ -338,9 +338,7 @@ public sealed class AttendanceRecordingService(
 
         var time = at ?? WorkRules.Now(timeProvider);
         var record = await attendances.GetAsync(employee.Id, day, cancellationToken);
-        // A scan of the code of a plan comes from the employee app, which has no account: the time is the employee's own.
-        var account = currentUser.AccountId
-            ?? (method == AttendanceMethod.PlanCode ? null : throw new InvalidOperationException("Attendance is recorded by a logged-in user."));
+        var account = currentUser.AccountId ?? throw new InvalidOperationException("Attendance is recorded by a logged-in user.");
         if (isCheckIn && record?.CheckInAt is { } checkIn)
         {
             return Recorded(employee, "check-in", checkIn);

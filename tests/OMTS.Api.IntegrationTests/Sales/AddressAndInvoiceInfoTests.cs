@@ -6,7 +6,6 @@ using OMTS.Api.IntegrationTests.Infrastructure;
 using OMTS.Api.IntegrationTests.Purchasing;
 using OMTS.Domain.Enums;
 using static OMTS.Api.IntegrationTests.Infrastructure.AcsTestKit;
-using static OMTS.Api.IntegrationTests.Labor.EmployeeAppKit;
 
 namespace OMTS.Api.IntegrationTests.Sales;
 
@@ -89,8 +88,14 @@ public class AddressAndInvoiceInfoTests(AuthApiFactory factory) : IClassFixture<
         var ownerAccount = await factory.AddAccountAsync(NewCode(), Password);
         var otherAccount = await factory.AddAccountAsync(NewCode(), Password);
         using var api = factory.WithWebHostBuilder(b => b.UseSetting("RateLimits:TaxLookupsPerMinute", "2"));
-        async Task<HttpClient> SignedInAsync(string username) =>
-            WithBearer(api.CreateClient(), (await LoginTokensAsync(api.CreateClient(), username, Password)).GetProperty("accessToken").GetString()!);
+        async Task<HttpClient> SignedInAsync(string username)
+        {
+            var client = api.CreateClient();
+            var token = (await LoginTokensAsync(client, username, Password)).GetProperty("accessToken").GetString();
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            return client;
+        }
+
         var owner = await SignedInAsync(ownerAccount.Username);
         var other = await SignedInAsync(otherAccount.Username);
 

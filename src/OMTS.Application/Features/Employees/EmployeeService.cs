@@ -10,7 +10,6 @@ using OMTS.Application.Features.AccessManagement.Dtos;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization;
-using OMTS.Application.Features.EmployeeApp;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
@@ -27,7 +26,6 @@ public sealed class EmployeeService(
     IEmployeeRepository employees,
     ICooperativeRepository cooperatives,
     StaffAccountService staffAccounts,
-    EmployeeAppAccess employeeApp,
     EmployeeCallerAccess callers,
     EmployeeProfileValidator validator,
     EmployeeCodeAllocator codes,
@@ -174,13 +172,6 @@ public sealed class EmployeeService(
         if (zonesChanged || jobTypesChanged || typeChanged)
         {
             unitOfWork.MarkChanged(employee);
-        }
-
-        // A changed or cleared phone number logs the employee out of the employee app and unlinks the device, so the new number needs a
-        // new login code (BR-LABOR-02), in the same save as the change.
-        if (employee.PhoneNumber != phoneBefore)
-        {
-            await employeeApp.RevokeAsync(employee.Id, OMTS.Domain.Enums.EmployeeDeviceUnlinkReason.PhoneChanged, cancellationToken);
         }
 
         var (changedBefore, changedAfter) = AuditDiff.Changed(before, EmployeeProfileChanges.Snapshot(employee, zoneIds, jobTypeIds, accountNumberBefore));

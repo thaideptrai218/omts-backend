@@ -27,7 +27,7 @@ public sealed class WorkQueryService(
     IAttendanceQrCodes qrCodes,
     ZoneAccessGuard zones,
     IStatusCatalog statusCatalog,
-    ICurrentEmployee currentEmployee,
+    ICurrentUser currentUser,
     TimeProvider timeProvider)
 {
     /// <summary>The longest range of My work (about two pay periods).</summary>
@@ -170,7 +170,7 @@ public sealed class WorkQueryService(
         return new MyWork(employee.Id, employee.FullName, rows, days, mine);
     }
 
-    /// <summary>LABOR-07: the QR code the employee app shows; it is replaced every minute. Needs an employee profile linked to the account.</summary>
+    /// <summary>LABOR-07: the QR code the employee shows; it is replaced every minute. Needs an employee profile linked to the account.</summary>
     public async Task<Result<MyAttendanceQr>> MyQrCodeAsync(CancellationToken cancellationToken)
     {
         var employee = await OwnEmployeeAsync(cancellationToken);
@@ -207,9 +207,9 @@ public sealed class WorkQueryService(
             true);
     }
 
+    /// <summary>The employee profile linked to the signed-in account (<c>Employee.AccountId</c>); null for an account with no profile.</summary>
     private async Task<Domain.Entities.Identity.Employee?> OwnEmployeeAsync(CancellationToken cancellationToken) =>
-        // The employee of the employee app token (LABOR-06), not of a staff account (PM decision of 17/11/2026).
-        currentEmployee.EmployeeId is { } employeeId ? await employees.GetByIdAsync(employeeId, cancellationToken) : null;
+        currentUser.AccountId is { } accountId ? await employees.GetByAccountIdAsync(accountId, cancellationToken) : null;
 
     private static readonly HashSet<int> EmployeeRequestStatuses =
     [

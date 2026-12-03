@@ -15,7 +15,7 @@ public class AuditEvent : Entity
     public Account? ActorAccount { get; set; }
 
     /// <summary>
-    /// The employee who acted in the employee app (GBR-02). The system is the actor when neither this nor
+    /// The employee who acted without an account (GBR-02); no writer sets it since the employee app login was removed (03/12/2026), older rows may hold it. The system is the actor when neither this nor
     /// <see cref="ActorAccountId"/> is set.
     /// </summary>
     public Guid? ActorEmployeeId { get; set; }

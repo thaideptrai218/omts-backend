@@ -19,15 +19,6 @@ public sealed class RateLimitOptions
 
     public int LoginsPerMinute { get; set; } = 30;
 
-    /// <summary>The employee app login (LABOR-06), per client IP and apart from the staff and Zalo logins: a crew on one farm Wi-Fi must not compete with the Owner's login.</summary>
-    public int EmployeeAppLoginsPerMinute { get; set; } = 30;
-
-    /// <summary>
-    /// Issuing employee login codes (LABOR-03), per signed-in account and not per IP: a Zone Manager onboarding a crew issues one code per
-    /// worker, and the anonymous code endpoints must not share the budget. 60 a minute is one a second, more than a person can hand out.
-    /// </summary>
-    public int EmployeeLoginCodesPerMinute { get; set; } = 60;
-
     /// <summary>The tax code lookup of the customer and supplier forms, per signed-in account: each press of "Lấy thông tin" asks the outside registry once.</summary>
     public int TaxLookupsPerMinute { get; set; } = 30;
 
@@ -63,8 +54,6 @@ public static class RateLimitingExtensions
 {
     public const string CodeRequests = "code-requests";
     public const string Logins = "logins";
-    public const string EmployeeAppLogins = "employee-app-logins";
-    public const string EmployeeLoginCodes = "employee-login-codes";
     public const string TaxLookups = "tax-lookups";
     public const string PaymentNotifications = "payment-notifications";
     public const string ProvenancePages = "provenance-pages";
@@ -93,8 +82,6 @@ public static class RateLimitingExtensions
             };
             options.AddPolicy(CodeRequests, context => PerClient(context, o => o.CodeRequestsPerMinute));
             options.AddPolicy(Logins, context => PerClient(context, o => o.LoginsPerMinute));
-            options.AddPolicy(EmployeeAppLogins, context => PerClient(context, o => o.EmployeeAppLoginsPerMinute));
-            options.AddPolicy(EmployeeLoginCodes, context => PerAccount(context, o => o.EmployeeLoginCodesPerMinute));
             options.AddPolicy(TaxLookups, context => PerAccount(context, o => o.TaxLookupsPerMinute));
             options.AddPolicy(PaymentNotifications,context => PerClient(context, o => o.PaymentNotificationsPerMinute));
             options.AddPolicy(ProvenancePages, context => PerClient(context, o => o.ProvenancePagesPerMinute));
@@ -157,8 +144,8 @@ public static class RateLimitingExtensions
 }
 
 /// <summary>
-/// One bucket per employee for the scans of attendance codes. It is asked by the service once the employee of the call is known, because the employee app token is read by its own scheme, after the
-/// limiter of the endpoints has run, so a policy on the route could only see the client IP.
+/// One bucket per employee for the scans of attendance codes. It is asked by the service once the employee of the call is known
+/// (the profile linked to the account).
 /// </summary>
 internal sealed class AttendanceScanThrottle : OMTS.Application.Common.Interfaces.IAttendanceScanThrottle, IDisposable
 {

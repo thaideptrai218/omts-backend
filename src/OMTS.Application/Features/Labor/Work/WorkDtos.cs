@@ -215,5 +215,5 @@ public sealed record MyWork(
     IReadOnlyList<MyAttendanceDayView> Attendance,
     IReadOnlyList<EmployeeRequestView> Requests);
 
-/// <summary>The attendance QR code the employee app shows (LABOR-07).</summary>
+/// <summary>The attendance QR code the employee shows (LABOR-07).</summary>
 public sealed record MyAttendanceQr(string Code, DateTimeOffset ExpiresAt, int SecondsValid);
