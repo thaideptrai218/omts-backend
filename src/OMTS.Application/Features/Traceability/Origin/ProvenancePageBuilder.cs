@@ -28,15 +28,17 @@ public static class ProvenancePageBuilder
         IReadOnlyList<ProvenanceSeedingRow> seedings,
         IReadOnlyDictionary<string, string> photoUrls,
         PublicCooperativePreview cooperative,
-        string language)
+        string language,
+        IReadOnlyList<ProvenanceFarmRow>? farms = null)
     {
+        var farmed = (farms ?? []).ToDictionary(f => f.LotId);
         var byId = lots.ToDictionary(l => l.Id);
         var sessions = seedings.ToLookup(s => s.LotId);
         var listed = invoice.Lines
             .OrderBy(l => l.LineNumber)
             .GroupBy(l => l.HarvestLotId)
             .Where(g => byId.TryGetValue(g.Key, out var lot) && lot.OriginState != HarvestLotOriginState.NotPublished)
-            .Select(g => Lot(byId[g.Key], g.Select(l => l.ProductName).Distinct().ToList(), sessions[g.Key], photoUrls, cooperative, language))
+            .Select(g => Lot(byId[g.Key], g.Select(l => l.ProductName).Distinct().ToList(), sessions[g.Key], photoUrls, cooperative, language, farmed.GetValueOrDefault(g.Key)))
             .ToList();
         var block = Cooperative(cooperative, language);
         var page = new ProvenancePageInvoice(invoice.Code, invoice.InvoiceDate);
@@ -64,7 +66,7 @@ public static class ProvenancePageBuilder
 
     private static ProvenanceLot Lot(
         ProvenanceLotRow lot, IReadOnlyList<string> products, IEnumerable<ProvenanceSeedingRow> sessions, IReadOnlyDictionary<string, string> photoUrls,
-        PublicCooperativePreview cooperative, string language)
+        PublicCooperativePreview cooperative, string language, ProvenanceFarmRow? farm)
     {
         if (lot.OriginState == HarvestLotOriginState.Withdrawn)
         {
@@ -87,9 +89,17 @@ public static class ProvenancePageBuilder
             seedings,
             DaysOfFarming(lot.HarvestDate, seedings.Select(s => s.SeedingDate)),
             Urls(lot.HarvestPhotoKeys, photoUrls),
-            Urls(lot.RaftPhotoKeys, photoUrls));
+            Urls(lot.RaftPhotoKeys, photoUrls),
+            farm is null ? null : Farm(farm, photoUrls));
         return new ProvenanceLot(lot.LotCode, products, lot.OriginState, null, null, null, null, origin);
     }
+
+    private static ProvenanceFarm Farm(ProvenanceFarmRow farm, IReadOnlyDictionary<string, string> photoUrls) => new(
+        farm.ZoneArea, farm.RaftLengthM, farm.RaftWidthM, farm.RaftLaneCount, farm.LotLaneCount,
+        farm.Seedings.Select(s => new ProvenanceSeedingPhotos(s.Date, Urls(s.PhotoKeys, photoUrls))).ToList(),
+        farm.Care.Select(c => new ProvenanceCare(c.Date, c.Type, Urls(c.PhotoKeys, photoUrls))).ToList(),
+        farm.Water,
+        farm.Nurseries.Select(n => new ProvenanceNursery(n.StartDate, n.CompletedOn, Urls(n.PhotoKeys, photoUrls))).ToList());
 
     private static List<string> Urls(IEnumerable<string> keys, IReadOnlyDictionary<string, string> photoUrls) =>
         keys.Where(photoUrls.ContainsKey).Select(k => photoUrls[k]).ToList();

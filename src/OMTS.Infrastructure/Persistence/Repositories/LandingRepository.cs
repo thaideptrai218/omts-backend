@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OMTS.Application.Common.Interfaces.Persistence;
+using OMTS.Application.Features.Cooperatives.Landing;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Sales;
@@ -10,6 +11,13 @@ internal sealed class LandingRepository(OmtsDbContext db) : ILandingRepository
 {
     public Task<List<LandingPhoto>> PhotosAsync(CancellationToken cancellationToken) =>
         db.LandingPhotos.OrderBy(p => p.Section).ThenBy(p => p.SortOrder).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<LandingZone>> ZonesAsync(CancellationToken cancellationToken) =>
+        await db.FarmingZones.AsNoTracking()
+            .Where(z => z.StatusId == StatusIds.Usage.InUse)
+            .OrderBy(z => z.Name)
+            .Select(z => new LandingZone(z.Name, z.Area, z.Rafts.Count(r => r.StatusId == StatusIds.Usage.InUse)))
+            .ToListAsync(cancellationToken);
 
     public void Add(LandingPhoto photo) => db.LandingPhotos.Add(photo);
 

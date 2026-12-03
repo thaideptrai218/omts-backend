@@ -46,13 +46,14 @@ public sealed partial class ProvenancePageService(
         var lots = await pages.LotsAsync(invoice.Lines.Select(l => l.HarvestLotId).Distinct().ToList(), cancellationToken);
         var published = lots.Where(l => l.OriginState == HarvestLotOriginState.Published).ToList();
         IReadOnlyList<ProvenanceSeedingRow> seedings = published.Count == 0 ? [] : await pages.SeedingsAsync(published.Select(l => l.Id).ToList(), cancellationToken);
+        IReadOnlyList<ProvenanceFarmRow> farms = published.Count == 0 ? [] : await pages.FarmsAsync(published.Select(l => l.Id).ToList(), cancellationToken);
         var photoUrls = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var key in published.SelectMany(l => l.HarvestPhotoKeys.Concat(l.RaftPhotoKeys)).Distinct())
+        foreach (var key in published.SelectMany(l => l.HarvestPhotoKeys.Concat(l.RaftPhotoKeys)).Concat(farms.SelectMany(f => f.PhotoKeys)).Distinct())
         {
             photoUrls[key] = await storage.GetReadUrlAsync(key, PhotoLinkLifetime, cancellationToken);
         }
 
-        var page = ProvenancePageBuilder.Build(invoice, lots, seedings, photoUrls, block, language);
+        var page = ProvenancePageBuilder.Build(invoice, lots, seedings, photoUrls, block, language, farms);
         // The catalogue introduction of the products the page already names (owner decision of 27/11/2026).
         var names = page.Lots.Where(l => l.OriginState == HarvestLotOriginState.Published).SelectMany(l => l.Products).Distinct().ToList();
         var details = await ShowcaseProducts.ViewsAsync(await catalogue.ProductsByNameAsync(names, cancellationToken), storage, cancellationToken);
