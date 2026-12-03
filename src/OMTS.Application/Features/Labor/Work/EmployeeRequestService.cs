@@ -55,7 +55,7 @@ public sealed class EmployeeRequestService(
             return AppError.Forbidden;
         }
 
-        if (employee.StatusId != StatusIds.Employee.Working)
+        if (!WorkRules.IsEmployedOn(employee, timeProvider.Today()))
         {
             return AppError.Conflict(UserMessages.WrongStatus("Employee", statusCatalog.DisplayNameOf(employee.StatusId)));
         }

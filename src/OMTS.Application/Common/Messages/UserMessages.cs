@@ -852,7 +852,7 @@ public static class UserMessages
     /// <summary>MSG-LABOR-03: the phone number belongs to another employee.</summary>
     public static UserMessage PhoneBelongsToEmployee(string employeeName) => new(
         Labor03,
-        $"This phone number belongs to {employeeName}. Each employee needs their own phone number for the employee app: enter another number, or leave it empty.",
+        $"This phone number belongs to {employeeName}. Each employee needs their own phone number for the Mini App: enter another number, or leave it empty.",
         Legacy.Msg03);
 
     /// <summary>MSG-LABOR-04 (BR-LABOR-13): a change is dated in a pay period whose payroll, or a later one, is Finalized.</summary>

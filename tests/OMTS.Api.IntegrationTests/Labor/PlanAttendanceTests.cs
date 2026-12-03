@@ -16,7 +16,7 @@ namespace OMTS.Api.IntegrationTests.Labor;
 
 /// <summary>
 /// Điểm danh theo kế hoạch ngày làm (owner decision of 29/11/2026): the person in charge of the plan shows a QR code for the check-in or for the check-out, the confirmed
-/// people of the plan scan it in the employee app, and the person in charge records the time by hand for one who cannot scan.
+/// people of the plan scan it in the Mini App, and the person in charge records the time by hand for one who cannot scan.
 /// </summary>
 public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {

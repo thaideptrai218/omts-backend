@@ -2,7 +2,6 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Audit;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
-using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Employees;
 

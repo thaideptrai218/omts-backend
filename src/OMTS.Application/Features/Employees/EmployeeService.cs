@@ -148,7 +148,6 @@ public sealed class EmployeeService(
         var jobTypeIds = left ? employee.JobTypes.Select(j => j.JobTypeId).ToList() : input.JobTypeIds;
         var before = EmployeeProfileChanges.Snapshot(employee, employee.WorkingZones.Select(w => w.ZoneId).ToList(), employee.JobTypes.Select(j => j.JobTypeId).ToList());
         var accountNumberBefore = employee.BankAccount?.AccountNumber;
-        var phoneBefore = employee.PhoneNumber;
         var (zonesChanged, jobTypesChanged, typeChanged) = (false, false, false);
         if (left)
         {

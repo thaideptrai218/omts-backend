@@ -143,8 +143,6 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
     public DbSet<AttendanceScanAttempt> AttendanceScanAttempts => Set<AttendanceScanAttempt>();
     public DbSet<EmployeeRequest> EmployeeRequests => Set<EmployeeRequest>();
 
-    // Employee app (LABOR-03, LABOR-06): login codes, the linked device and the sessions of employees, apart from the staff ones
-
     // System
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();

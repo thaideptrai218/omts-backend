@@ -107,7 +107,7 @@ public class EmployeeAccessAndValidationTests(AuthApiFactory factory) : IClassFi
         {
             var problem = await conflict.SrsProblemAsync(HttpStatusCode.Conflict, "MSG-LABOR-03", "MSG03");
             Assert.Equal(
-                $"This phone number belongs to {name}. Each employee needs their own phone number for the employee app: enter another number, or leave it empty.",
+                $"This phone number belongs to {name}. Each employee needs their own phone number for the Mini App: enter another number, or leave it empty.",
                 problem.Detail());
             Assert.Equal(first, problem.GetProperty("existingEmployeeId").GetGuid());
         }

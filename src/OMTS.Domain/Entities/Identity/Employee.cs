@@ -20,7 +20,7 @@ public class Employee : AuditableEntity, IHasStatus
 
     public string FullName { get; set; } = string.Empty;
 
-    /// <summary>Optional, needed only for the employee app; when entered, no other Employed employee has it.</summary>
+    /// <summary>Optional; the employee links the Zalo Mini App by it. When entered, no other Employed employee has it.</summary>
     public string? PhoneNumber { get; set; }
 
     /// <summary>
