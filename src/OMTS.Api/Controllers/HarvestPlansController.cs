@@ -17,7 +17,7 @@ namespace OMTS.Api.Controllers;
 [Authorize]
 public sealed class HarvestPlansController(
     HarvestPlanService plans, HarvestPlanReadService reads, HarvestPlanLaneSkipService skips,
-    HarvestPlanHandoverService handover) : ControllerBase
+    HarvestPlanHandoverService handover, HarvestPlanJoinService joins) : ControllerBase
 {
     /// <summary>The plans the caller may see, code descending, with filters and paging. A Zone Manager sees only the plans handed over with a line in its zones (and only those lines).</summary>
     [HttpGet]
@@ -47,7 +47,7 @@ public sealed class HarvestPlansController(
     [ProducesResponseType<HarvestPlansToHarvest>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Assigned(CancellationToken cancellationToken) => (await reads.InProgressAsync(cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>The form of a new plan made from an order (Owner): its pickup time and products with the cages worked out. 409 MSG-GEN-09 when the order is Completed or Cancelled.</summary>
+    /// <summary>The form of a new plan made from an order (Owner): its pickup time and products with the cages worked out, and in <c>openPlans</c> the running plans the order can join instead. 409 MSG-GEN-09 when the order is Completed or Cancelled.</summary>
     [HttpGet("order-draft/{orderId:guid}")]
     [RequirePermission(PermissionFunctions.HarvestPlans, PermissionAction.Create, PermissionScope.AnyZone)]
     [ProducesResponseType<HarvestPlanOrderDraft>(StatusCodes.Status200OK)]
@@ -84,6 +84,18 @@ public sealed class HarvestPlansController(
     [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(Guid id, SaveHarvestPlanRequest request, CancellationToken cancellationToken) =>
         (await plans.UpdateAsync(id, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// "Thu thêm trong chuyến này" (Owner): another order joins a plan that is not over. Body <c>{"salesOrderId","rowVersion","lines":[{"lineId","extraCages"}]}</c>: the order is linked and the extra whole cages are added to the
+    /// expected cages of those lines (a line with none keeps none); nothing else of the plan changes and no crew moves. The person in charge of each line is told once the plan is confirmed. 409 MSG-PLAN-03 for a
+    /// line with its lot or a lane left out (add a line by updating the plan, or make a new plan); 409 MSG-PLAN-08 for an order that already has a plan; 400 MSG-GEN-01 for an order that is not open, a line of another plan or
+    /// farming a product the order does not ask; MSG06 when the plan changed since it was read (also when a lot was just recorded).
+    /// </summary>
+    [HttpPost("{id:guid}/orders")]
+    [RequirePermission(PermissionFunctions.HarvestPlans, PermissionAction.Edit, PermissionScope.AnyZone)]
+    [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> JoinOrder(Guid id, JoinHarvestPlanRequest request, CancellationToken cancellationToken) =>
+        (await joins.JoinAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
     /// "Chốt kế hoạch": confirms a Draft (status Assigned, "Đã chốt"); the Zone Managers of every zone of its lines (the Owners for a zone with none) are told (MSG-PLAN-05). Every raft needs an Open cycle. Confirming locks the crews: in one transaction every work-day plan of its lines

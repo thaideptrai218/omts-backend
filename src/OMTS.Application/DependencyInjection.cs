@@ -393,6 +393,7 @@ public static class DependencyInjection
         services.AddScoped<HarvestPlanHandoverService>();
         services.AddScoped<HarvestPlanNotifier>();
         services.AddScoped<HarvestPlanService>();
+        services.AddScoped<HarvestPlanJoinService>();
         services.AddScoped<HarvestPlanLaneSkipService>();
         services.AddScoped<HarvestPlanReadService>();
         services.AddScoped<CustomerService>();
