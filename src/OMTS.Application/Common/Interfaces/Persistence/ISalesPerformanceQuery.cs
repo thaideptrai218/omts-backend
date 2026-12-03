@@ -7,7 +7,7 @@ namespace OMTS.Application.Common.Interfaces.Persistence;
 /// <summary>One invoice of the report (BR-REPORT-01) at its latest values: its parts, and the value of its sales return that stands (0 when it has none).</summary>
 /// <param name="Subtotal">The sum of the line amounts.</param>
 /// <param name="PriceCuts">The price cuts of SALE-07, apart from the discount.</param>
-/// <param name="Total">Subtotal − discount + other charges − price cuts: the revenue of the invoice, as the daily revenue of FARM-06.</param>
+/// <param name="Total">Subtotal − discount + other charges − price cuts; the revenue of the invoice is this plus its price cuts.</param>
 /// <param name="ReturnValue">The value of its sales return that is not cancelled, whatever the date of the return.</param>
 public sealed record SalesPerformanceInvoice(
     Guid Id, string Code, DateOnly Date, Guid ZoneId, string ZoneCode, string ZoneName, Guid? CustomerId, string? CustomerName,
@@ -15,7 +15,7 @@ public sealed record SalesPerformanceInvoice(
 
 /// <summary>
 /// The figures of a slice of the selection, summed by the database. <paramref name="InvoiceCount"/> counts the invoices of the slice, <paramref name="InvoicedKg"/> the kg of their lines,
-/// <paramref name="Revenue"/> their totals (or the amounts of the lines, for a product), <paramref name="PriceCuts"/> their price cuts, <paramref name="Returns"/> the value of the sales
+/// <paramref name="Revenue"/> their totals before the price cuts (or the amounts of the lines, for a product), <paramref name="PriceCuts"/> their price cuts, <paramref name="Returns"/> the value of the sales
 /// returns that stand and <paramref name="SoldKg"/> the invoiced kg minus the kg those returns took back (BR-HARVEST-07).
 /// </summary>
 public sealed record SalesPerformanceSums(int InvoiceCount, decimal InvoicedKg, decimal Revenue, decimal PriceCuts, decimal Returns, decimal SoldKg)
@@ -31,7 +31,7 @@ public sealed record SalesPerformanceSlice(Guid? Id, string? Label, DateOnly? Da
 
 /// <summary>
 /// What the grouped by product report adds to its product rows: the discounts, the other charges and the price cuts of the invoices, each a row of its own. Only the count, the revenue
-/// (negative for a discount or a price cut), the price cuts and the part of the sales returns are used; the count is of the invoices that have a part other than 0.
+/// (negative for a discount, 0 for a price cut), the price cuts and the part of the sales returns are used; the count is of the invoices that have a part other than 0.
 /// </summary>
 public sealed record SalesPerformanceParts(SalesPerformanceSums Discounts, SalesPerformanceSums OtherCharges, SalesPerformanceSums PriceCuts)
 {

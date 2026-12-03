@@ -27,7 +27,8 @@ internal sealed class EndOfDayReportQuery(OmtsDbContext db) : IEndOfDayReportQue
         // Money that came in: a payment that is not cancelled and not waiting for its transfer.
         var counted = db.CustomerPayments.AsNoTracking()
             .Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled && p.StatusId != StatusIds.CustomerPayment.PendingTransfer);
-        var inPeriod = counted.Where(p => p.PaidAt >= from && p.PaidAt < to);
+        // With methods chosen, only the money brought in by them counts as received.
+        var inPeriod = counted.Where(p => p.PaidAt >= from && p.PaidAt < to && (methods.Count == 0 || methods.Contains(p.Method)));
 
         var invoices = db.SalesInvoices.AsNoTracking()
             .Where(i => i.InvoiceDate >= fromDate && i.InvoiceDate <= toDate && i.InvoicedAt >= from && i.InvoicedAt < to && i.StatusId != StatusIds.SalesInvoice.Cancelled);
@@ -78,21 +79,98 @@ internal sealed class EndOfDayReportQuery(OmtsDbContext db) : IEndOfDayReportQue
 
         if (methods.Count > 0)
         {
-            invoices = invoices.Where(i => inPeriod.Any(p => p.InvoiceId == i.Id && methods.Contains(p.Method)));
-            orders = orders.Where(o => inPeriod.Any(p => p.SalesOrderId == o.Id && p.InvoiceId == null && methods.Contains(p.Method)));
+            invoices = invoices.Where(i => inPeriod.Any(p => p.InvoiceId == i.Id));
+            orders = orders.Where(o => inPeriod.Any(p => p.SalesOrderId == o.Id && p.InvoiceId == null));
         }
 
         var orderRows = terms.Count > 0 ? [] : await ReadOrdersAsync(orders, inPeriod, cancellationToken);
-        var invoiceRows = await ReadInvoicesAsync(invoices, counted, db.CustomerPaymentAllocations.AsNoTracking(), from, to, cancellationToken);
+        var invoiceRows = await ReadInvoicesAsync(invoices, counted, db.CustomerPaymentAllocations.AsNoTracking(), methods, from, to, cancellationToken);
         var returnRows = methods.Count > 0
             ? []
             : await returns
                 .OrderBy(r => r.CreatedAt).ThenBy(r => r.Code)
                 .Select(r => new EndOfDayReturnFact(
                     r.Id, r.Code, r.CreatedAt, r.InvoiceId, r.Invoice.Code, r.Invoice.CustomerId, r.Invoice.Customer == null ? null : r.Invoice.Customer.Name, r.Invoice.Zone.Name,
-                    r.Lines.Sum(l => l.ReturnedKg), r.Value, r.Invoice.OtherCharges))
+                    r.Lines.Sum(l => l.ReturnedKg), r.Value, r.Invoice.OtherCharges,
+                    db.CustomerPayments
+                        .Where(p => p.SalesReturnId == r.Id && p.Kind == CustomerPaymentKind.PaidBack && p.PaidAt >= from && p.PaidAt < to
+                            && p.StatusId != StatusIds.CustomerPayment.Cancelled && p.StatusId != StatusIds.CustomerPayment.PendingTransfer)
+                        .Sum(p => (decimal?)p.Amount) ?? 0m))
                 .ToListAsync(cancellationToken);
-        return new EndOfDaySalesFacts(orderRows, invoiceRows, returnRows);
+
+        // A payment has no order receiver, channel or payment term of its own.
+        var paymentRows = receivedBy.Count + channels.Count + terms.Count > 0
+            ? []
+            : await ReadOtherPaymentsAsync(scope, criteria, orderRows, invoiceRows, returnRows, cancellationToken);
+        return new EndOfDaySalesFacts(orderRows, invoiceRows, returnRows, paymentRows);
+    }
+
+    /// <summary>
+    /// The customer money of the period less what the rows of the orders, invoices and returns already show. A payment has no zone: with zones chosen it follows its invoice, return, price
+    /// adjustment or order, or counts with the parts set against invoices of those zones.
+    /// </summary>
+    private async Task<List<EndOfDayPaymentFact>> ReadOtherPaymentsAsync(
+        EndOfDayScope scope, EndOfDaySalesCriteria criteria, IReadOnlyList<EndOfDayOrderFact> orders, IReadOnlyList<EndOfDayInvoiceFact> invoices, IReadOnlyList<EndOfDayReturnFact> returns,
+        CancellationToken cancellationToken)
+    {
+        var (from, to) = (scope.From, scope.ToExclusive);
+        var payments = db.CustomerPayments.AsNoTracking()
+            .Where(p => p.PaidAt >= from && p.PaidAt < to && p.Amount != 0m
+                && p.StatusId != StatusIds.CustomerPayment.Cancelled && p.StatusId != StatusIds.CustomerPayment.PendingTransfer);
+        if (criteria.CustomerIds.Count > 0)
+        {
+            var customers = criteria.CustomerIds.ToList();
+            payments = payments.Where(p => p.CustomerId != null && customers.Contains(p.CustomerId.Value));
+        }
+
+        if (criteria.CreatedBy.Count > 0)
+        {
+            var createdBy = criteria.CreatedBy.ToList();
+            payments = payments.Where(p => p.RecordedByAccountId != null && createdBy.Contains(p.RecordedByAccountId.Value));
+        }
+
+        if (criteria.PaymentMethods.Count > 0)
+        {
+            var methods = criteria.PaymentMethods.ToList();
+            payments = payments.Where(p => methods.Contains(p.Method));
+        }
+
+        var everyZone = scope.ZoneIds is null;
+        var zones = scope.ZoneIds?.ToList() ?? [];
+        var rows = await payments
+            .OrderBy(p => p.PaidAt).ThenBy(p => p.Code)
+            .Select(p => new
+            {
+                p.Id,
+                p.Code,
+                p.PaidAt,
+                p.CustomerId,
+                CustomerName = p.Customer == null ? null : p.Customer.Name,
+                p.Kind,
+                p.Amount,
+                p.InvoiceId,
+                p.SalesOrderId,
+                p.SalesReturnId,
+                InZone = everyZone
+                    || (p.Invoice != null && zones.Contains(p.Invoice.ZoneId))
+                    || (p.SalesReturn != null && zones.Contains(p.SalesReturn.Invoice.ZoneId))
+                    || (p.SalesPriceAdjustment != null && zones.Contains(p.SalesPriceAdjustment.Invoice.ZoneId))
+                    || (p.InvoiceId == null && p.SalesOrder != null
+                        && ((p.SalesOrder.ZoneId != null && zones.Contains(p.SalesOrder.ZoneId.Value)) || db.SalesInvoices.Any(i => i.SalesOrderId == p.SalesOrderId && zones.Contains(i.ZoneId)))),
+                ZonePart = everyZone || p.InvoiceId != null || p.SalesOrderId != null ? 0m : p.Allocations.Where(a => zones.Contains(a.Invoice.ZoneId)).Sum(a => (decimal?)a.Amount) ?? 0m,
+            })
+            .ToListAsync(cancellationToken);
+
+        var (orderIds, invoiceIds, returnIds) = (orders.Select(o => o.Id).ToHashSet(), invoices.Select(i => i.Id).ToHashSet(), returns.Select(r => r.Id).ToHashSet());
+        return rows
+            .Where(p => p.Kind == CustomerPaymentKind.PaidBack
+                ? !(p.SalesReturnId is { } back && returnIds.Contains(back))
+                : !(p.InvoiceId is { } paid ? invoiceIds.Contains(paid) : p.SalesOrderId is { } order && orderIds.Contains(order)))
+            // Allocations also cover the discount of a payment: the part is never more than the money itself.
+            .Select(p => (Row: p, Amount: p.InZone ? p.Amount : Math.Min(p.Amount, p.ZonePart)))
+            .Where(p => p.Amount != 0m)
+            .Select(p => new EndOfDayPaymentFact(p.Row.Id, p.Row.Code, p.Row.PaidAt, p.Row.CustomerId, p.Row.CustomerName, p.Row.Kind == CustomerPaymentKind.PaidBack ? -p.Amount : p.Amount))
+            .ToList();
     }
 
     private static async Task<List<EndOfDayOrderFact>> ReadOrdersAsync(IQueryable<SalesOrder> orders, IQueryable<CustomerPayment> inPeriod, CancellationToken cancellationToken)
@@ -123,8 +201,8 @@ internal sealed class EndOfDayReportQuery(OmtsDbContext db) : IEndOfDayReportQue
     }
 
     private static async Task<List<EndOfDayInvoiceFact>> ReadInvoicesAsync(
-        IQueryable<SalesInvoice> invoices, IQueryable<CustomerPayment> counted, IQueryable<CustomerPaymentAllocation> allocations, DateTimeOffset from, DateTimeOffset to,
-        CancellationToken cancellationToken)
+        IQueryable<SalesInvoice> invoices, IQueryable<CustomerPayment> counted, IQueryable<CustomerPaymentAllocation> allocations, List<CustomerPaymentMethod> methods,
+        DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
     {
         // Money set against an invoice through an allocation (the advance of its order, a later debt payment) settles it too, so the debt subtracts it.
         // An allocation of a payment that already names the same invoice is skipped, so nothing is subtracted twice.
@@ -136,7 +214,7 @@ internal sealed class EndOfDayReportQuery(OmtsDbContext db) : IEndOfDayReportQue
         var paid = await counted
             .Where(p => p.InvoiceId != null && invoices.Any(i => i.Id == p.InvoiceId))
             .GroupBy(p => p.InvoiceId!.Value)
-            .Select(g => new { InvoiceId = g.Key, Total = g.Sum(p => p.Amount), InPeriod = g.Sum(p => p.PaidAt >= from && p.PaidAt < to ? p.Amount : 0m) })
+            .Select(g => new { InvoiceId = g.Key, Total = g.Sum(p => p.Amount), InPeriod = g.Sum(p => p.PaidAt >= from && p.PaidAt < to && (methods.Count == 0 || methods.Contains(p.Method)) ? p.Amount : 0m) })
             .ToDictionaryAsync(x => x.InvoiceId, x => (x.Total, x.InPeriod), cancellationToken);
         return (await invoices
                 .OrderBy(i => i.InvoicedAt).ThenBy(i => i.Code)

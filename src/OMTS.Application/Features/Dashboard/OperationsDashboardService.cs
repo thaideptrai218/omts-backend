@@ -93,7 +93,7 @@ public sealed class OperationsDashboardService(
     }
 
     private static DashboardDayTile DayTile(DateOnly date, DashboardDayFigures f) =>
-        new(date, f.InvoiceCount, f.Revenue, f.ReturnCount, f.ReturnValue, f.Revenue - f.ReturnValue);
+        new(date, f.InvoiceCount, f.Revenue, f.ReturnCount, f.ReturnValue, f.Revenue - f.PriceCuts - f.ReturnValue);
 
     /// <summary>The zones In Use whose latest Active measurement has a value outside its thresholds, as the WATER-03 overview shows them (the alert is worked out, not stored).</summary>
     private async Task<DashboardWaterAlertsTile> WaterAlertsAsync(Guid? zoneId, CancellationToken cancellationToken)

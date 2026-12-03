@@ -65,12 +65,51 @@ public class EndOfDayCalculatorTests
     }
 
     [Fact]
-    public void The_three_groups_are_always_there_in_the_order_order_invoice_return()
+    public void The_four_groups_are_always_there_in_the_order_order_invoice_return_payment()
     {
         var sales = EndOfDayCalculator.SalesOf(new EndOfDaySalesFacts([], [], []));
-        Assert.Equal(["Order", "Invoice", "Return"], sales.Groups.Select(g => g.Kind).ToArray());
+        Assert.Equal(["Order", "Invoice", "Return", "Payment"], sales.Groups.Select(g => g.Kind).ToArray());
         Assert.All(sales.Groups, g => Assert.Equal(0, g.Count));
         Assert.Equal(0m, sales.Totals.NetRevenue);
+    }
+
+    [Fact]
+    public void The_money_received_adds_the_debt_payments_and_takes_off_the_money_paid_back()
+    {
+        var (customer, invoiceId) = (Guid.NewGuid(), Guid.NewGuid());
+        var facts = new EndOfDaySalesFacts(
+            [new EndOfDayOrderFact(Guid.NewGuid(), "DH000028", At, customer, "An", null, 100m, 3_000_000m, 0m, 500_000m)],
+            [
+                new EndOfDayInvoiceFact(Guid.NewGuid(), "HD000012", At, customer, "An", "Zone A", 100m, 3_300_000m, 3_000_000m, 0m, 300_000m, 3_600_000m, 3_600_000m, 0m),
+                new EndOfDayInvoiceFact(invoiceId, "HD000013", At, customer, "An", "Zone A", 100m, 2_986_800m, 0m, 0m, 2_986_800m, 1_000_000m, 2_500_000m, 2_986_800m),
+            ],
+            [new EndOfDayReturnFact(Guid.NewGuid(), "TL000003", At, invoiceId, "HD000013", customer, "An", "Zone A", 100m, 2_986_800m, 0m, 2_500_000m)],
+            [new EndOfDayPaymentFact(Guid.NewGuid(), "PT000016", At, customer, "An", 1_000_000m)]);
+
+        var sales = EndOfDayCalculator.SalesOf(facts);
+
+        Assert.Equal(3_600_000m, sales.Totals.Paid);
+        Assert.Equal(-2_500_000m, sales.Groups.Single(g => g.Kind == "Return").Paid);
+        var summary = EndOfDayCalculator.SummaryOf(sales);
+        Assert.Equal((500_000m, 1_000_000m, 2_500_000m, 3_600_000m), (summary.Deposits, summary.DebtCollected, summary.PaidBack, summary.Paid));
+    }
+
+    [Fact]
+    public void The_debt_of_an_invoice_with_a_customer_is_what_the_customer_debt_leaves_unpaid()
+    {
+        var (customer, open, covered) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var facts = new EndOfDaySalesFacts(
+            [],
+            [
+                new EndOfDayInvoiceFact(open, "HD000001", At, customer, "An", "Zone A", 10m, 90_000m, 0m, 0m, 90_000m, 0m, 0m, 0m),
+                new EndOfDayInvoiceFact(covered, "HD000002", At, customer, "An", "Zone A", 10m, 90_000m, 0m, 0m, 90_000m, 0m, 0m, 0m),
+                new EndOfDayInvoiceFact(Guid.NewGuid(), "HD000003", At, null, null, "Zone A", 10m, 90_000m, 0m, 0m, 90_000m, 50_000m, 50_000m, 0m),
+            ],
+            []);
+
+        var rows = EndOfDayCalculator.SalesOf(facts, new Dictionary<Guid, decimal> { [open] = 30_000m }).Groups.Single(g => g.Kind == "Invoice").Rows;
+
+        Assert.Equal([30_000m, 0m, 40_000m], rows.Select(r => r.Debt).ToArray());
     }
 
     [Fact]

@@ -7,9 +7,9 @@ namespace OMTS.Application.Features.Reports.SalesPerformance;
 public sealed record SalesPerformanceCalculation(IReadOnlyList<SalesPerformanceGroup> Groups, SalesPerformanceFigures Totals);
 
 /// <summary>
-/// BR-REPORT-01 as pure functions, so the figures are unit tested and one rule serves the report, its invoices and its file. Revenue is the total of the invoice (already lower by its
-/// price cuts, as the daily revenue of FARM-06); price cuts are shown on their own; sales returns are the values that stand, counted in the period of their invoice; net revenue is revenue
-/// minus sales returns; sold kg is invoiced kg minus returned kg (BR-HARVEST-07). Grouped by product, the rows of the products hold the line amounts, and the discounts, the other charges and
+/// BR-REPORT-01 as pure functions, so the figures are unit tested and one rule serves the report, its invoices and its file. Revenue is the total of the invoice before its price
+/// cuts (as the daily revenue of FARM-06), which are taken off on their own; sales returns are the values that stand, counted in the period of their invoice; net revenue is revenue
+/// minus price cuts minus sales returns; sold kg is invoiced kg minus returned kg (BR-HARVEST-07). Grouped by product, the rows of the products hold the line amounts, and the discounts, the other charges and
 /// the price cuts of the invoices have rows of their own, each with its part of the sales return, so that the rows add up to the revenue and to the net revenue. The database adds the figures
 /// up per slice (<see cref="SalesPerformanceAggregates"/>); this names, merges (the week and the month are cut from the days) and orders the slices.
 /// </summary>
@@ -56,7 +56,7 @@ public static class SalesPerformanceCalculator
             .ThenBy(r => (grouping is SalesPerformanceGrouping.Customer or SalesPerformanceGrouping.Product) ? -r.Revenue : 0m)
             .ThenBy(r => r.Label, StringComparer.Ordinal)
             .ThenBy(r => r.Key, StringComparer.Ordinal)
-            .Select(r => new SalesPerformanceGroup(r.Key, r.Label, r.InvoiceCount, r.InvoicedKg, r.Revenue, r.PriceCuts, r.Returns, r.Revenue - r.Returns, r.SoldKg, null, null, null, null))
+            .Select(r => new SalesPerformanceGroup(r.Key, r.Label, r.InvoiceCount, r.InvoicedKg, r.Revenue, r.PriceCuts, r.Returns, r.Revenue - r.PriceCuts - r.Returns, r.SoldKg, null, null, null, null))
             .ToList();
         // Period buckets read in time order: their keys are dates.
         if (grouping is SalesPerformanceGrouping.Day or SalesPerformanceGrouping.Week or SalesPerformanceGrouping.Month)
@@ -66,7 +66,7 @@ public static class SalesPerformanceCalculator
 
         var total = aggregates.Total;
         return new SalesPerformanceCalculation(
-            groups, new SalesPerformanceFigures(total.InvoiceCount, total.InvoicedKg, total.Revenue, total.PriceCuts, total.Returns, total.Revenue - total.Returns, total.SoldKg, null, null, null, null));
+            groups, new SalesPerformanceFigures(total.InvoiceCount, total.InvoicedKg, total.Revenue, total.PriceCuts, total.Returns, total.Revenue - total.PriceCuts - total.Returns, total.SoldKg, null, null, null, null));
     }
 
     /// <summary>
@@ -115,7 +115,7 @@ public static class SalesPerformanceCalculator
             .Select(i => new SalesPerformanceInvoiceRow(
                 i.Id, i.Code, i.Date,
                 i.CustomerId is { } customerId ? new SalesPerformanceInvoiceCustomer(customerId, i.CustomerName ?? string.Empty) : null,
-                new SalesPerformanceInvoiceZone(i.ZoneId, i.ZoneCode, i.ZoneName), i.Total, i.ReturnValue, i.Total - i.ReturnValue))
+                new SalesPerformanceInvoiceZone(i.ZoneId, i.ZoneCode, i.ZoneName), i.Total + i.PriceCuts, i.PriceCuts, i.ReturnValue, i.Total - i.ReturnValue))
             .ToList();
 
     private static ReportPeriodUnit UnitOf(SalesPerformanceGrouping grouping) =>

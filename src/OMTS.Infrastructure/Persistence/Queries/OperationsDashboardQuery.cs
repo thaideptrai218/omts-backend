@@ -22,9 +22,9 @@ internal sealed class OperationsDashboardQuery(OmtsDbContext db) : IOperationsDa
         // One command for the sum and the count; no invoice has no group, which is 0 and 0.
         var figures = await invoices
             .GroupBy(_ => 1)
-            .Select(g => new { Total = g.Sum(i => i.Total), Count = g.Count() })
+            .Select(g => new { Total = g.Sum(i => i.Total + i.PriceCutTotal), Cuts = g.Sum(i => i.PriceCutTotal), Count = g.Count() })
             .FirstOrDefaultAsync(cancellationToken);
-        return new DashboardRevenueFigures(figures?.Total ?? 0m, figures?.Count ?? 0);
+        return new DashboardRevenueFigures(figures?.Total ?? 0m, figures?.Count ?? 0, figures?.Cuts ?? 0m);
     }
 
     public async Task<DashboardDayFigures> DayAsync(DateOnly date, Guid? zoneId, CancellationToken cancellationToken)
@@ -40,7 +40,7 @@ internal sealed class OperationsDashboardQuery(OmtsDbContext db) : IOperationsDa
             .GroupBy(_ => 1)
             .Select(g => new { Value = g.Sum(r => r.Value), Count = g.Count() })
             .FirstOrDefaultAsync(cancellationToken);
-        return new DashboardDayFigures(invoices.InvoiceCount, invoices.Total, standing?.Count ?? 0, standing?.Value ?? 0m);
+        return new DashboardDayFigures(invoices.InvoiceCount, invoices.Total, standing?.Count ?? 0, standing?.Value ?? 0m, invoices.PriceCuts);
     }
 
     public async Task<IReadOnlyList<PendingTaskFigures>> PendingTasksAsync(int oldestCount, CancellationToken cancellationToken)

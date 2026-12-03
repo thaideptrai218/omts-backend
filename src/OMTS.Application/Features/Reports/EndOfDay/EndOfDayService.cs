@@ -5,6 +5,7 @@ using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.CashBook;
+using OMTS.Application.Features.Sales.Debts;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Reports.EndOfDay;
@@ -25,6 +26,7 @@ public sealed class EndOfDayService(
     CashBookLookupService cashLookups,
     ICashVoucherTypeRepository voucherTypes,
     IAccountRepository accounts,
+    CustomerDebtReader debts,
     ZoneAccessGuard zoneAccess,
     TimeProvider timeProvider)
 {
@@ -130,7 +132,7 @@ public sealed class EndOfDayService(
         switch (concern)
         {
             case EndOfDayConcern.Sales:
-                salesBlock = EndOfDayCalculator.SalesOf(await query.SalesAsync(scope, new EndOfDaySalesCriteria(customerIds, receivedBy, createdBy, paymentMethods, channels, paymentTerms), cancellationToken));
+                salesBlock = await SalesAsync(scope, new EndOfDaySalesCriteria(customerIds, receivedBy, createdBy, paymentMethods, channels, paymentTerms), cancellationToken);
                 empty = IsEmpty(salesBlock);
                 break;
             case EndOfDayConcern.Money:
@@ -143,7 +145,7 @@ public sealed class EndOfDayService(
                 empty = goodsBlock.Products.Count == 0 && goodsBlock.Lots.Count == 0;
                 break;
             default:
-                var summarySales = EndOfDayCalculator.SalesOf(await query.SalesAsync(scope, new EndOfDaySalesCriteria([], [], createdBy, [], [], []), cancellationToken));
+                var summarySales = await SalesAsync(scope, new EndOfDaySalesCriteria([], [], createdBy, [], [], []), cancellationToken);
                 var summaryGoods = EndOfDayCalculator.GoodsOf(
                     await query.GoodsAsync(scope, new EndOfDayGoodsCriteria([], createdBy), cancellationToken), await query.LotsAsync(scope, cancellationToken), [], []);
                 var summaryMoney = await MoneyAsync(span, [], [], [], [], createdBy, action, cancellationToken);
@@ -209,6 +211,13 @@ public sealed class EndOfDayService(
         public IReadOnlyList<ReportChoice> Named(IEnumerable<Guid> ids) => ids.Where(Names.ContainsKey).Select(id => new ReportChoice(id, Names[id])).ToList();
 
         public IReadOnlyList<ReportChoice> All => Names.Select(n => new ReportChoice(n.Key, n.Value)).OrderBy(c => c.Name, StringComparer.CurrentCulture).ToList();
+    }
+
+    private async Task<EndOfDaySales> SalesAsync(EndOfDayScope scope, EndOfDaySalesCriteria criteria, CancellationToken cancellationToken)
+    {
+        var facts = await query.SalesAsync(scope, criteria, cancellationToken);
+        var customers = facts.Invoices.Where(i => i.CustomerId is not null).Select(i => i.CustomerId!.Value).Distinct().ToList();
+        return EndOfDayCalculator.SalesOf(facts, await debts.UnpaidAmountsAsync(customers, cancellationToken));
     }
 
     private static bool IsEmpty(EndOfDaySales sales) => sales.Groups.All(g => g.Count == 0);

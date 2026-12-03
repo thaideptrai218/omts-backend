@@ -139,18 +139,19 @@ public static class EndOfDayDocumentBuilder
         foreach (var group in sales.Groups.Where(g => g.Count > 0))
         {
             var isInvoice = group.Kind == EndOfDayCalculator.InvoiceKind;
+            var isPayment = group.Kind == EndOfDayCalculator.PaymentKind;
             rows.Add(ReportRow.Group(
-                $"{KindName(group.Kind)}: {group.Count}", null, group.QuantityKg, group.Revenue, OrNull(group.Discount), isInvoice ? OrNull(group.OtherCharges) : null, OrNull(group.Paid),
+                $"{KindName(group.Kind)}: {group.Count}", null, isPayment ? null : group.QuantityKg, isPayment ? null : group.Revenue, OrNull(group.Discount), isInvoice ? OrNull(group.OtherCharges) : null, OrNull(group.Paid),
                 isInvoice ? group.Debt : null));
             rows.AddRange(group.Rows.Select(r => ReportRow.Detail(
-                r.Code, At(r.At, period), r.QuantityKg, r.Revenue, OrNull(r.Discount), isInvoice ? OrNull(r.OtherCharges) : null, OrNull(r.Paid), isInvoice ? r.Debt : null)));
+                r.Code, At(r.At, period), isPayment ? null : r.QuantityKg, isPayment ? null : r.Revenue, OrNull(r.Discount), isInvoice ? OrNull(r.OtherCharges) : null, OrNull(r.Paid), isInvoice ? r.Debt : null)));
         }
 
         var t = sales.Totals;
         rows.Add(ReportRow.Group("Tổng cộng", null, t.QuantityKg, t.Revenue, t.Discount, t.OtherCharges, t.Paid, t.Debt));
         rows.Add(ReportRow.Group("Doanh thu thuần", null, null, t.NetRevenue, null, null, null, null));
         return new ReportSection(
-            "Bán hàng", columns, rows, "Đặt hàng không tính vào doanh thu tổng; thực thu của đặt hàng là tiền cọc nhận trong kỳ. Doanh thu thuần = doanh thu - giảm giá, trả hàng tính âm.");
+            "Bán hàng", columns, rows, "Đặt hàng không tính vào doanh thu tổng; thực thu của đặt hàng là tiền cọc nhận trong kỳ, thực thu tổng gồm cả thu nợ và đã trừ tiền hoàn cho khách. Doanh thu thuần = doanh thu - giảm giá, trả hàng tính âm.");
     }
 
     private static ReportSection MoneySection(EndOfDayMoney money, EndOfDayPeriod period)
@@ -252,10 +253,12 @@ public static class EndOfDayDocumentBuilder
                 ReportRow.Detail("Giảm giá", null, s.Discount),
                 ReportRow.Detail("Trả hàng", s.ReturnCount, s.ReturnValue),
                 ReportRow.Group("Doanh thu thuần", null, s.NetRevenue),
+                ReportRow.Detail("Thu nợ trong kỳ", null, s.DebtCollected),
+                ReportRow.Detail("Hoàn tiền cho khách", null, s.PaidBack),
                 ReportRow.Detail("Thực thu", null, s.Paid),
                 ReportRow.Detail("Còn nợ", null, s.Debt),
             ],
-            "Đặt hàng không tính vào doanh thu; thực thu gồm cả tiền cọc.");
+            "Đặt hàng không tính vào doanh thu; thực thu gồm cả tiền cọc và thu nợ, đã trừ tiền hoàn cho khách.");
 
         if (summary.Money.ByFund.Count > 0)
         {
@@ -290,6 +293,7 @@ public static class EndOfDayDocumentBuilder
     {
         EndOfDayCalculator.OrderKind => "Đặt hàng",
         EndOfDayCalculator.ReturnKind => "Trả hàng",
+        EndOfDayCalculator.PaymentKind => "Thu nợ, hoàn tiền khách",
         _ => "Hóa đơn",
     };
 

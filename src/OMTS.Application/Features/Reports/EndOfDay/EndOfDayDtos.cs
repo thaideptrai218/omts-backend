@@ -60,23 +60,23 @@ public sealed record EndOfDayCustomer(Guid Id, string Name);
 
 /// <summary>
 /// One document of the sales. <c>Revenue</c> is the goods before the discount (the subtotal); <c>Discount</c> the invoice discount plus its price cuts; <c>Paid</c> what was received with it in
-/// the period (an order: the deposits); <c>Debt</c> what is still owed on an invoice, 0 for an order or a return. A return carries negative kg and revenue. <c>ZoneName</c> is null for an
+/// the period (an order: the deposits; a return: the money paid back for it, below 0; a payment: its amount); <c>Debt</c> what is still owed on an invoice, 0 for an order or a return. A return carries negative kg and revenue. <c>ZoneName</c> is null for an
 /// order that has no zone.
 /// </summary>
 public sealed record EndOfDaySalesRow(
     Guid Id, string Code, DateTimeOffset At, EndOfDayCustomer? Customer, string? ZoneName, decimal QuantityKg, decimal Revenue, decimal Discount, decimal OtherCharges, decimal Paid, decimal Debt);
 
-/// <summary>Kind is Order, Invoice or Return; the figures add up the rows of the group.</summary>
+/// <summary>Kind is Order, Invoice, Return or Payment (customer money of the period that no row above shows); the figures add up the rows of the group.</summary>
 public sealed record EndOfDaySalesGroup(
     string Kind, int Count, decimal QuantityKg, decimal Revenue, decimal Discount, decimal OtherCharges, decimal Paid, decimal Debt, IReadOnlyList<EndOfDaySalesRow> Rows);
 
 /// <summary>
 /// The invoices and the returns together (an order is not revenue): <c>Revenue</c> = invoice revenue minus the value of the returns, <c>NetRevenue</c> = <c>Revenue</c> minus <c>Discount</c>.
-/// <c>Paid</c> also holds the deposits received on orders; <c>Debt</c> is the debt of the invoices.
+/// <c>Paid</c> also holds the deposits received on orders and the debt payments, less the money paid back; <c>Debt</c> is the debt of the invoices.
 /// </summary>
 public sealed record EndOfDaySalesTotals(decimal QuantityKg, decimal Revenue, decimal Discount, decimal OtherCharges, decimal Paid, decimal Debt, decimal NetRevenue);
 
-/// <summary>The sales of the period: always the three groups Order, Invoice, Return (a group may have no rows).</summary>
+/// <summary>The sales of the period: always the four groups Order, Invoice, Return, Payment (a group may have no rows).</summary>
 public sealed record EndOfDaySales(IReadOnlyList<EndOfDaySalesGroup> Groups, EndOfDaySalesTotals Totals);
 
 /// <summary>
@@ -110,9 +110,10 @@ public sealed record EndOfDayGoodsTotals(decimal SoldKg, decimal Revenue, decima
 /// <summary>The kg and revenue per product of the period, and the lots weighed in it.</summary>
 public sealed record EndOfDayGoods(IReadOnlyList<EndOfDayProductRow> Products, IReadOnlyList<EndOfDayLotRow> Lots, EndOfDayGoodsTotals Totals);
 
-/// <summary>The sales in short: <c>OrderValue</c> is the orders after their discount, <c>Revenue</c> is the invoices before discount, <c>NetRevenue</c> = <c>Revenue</c> - <c>Discount</c> - <c>ReturnValue</c>, <c>Paid</c> includes <c>Deposits</c>.</summary>
+/// <summary>The sales in short: <c>OrderValue</c> is the orders after their discount, <c>Revenue</c> is the invoices before discount, <c>NetRevenue</c> = <c>Revenue</c> - <c>Discount</c> - <c>ReturnValue</c>, <c>Paid</c> includes <c>Deposits</c> and <c>DebtCollected</c> less <c>PaidBack</c>.</summary>
 public sealed record EndOfDaySalesSummary(
-    int OrderCount, decimal OrderValue, decimal Deposits, int InvoiceCount, decimal Revenue, decimal Discount, int ReturnCount, decimal ReturnValue, decimal NetRevenue, decimal Paid, decimal Debt);
+    int OrderCount, decimal OrderValue, decimal Deposits, int InvoiceCount, decimal Revenue, decimal Discount, int ReturnCount, decimal ReturnValue, decimal NetRevenue, decimal Paid, decimal Debt,
+    decimal DebtCollected = 0m, decimal PaidBack = 0m);
 
 public sealed record EndOfDayMoneySummary(IReadOnlyList<EndOfDayFundTotals> ByFund, EndOfDayMoneyTotals Totals);
 

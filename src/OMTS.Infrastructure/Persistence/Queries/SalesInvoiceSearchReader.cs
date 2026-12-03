@@ -52,7 +52,7 @@ internal sealed class SalesInvoiceSearchReader(OmtsDbContext db) : ISalesInvoice
                 i.StatusId,
                 i.CustomerId != null
                     ? 0m
-                    : i.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled).Sum(p => (decimal?)p.Amount) ?? 0m))
+                    : i.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled && p.StatusId != StatusIds.CustomerPayment.PendingTransfer).Sum(p => (decimal?)p.Amount) ?? 0m))
             .ToListAsync(cancellationToken);
         return new SalesInvoiceMatchPage(figures.Count, figures.Completed, keys);
     }
@@ -67,10 +67,10 @@ internal sealed class SalesInvoiceSearchReader(OmtsDbContext db) : ISalesInvoice
         query = query.Where(i => i.StatusId != StatusIds.SalesInvoice.Cancelled);
         return filter.Paid
             ? query.Where(i => (i.CustomerId == null
-                    && i.Total - (i.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled).Sum(p => (decimal?)p.Amount) ?? 0m) <= 0m)
+                    && i.Total - (i.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled && p.StatusId != StatusIds.CustomerPayment.PendingTransfer).Sum(p => (decimal?)p.Amount) ?? 0m) <= 0m)
                 || (i.CustomerId != null && !unpaidIds.Contains(i.Id)))
             : query.Where(i => (i.CustomerId == null
-                    && i.Total - (i.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled).Sum(p => (decimal?)p.Amount) ?? 0m) > 0m)
+                    && i.Total - (i.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled && p.StatusId != StatusIds.CustomerPayment.PendingTransfer).Sum(p => (decimal?)p.Amount) ?? 0m) > 0m)
                 || (i.CustomerId != null && unpaidIds.Contains(i.Id)));
     }
 

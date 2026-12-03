@@ -8,8 +8,9 @@ namespace OMTS.Infrastructure.Persistence.Queries;
 
 /// <summary>
 /// The customer list: the profiles that are not merged, with the figures the columns and the filters read, all summed by SQL so the debt is the one every other screen shows
-/// (invoices not cancelled − payments received and their discounts, not cancelled and not waiting for their transfer, + money paid back + debt adjustments not cancelled).
-/// The sales are the invoices not cancelled in the period (all time without one): the total before the price cuts, and the total after them.
+/// (invoices not cancelled − sales returns that stand − payments received and their discounts, not cancelled and not waiting for their transfer, + money paid back + debt adjustments not cancelled).
+/// The sales are the invoices not cancelled in the period (all time without one): the total before the price cuts, and the total after them and
+/// after the sales returns that stand on those invoices.
 /// </summary>
 internal sealed class CustomerListReader(OmtsDbContext db) : ICustomerListQuery
 {
@@ -34,7 +35,7 @@ internal sealed class CustomerListReader(OmtsDbContext db) : ICustomerListQuery
 
     /// <summary>
     /// The footer sums of every match, one grouped sum per figure over the rows of the matching customers (SQL Server cannot sum an expression that holds a subquery, so the per-customer
-    /// figures are not summed). Same definitions as the figures of each row; like the row's debt, the debt here leaves out sales returns.
+    /// figures are not summed). Same definitions as the figures of each row.
     /// </summary>
     private async Task<CustomerListSums> SumsAsync(IQueryable<Figures> query, CustomerSearchFilter filter, CancellationToken cancellationToken)
     {
@@ -48,13 +49,16 @@ internal sealed class CustomerListReader(OmtsDbContext db) : ICustomerListQuery
             .Where(p => p.CustomerId != null && matching.Contains(p.CustomerId.Value) && p.StatusId != paymentCancelled && p.StatusId != paymentPending);
         var inPeriod = invoices.Where(i => (salesFrom == null || i.InvoiceDate >= salesFrom) && (salesTo == null || i.InvoiceDate <= salesTo));
         var totalSales = await inPeriod.SumAsync(i => (decimal?)(i.Total + i.PriceCutTotal), cancellationToken) ?? 0m;
-        var netSales = await inPeriod.SumAsync(i => (decimal?)i.Total, cancellationToken) ?? 0m;
+        var standing = db.SalesReturns.AsNoTracking().Where(SalesReturn.Standing);
+        var returnedInPeriod = await standing.Where(r => inPeriod.Any(i => i.Id == r.InvoiceId)).SumAsync(r => (decimal?)r.Value, cancellationToken) ?? 0m;
+        var netSales = (await inPeriod.SumAsync(i => (decimal?)i.Total, cancellationToken) ?? 0m) - returnedInPeriod;
+        var returned = await standing.Where(r => invoices.Any(i => i.Id == r.InvoiceId)).SumAsync(r => (decimal?)r.Value, cancellationToken) ?? 0m;
         var invoiced = await invoices.SumAsync(i => (decimal?)i.Total, cancellationToken) ?? 0m;
         var received = await payments.Where(p => p.Kind == Domain.Enums.CustomerPaymentKind.Payment).SumAsync(p => (decimal?)(p.Amount + p.DiscountAmount), cancellationToken) ?? 0m;
         var paidBack = await payments.Where(p => p.Kind == Domain.Enums.CustomerPaymentKind.PaidBack).SumAsync(p => (decimal?)p.Amount, cancellationToken) ?? 0m;
         var adjusted = await db.CustomerDebtAdjustments.AsNoTracking()
             .Where(a => matching.Contains(a.CustomerId) && a.CancelledAt == null).SumAsync(a => (decimal?)a.Amount, cancellationToken) ?? 0m;
-        return new CustomerListSums(invoiced - received + paidBack + adjusted, totalSales, netSales);
+        return new CustomerListSums(invoiced - returned - received + paidBack + adjusted, totalSales, netSales);
     }
 
     public async Task<IReadOnlyList<CustomerFigureRow>> ListAsync(CustomerSearchFilter filter, CancellationToken cancellationToken) =>
@@ -130,16 +134,22 @@ internal sealed class CustomerListReader(OmtsDbContext db) : ICustomerListQuery
         var cancelled = StatusIds.SalesInvoice.Cancelled;
         var paymentCancelled = StatusIds.CustomerPayment.Cancelled;
         var paymentPending = StatusIds.CustomerPayment.PendingTransfer;
+        var returnStands = StatusIds.SalesReturn.Recorded;
         var query = customers.Select(c => new Figures
         {
             Customer = c,
             TotalSales = db.SalesInvoices
                 .Where(i => i.CustomerId == c.Id && i.StatusId != cancelled && (salesFrom == null || i.InvoiceDate >= salesFrom) && (salesTo == null || i.InvoiceDate <= salesTo))
                 .Sum(i => (decimal?)(i.Total + i.PriceCutTotal)) ?? 0m,
-            NetSales = db.SalesInvoices
+            NetSales = (db.SalesInvoices
                 .Where(i => i.CustomerId == c.Id && i.StatusId != cancelled && (salesFrom == null || i.InvoiceDate >= salesFrom) && (salesTo == null || i.InvoiceDate <= salesTo))
-                .Sum(i => (decimal?)i.Total) ?? 0m,
+                .Sum(i => (decimal?)i.Total) ?? 0m)
+                - (db.SalesReturns
+                    .Where(r => r.StatusId == returnStands && r.Invoice.CustomerId == c.Id && r.Invoice.StatusId != cancelled
+                        && (salesFrom == null || r.Invoice.InvoiceDate >= salesFrom) && (salesTo == null || r.Invoice.InvoiceDate <= salesTo))
+                    .Sum(r => (decimal?)r.Value) ?? 0m),
             Debt = (db.SalesInvoices.Where(i => i.CustomerId == c.Id && i.StatusId != cancelled).Sum(i => (decimal?)i.Total) ?? 0m)
+                - (db.SalesReturns.Where(r => r.StatusId == returnStands && r.Invoice.CustomerId == c.Id && r.Invoice.StatusId != cancelled).Sum(r => (decimal?)r.Value) ?? 0m)
                 - (db.CustomerPayments
                     .Where(p => p.CustomerId == c.Id && p.Kind == Domain.Enums.CustomerPaymentKind.Payment && p.StatusId != paymentCancelled && p.StatusId != paymentPending)
                     .Sum(p => (decimal?)(p.Amount + p.DiscountAmount)) ?? 0m)
