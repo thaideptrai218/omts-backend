@@ -1893,6 +1893,16 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<string>("WeighingCloseReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("WeighingClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("WeighingClosedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("WithdrawalReason")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -1920,6 +1930,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("WeighedOn");
 
                     b.HasIndex("WeighingAgreedByAccountId");
+
+                    b.HasIndex("WeighingClosedByAccountId");
 
                     b.HasIndex("RaftId", "HarvestDate");
 
@@ -10423,6 +10435,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
                         .WithMany()
                         .HasForeignKey("WeighingAgreedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WeighingClosedByAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Cycle");

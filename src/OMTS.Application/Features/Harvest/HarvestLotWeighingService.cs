@@ -47,8 +47,12 @@ public sealed class HarvestLotWeighingService(
     /// <summary>The MSG-GEN-01 field of a cage the trader reported that has no answer: kept at the same kg, left out or taken off the sheet without a reason (or a reason over 500 characters).</summary>
     public static string AnswerField(int number) => $"Cage {number} answer";
 
-    public async Task<Result<HarvestLotChanged>> WeighAsync(Guid lotId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
+    public Task<Result<HarvestLotChanged>> WeighAsync(Guid lotId, WeighHarvestLotRequest request, CancellationToken cancellationToken) =>
+        LotWeighingMatch.AloneAsync(unitOfWork, lotId, () => WeighCoreAsync(lotId, request, cancellationToken), cancellationToken);
+
+    private async Task<Result<HarvestLotChanged>> WeighCoreAsync(Guid lotId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
     {
+        unitOfWork.DiscardChanges();
         request = await stamp.ForCallerAsync(request, cancellationToken);
         var lot = await lots.GetForEditAsync(lotId, cancellationToken);
         if (lot is null)
@@ -56,7 +60,7 @@ public sealed class HarvestLotWeighingService(
             return AppError.NotFound;
         }
 
-        if (!await zoneAccess.AllowsAsync(PermissionFunctions.HarvestLots, PermissionAction.Edit, lot.Raft.ZoneId, cancellationToken))
+        if (!await zoneAccess.IsCooperativeOwnerAsync(cancellationToken))
         {
             return AppError.Forbidden;
         }
@@ -64,6 +68,11 @@ public sealed class HarvestLotWeighingService(
         if (lot.StatusId is not (StatusIds.HarvestLot.AwaitingWeighing or StatusIds.HarvestLot.Open or StatusIds.HarvestLot.Reopened))
         {
             return AppError.Conflict(UserMessages.WrongStatus($"Harvest lot {lot.LotCode}", statusCatalog.DisplayNameOf(lot.StatusId)));
+        }
+
+        if (LotWeighingMatch.Locked(lot) is { } locked)
+        {
+            return locked;
         }
 
         if (await requests.EnsureAcceptedAsync(lot, cancellationToken) is { } notAccepted)

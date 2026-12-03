@@ -13,7 +13,7 @@ internal sealed class HarvestLotConfiguration : IEntityTypeConfiguration<Harvest
         builder.HasOne(x => x.Raft).WithMany().HasForeignKey(x => x.RaftId);
         builder.HasOne(x => x.Cycle).WithMany().HasForeignKey(x => x.CycleId);
         builder.HasOne(x => x.Status).WithMany().HasForeignKey(x => x.StatusId);
-        builder.ReferencesAccount(nameof(HarvestLot.RecordedByAccountId), nameof(HarvestLot.WeighedByAccountId), nameof(HarvestLot.WeighingAgreedByAccountId));
+        builder.ReferencesAccount(nameof(HarvestLot.RecordedByAccountId), nameof(HarvestLot.WeighedByAccountId), nameof(HarvestLot.WeighingAgreedByAccountId), nameof(HarvestLot.WeighingClosedByAccountId));
         // The invoice whose "sold the whole lot" tick closed the lot (SALE-05); only that invoice reopens it (SALE-07, SALE-08).
         builder.HasOne<SalesInvoice>().WithMany().HasForeignKey(x => x.ClosedBySalesInvoiceId);
         builder.Property(x => x.CageCount).HasPrecision(9, 2);
@@ -23,6 +23,7 @@ internal sealed class HarvestLotConfiguration : IEntityTypeConfiguration<Harvest
         builder.Property(x => x.LeftoverKg).HasPrecision(18, 3);
         builder.Property(x => x.WeighedKg).HasPrecision(18, 3);
         builder.Property(x => x.WeighingAgreedKg).HasPrecision(18, 3);
+        builder.Property(x => x.WeighingCloseReason).HasMaxLength(Lengths.Reason);
         builder.Property(x => x.WithdrawalReason).HasMaxLength(Lengths.Reason);
 
         // The unique index holds the lot code when two saves read the same last code; the loser takes the next one.

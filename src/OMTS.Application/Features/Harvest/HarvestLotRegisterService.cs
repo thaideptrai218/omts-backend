@@ -81,10 +81,17 @@ public sealed class HarvestLotRegisterService(
             return chosen.Error!;
         }
 
+        // The weighing sheet, and so where it stands, is the Owner's only (decision of 03/12/2026).
+        var isOwner = await zoneAccess.IsCooperativeOwnerAsync(cancellationToken);
+        if (query.Disputed is not null && !isOwner)
+        {
+            return AppError.Forbidden;
+        }
+
         var filter = new HarvestLotFilter(
             query.From, query.To, null, zones.Narrow(chosen.Value).ZoneIds, query.RaftId, query.ProductId, query.StatusId, query.Weighed, closeReason, query.HasPlan, query.Search,
             query.Disputed);
-        return await ReadPageAsync(filter, sort.Value, descending, page, pageSize, withStages, cancellationToken);
+        return await ReadPageAsync(filter, sort.Value, descending, page, pageSize, withStages && isOwner, cancellationToken);
     }
 
     private async Task<HarvestLotRegisterPage> ReadPageAsync(

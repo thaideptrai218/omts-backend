@@ -309,6 +309,7 @@ public static class DependencyInjection
         services.AddScoped<HarvestLotAgreementGuard>();
         services.AddScoped<HarvestLotRequestGuard>();
         services.AddScoped<HarvestWeighingNotifier>();
+        services.AddScoped<HarvestLotWeighingClosingService>();
         services.AddScoped<HarvestLotReopeningService>();
         services.AddScoped<HarvestLotRegisterService>();
         services.AddScoped<HarvestLotRegisterFileService>();

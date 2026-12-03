@@ -25,6 +25,9 @@ public sealed class RecordHistoryService(IAuditEventQuery events, ZoneAccessGuar
     /// <summary>Snapshot keys that are not shown as a change.</summary>
     private static readonly HashSet<string> Hidden = new(["RowVersion", "AffectedPublishedLotCodes"], StringComparer.Ordinal);
 
+    /// <summary>The cages of the two weighings of a lot are the Cooperative Owner's only (decision of 03/12/2026): the history leaves them out for anyone else.</summary>
+    private static readonly HashSet<string> OwnerOnlyLotFields = new(["Cages", "TraderCages", "TraderCagesKg"], StringComparer.Ordinal);
+
     public async Task<Result<RecordHistory>> ReadAsync(string recordType, Guid recordId, CancellationToken cancellationToken)
     {
         var function = recordType switch
@@ -51,9 +54,13 @@ public sealed class RecordHistoryService(IAuditEventQuery events, ZoneAccessGuar
         var parsed = rows.Select(r => (Row: r, Before: AuditValueSerializer.ForDisplay(r.Values.Before), After: AuditValueSerializer.ForDisplay(r.Values.After))).ToList();
         var references = await events.ReferenceNamesAsync(
             parsed.SelectMany(p => new[] { p.Before, p.After }).Where(v => v is not null).SelectMany(v => RecordHistoryValues.ReferencesIn(v!.Value)).Distinct().ToList(), cancellationToken);
-        return new RecordHistory(
-            recordType, recordId, rows.Select(r => r.Values.Event.RecordCode).LastOrDefault(c => c is not null),
-            parsed.Select(p => Entry(recordType, p.Row, p.Before, p.After, references)).ToList());
+        var entries = parsed.Select(p => Entry(recordType, p.Row, p.Before, p.After, references)).ToList();
+        if (recordType == HarvestLot && !await zoneAccess.IsCooperativeOwnerAsync(cancellationToken))
+        {
+            entries = entries.Select(e => e with { Changes = e.Changes.Where(c => !OwnerOnlyLotFields.Contains(c.Field)).ToList() }).ToList();
+        }
+
+        return new RecordHistory(recordType, recordId, rows.Select(r => r.Values.Event.RecordCode).LastOrDefault(c => c is not null), entries);
     }
 
     private static RecordHistoryEntry Entry(string recordType, AuditHistoryRow row, JsonElement? before, JsonElement? after, IReadOnlyDictionary<Guid, string> references)

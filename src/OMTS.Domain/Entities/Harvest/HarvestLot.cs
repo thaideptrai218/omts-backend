@@ -70,6 +70,17 @@ public class HarvestLot : AuditableEntity, IHasStatus
     /// <summary>The <see cref="WeighedAt"/> of the weighing the trader agreed to.</summary>
     public DateTimeOffset? WeighingAgreedFor { get; set; }
 
+    /// <summary>
+    /// When the Cooperative Owner closed the weighing of a lot with a trader (decision of 03/12/2026); null while it is open. A closed weighing is locked on both sides until the Owner reopens it, and only a lot
+    /// whose weighing is closed is invoiced.
+    /// </summary>
+    public DateTimeOffset? WeighingClosedAt { get; set; }
+    /// <summary>The Owner account that closed it; null for a weighing agreed before there was a closing.</summary>
+    public Guid? WeighingClosedByAccountId { get; set; }
+    /// <summary>Why the Owner closed it on the trader's behalf, without the trader's agreement; null when the trader agreed.</summary>
+    public string? WeighingCloseReason { get; set; }
+    public bool IsWeighingClosed => WeighingClosedAt is not null;
+
     /// <summary>Why the cycle harvested kg went above its target yield, when the Zone Manager confirmed it (over 110 % of the target); null otherwise.</summary>
     public string? OverPlanReason { get; set; }
 

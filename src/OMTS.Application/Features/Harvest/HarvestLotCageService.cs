@@ -14,8 +14,8 @@ namespace OMTS.Application.Features.Harvest;
 
 /// <summary>
 /// The weighing sheet of a lot (owner decision of 24/11/2026): every harvest trip of an order is weighed at the port cage by cage, each cage saved as soon as it is weighed, then
-/// <see cref="HarvestLotWeighingService"/> completes the weighing from the cages. Weighing, correcting or removing a cage is for a Zone Manager of the lot's zone or the Cooperative Owner
-/// (HarvestLots Edit, as the weighing) while the lot is not Closed; it changes neither the lot's kg nor the ledger until the weighing is completed again. Reading the sheet is Harvests View. A cage is
+/// <see cref="HarvestLotWeighingService"/> completes the weighing from the cages. Weighing, correcting or removing a cage is for the Cooperative Owner only (decision of 03/12/2026: Zone
+/// Managers do not see the weighing sheet) while the lot is not Closed and its weighing is not closed; it changes neither the lot's kg nor the ledger until the weighing is completed again. Reading the sheet is the Owner's too. A cage changed withdraws the trader's agreement. A cage is
 /// weighed or corrected only once every purchase request behind the lot's orders is accepted (<see cref="HarvestLotRequestGuard"/>); removing one weighed by mistake stays open.
 /// </summary>
 public sealed class HarvestLotCageService(
@@ -46,9 +46,7 @@ public sealed class HarvestLotCageService(
             return AppError.NotFound;
         }
 
-        return await zoneAccess.AllowsAsync(PermissionFunctions.Harvests, PermissionAction.View, lot.Raft.ZoneId, cancellationToken)
-            ? await SheetOfAsync(lot, cancellationToken)
-            : AppError.Forbidden;
+        return await zoneAccess.IsCooperativeOwnerAsync(cancellationToken) ? await SheetOfAsync(lot, cancellationToken) : AppError.Forbidden;
     }
 
     /// <summary>Weighs one cage of the lot: the number asked for or the lowest not weighed yet (<see cref="LotCageSlots"/>), the product and the kg. A <c>clientOperationId</c> already saved on the lot answers the sheet as it is.</summary>
@@ -56,49 +54,9 @@ public sealed class HarvestLotCageService(
     {
         for (var attempt = 1; ; attempt++)
         {
-            // Forgets the rows of a lost attempt, so the next one reads the numbers taken meanwhile.
-            unitOfWork.DiscardChanges();
-            var editable = await EditableAsync(lotId, weighing: true, cancellationToken);
-            if (!editable.IsSuccess)
-            {
-                return editable.Error!;
-            }
-
-            var lot = editable.Value!;
-            if (request.ClientOperationId is { } operation && lot.Cages.Any(c => c.ClientOperationId == operation))
-            {
-                return await SheetOfAsync(lot, cancellationToken);
-            }
-
-            var productId = ProductOf(lot, request.ProductId);
-            var check = new FieldCheck();
-            ReadCage(lot, productId, request.Kg, check);
-            if (!check.IsValid)
-            {
-                return check.ToError();
-            }
-
-            var number = LotCageSlots.Next(lot.Cages.Select(c => c.Number), LotCageSlots.Of(lot), request.Number);
-            if (!number.IsSuccess)
-            {
-                return number.Error!;
-            }
-
-            var cage = new HarvestLotCage
-            {
-                LotId = lot.Id,
-                Number = number.Value,
-                ProductId = productId,
-                Kg = request.Kg!.Value,
-                WeighedAt = timeProvider.GetUtcNow(),
-                WeighedByAccountId = Weigher(),
-                ClientOperationId = request.ClientOperationId,
-            };
-            lot.Cages.Add(cage);
-            lots.AddCage(cage);
             try
             {
-                await unitOfWork.SaveChangesAsync(cancellationToken);
+                return await LotWeighingMatch.AloneAsync(unitOfWork, lotId, () => AddCoreAsync(lotId, request, cancellationToken), cancellationToken);
             }
             catch (DuplicateRecordException) when (attempt < MaxNumberAttempts)
             {
@@ -108,14 +66,64 @@ public sealed class HarvestLotCageService(
             {
                 throw new ConcurrencyConflictException(exception);
             }
-
-            return await SheetOfAsync(lot, cancellationToken);
         }
     }
 
-    /// <summary>Weighs a cage again, or puts it under another product of the lot; it keeps its number.</summary>
-    public async Task<Result<LotWeighingSheet>> UpdateAsync(Guid lotId, Guid cageId, UpdateLotCageRequest request, CancellationToken cancellationToken)
+    private async Task<Result<LotWeighingSheet>> AddCoreAsync(Guid lotId, AddLotCageRequest request, CancellationToken cancellationToken)
     {
+        // Forgets the rows of a lost attempt, so the next one reads the numbers taken meanwhile.
+        unitOfWork.DiscardChanges();
+        var editable = await EditableAsync(lotId, weighing: true, cancellationToken);
+        if (!editable.IsSuccess)
+        {
+            return editable.Error!;
+        }
+
+        var lot = editable.Value!;
+        if (request.ClientOperationId is { } operation && lot.Cages.Any(c => c.ClientOperationId == operation))
+        {
+            return await SheetOfAsync(lot, cancellationToken);
+        }
+
+        var productId = ProductOf(lot, request.ProductId);
+        var check = new FieldCheck();
+        ReadCage(lot, productId, request.Kg, check);
+        if (!check.IsValid)
+        {
+            return check.ToError();
+        }
+
+        var number = LotCageSlots.Next(lot.Cages.Select(c => c.Number), LotCageSlots.Of(lot), request.Number);
+        if (!number.IsSuccess)
+        {
+            return number.Error!;
+        }
+
+        var cage = new HarvestLotCage
+        {
+            LotId = lot.Id,
+            Number = number.Value,
+            ProductId = productId,
+            Kg = request.Kg!.Value,
+            WeighedAt = timeProvider.GetUtcNow(),
+            WeighedByAccountId = Weigher(),
+            ClientOperationId = request.ClientOperationId,
+        };
+        lot.Cages.Add(cage);
+        lots.AddCage(cage);
+        LotWeighingMatch.WithdrawAgreement(lot);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await SheetOfAsync(lot, cancellationToken);
+    }
+
+    /// <summary>Weighs a cage again, or puts it under another product of the lot; it keeps its number.</summary>
+    public Task<Result<LotWeighingSheet>> UpdateAsync(Guid lotId, Guid cageId, UpdateLotCageRequest request, CancellationToken cancellationToken) =>
+        LotWeighingMatch.AloneAsync(unitOfWork, lotId, () => UpdateCoreAsync(lotId, cageId, request, cancellationToken), cancellationToken);
+
+    private async Task<Result<LotWeighingSheet>> UpdateCoreAsync(Guid lotId, Guid cageId, UpdateLotCageRequest request, CancellationToken cancellationToken)
+    {
+        unitOfWork.DiscardChanges();
         var editable = await EditableAsync(lotId, weighing: true, cancellationToken);
         if (!editable.IsSuccess)
         {
@@ -140,13 +148,18 @@ public sealed class HarvestLotCageService(
         cage.Kg = request.Kg!.Value;
         cage.WeighedAt = timeProvider.GetUtcNow();
         cage.WeighedByAccountId = Weigher();
+        LotWeighingMatch.WithdrawAgreement(lot);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await SheetOfAsync(lot, cancellationToken);
     }
 
     /// <summary>Takes a cage off the sheet (weighed by mistake); its slot can be weighed again.</summary>
-    public async Task<Result<LotWeighingSheet>> RemoveAsync(Guid lotId, Guid cageId, CancellationToken cancellationToken)
+    public Task<Result<LotWeighingSheet>> RemoveAsync(Guid lotId, Guid cageId, CancellationToken cancellationToken) =>
+        LotWeighingMatch.AloneAsync(unitOfWork, lotId, () => RemoveCoreAsync(lotId, cageId, cancellationToken), cancellationToken);
+
+    private async Task<Result<LotWeighingSheet>> RemoveCoreAsync(Guid lotId, Guid cageId, CancellationToken cancellationToken)
     {
+        unitOfWork.DiscardChanges();
         var editable = await EditableAsync(lotId, weighing: false, cancellationToken);
         if (!editable.IsSuccess)
         {
@@ -161,6 +174,7 @@ public sealed class HarvestLotCageService(
 
         lot.Cages.Remove(cage);
         lots.RemoveCage(cage);
+        LotWeighingMatch.WithdrawAgreement(lot);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await SheetOfAsync(lot, cancellationToken);
     }
@@ -177,7 +191,7 @@ public sealed class HarvestLotCageService(
             return AppError.NotFound;
         }
 
-        if (!await zoneAccess.AllowsAsync(PermissionFunctions.HarvestLots, PermissionAction.Edit, lot.Raft.ZoneId, cancellationToken))
+        if (!await zoneAccess.IsCooperativeOwnerAsync(cancellationToken))
         {
             return AppError.Forbidden;
         }
@@ -185,6 +199,11 @@ public sealed class HarvestLotCageService(
         if (lot.StatusId is not (StatusIds.HarvestLot.AwaitingWeighing or StatusIds.HarvestLot.Open or StatusIds.HarvestLot.Reopened))
         {
             return AppError.Conflict(UserMessages.WrongStatus($"Harvest lot {lot.LotCode}", statusCatalog.DisplayNameOf(lot.StatusId)));
+        }
+
+        if (LotWeighingMatch.Locked(lot) is { } locked)
+        {
+            return locked;
         }
 
         if (weighing && await requests.EnsureAcceptedAsync(lot, cancellationToken) is { } notAccepted)
@@ -215,6 +234,6 @@ public sealed class HarvestLotCageService(
     private async Task<LotWeighingSheet> SheetOfAsync(HarvestLot lot, CancellationToken cancellationToken)
     {
         var access = await views.AccessAsync(cancellationToken);
-        return await sheets.BuildAsync(lot, HarvestLotViews.MayWeigh(access, lot, lot.Raft.ZoneId), traderView: false, cancellationToken);
+        return await sheets.BuildAsync(lot, HarvestLotViews.MayWeigh(access, lot), traderView: false, cancellationToken);
     }
 }

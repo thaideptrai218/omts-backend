@@ -17,7 +17,7 @@ namespace OMTS.Api.Controllers;
 public sealed class HarvestLotsController(
     HarvestLotReadService reads, HarvestLotRecordingService recording, HarvestLotCorrectionService corrections, HarvestLotRemovalService removals, HarvestLotClosingService closing,
     HarvestLotForSaleService forSale, HarvestLaneFinishService laneFinish, HarvestLanesFinishService lanesFinish, HarvestCrewService crews, HarvestLotWeighingService weighing, HarvestLotCageService cages,
-    HarvestLotReopeningService reopening, HarvestLotRegisterService register, HarvestLotRegisterFileService registerFiles) : ControllerBase
+    HarvestLotReopeningService reopening, HarvestLotRegisterService register, HarvestLotRegisterFileService registerFiles, HarvestLotWeighingClosingService weighingClosing) : ControllerBase
 {
     private const string PhotosField = "Photos";
 
@@ -222,6 +222,22 @@ public sealed class HarvestLotsController(
     [ProducesResponseType<HarvestLotChanged>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Weigh(Guid lotId, WeighHarvestLotRequest request, CancellationToken cancellationToken) =>
         (await weighing.WeighAsync(lotId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// "Chốt phiếu cân" of a lot with a trader (decision of 03/12/2026), the Cooperative Owner only: <c>{rowVersion, onBehalf?, reason?}</c>. Without <c>onBehalf</c> the trader has agreed and every cage matches
+    /// (409 MSG-GEN-09 <c>CAGES_NOT_MATCHING</c> with <c>cageNumbers</c>, <c>WEIGHING_NOT_AGREED</c>); with it the Owner closes for a trader who cannot, with a reason (400 MSG-GEN-01 <c>Reason</c>). Also 409
+    /// <c>WEIGHING_NOT_COMPLETED</c>, <c>NO_TRADER</c>; MSG06 on a stale version. 200 with the sheet; closing again changes nothing.
+    /// </summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/weighing/close")]
+    [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CloseWeighing(Guid lotId, CloseLotWeighingRequest request, CancellationToken cancellationToken) =>
+        (await weighingClosing.CloseAsync(lotId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>"Mở lại phiếu cân", the Cooperative Owner only: <c>{rowVersion, reason}</c>. Withdraws the closing and the trader's agreement. 409 <c>WEIGHING_NOT_CLOSED</c>, <c>LOT_ON_INVOICE</c>. 200 with the sheet.</summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/weighing/reopen")]
+    [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReopenWeighing(Guid lotId, ReopenLotWeighingRequest request, CancellationToken cancellationToken) =>
+        (await weighingClosing.ReopenAsync(lotId, request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
     /// Reopens a lot closed Unsold, Spoiled, by the time limit or with nothing left, with a <c>reason</c> and <c>rowVersion</c>; the kg the close took off the stock come back. A lot closed by an invoice reopens only

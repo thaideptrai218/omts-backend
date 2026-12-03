@@ -97,6 +97,7 @@ internal sealed partial class HarvestLotRepository
             && (filter.Disputed == null
                 || (l.StatusId != StatusIds.HarvestLot.Closed
                     && l.CageDisputes.Any(d => d.AnsweredAt == null)
+                    && l.WeighingClosedAt == null
                     && !(l.WeighingAgreedAt != null && l.WeighingAgreedKg == l.WeighedKg && l.WeighingAgreedFor == l.WeighedAt)) == filter.Disputed)
             && (string.IsNullOrEmpty(search) || l.LotCode.Contains(search) || (l.HarvestPlanLine != null && l.HarvestPlanLine.Plan.Code.Contains(search))));
     }

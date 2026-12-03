@@ -5,4 +5,4 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="TraderKg">The kg the trader says the cage has.</param>
 /// <param name="Answer">Null while the report waits for the cooperative.</param>
 public sealed record LotCageDisputeView(
-    Guid Id, int Round, int CageNumber, decimal CooperativeKg, decimal TraderKg, string? TraderNote, DateTimeOffset ReportedAt, LotCageDisputeAnswerView? Answer);
+    Guid Id, int Round, int CageNumber, decimal? CooperativeKg, decimal TraderKg, string? TraderNote, DateTimeOffset ReportedAt, LotCageDisputeAnswerView? Answer);

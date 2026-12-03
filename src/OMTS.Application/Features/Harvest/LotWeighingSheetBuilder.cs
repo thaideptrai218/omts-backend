@@ -22,11 +22,12 @@ public sealed class LotWeighingSheetBuilder(IHarvestLotRepository lots, IStatusC
     {
         var cages = lot.Cages.OrderBy(c => c.Number).ToList();
         var traderCages = orders.Trader is null ? [] : lot.TraderCages.OrderBy(c => c.Number).ToList();
+        var hidden = traderView && LotWeighingMatch.HidesCooperativeKg(lot);
         var products = lot.ProductLines.OrderBy(l => l.LineNumber).Select(line =>
         {
             var mine = cages.Where(c => c.ProductId == line.ProductId).ToList();
             return new LotCageProductTotal(
-                line.LineNumber, line.ProductId, line.Product?.Code ?? string.Empty, line.Product?.Name ?? string.Empty, line.CageCount, mine.Count, mine.Sum(c => c.Kg), line.WeighedKg);
+                line.LineNumber, line.ProductId, line.Product?.Code ?? string.Empty, line.Product?.Name ?? string.Empty, line.CageCount, mine.Count, hidden ? null : mine.Sum(c => c.Kg), hidden ? null : line.WeighedKg);
         }).ToList();
 
         var open = lot.StatusId != StatusIds.HarvestLot.Closed;
@@ -35,27 +36,38 @@ public sealed class LotWeighingSheetBuilder(IHarvestLotRepository lots, IStatusC
         var awaitingRequest = orders.UnacceptedRequestCodes.FirstOrDefault();
         var stage = orders.Trader is null ? (LotWeighingStage?)null : LotWeighingRounds.Stage(lot, cages);
         IReadOnlyList<HarvestLotCageDispute> latest = orders.Trader is null ? [] : LotWeighingRounds.Latest(lot);
-        var canAgree = traderView && open && lot.WeighedKg is not null && !needsCompleting && !agreed;
+        var closed = orders.Trader is not null && lot.IsWeighingClosed;
+        IReadOnlyList<int> mismatched = orders.Trader is null || hidden ? [] : LotWeighingMatch.Mismatched(lot);
+        var sent = open && !closed && lot.WeighedKg is not null && !needsCompleting;
+        var canAgree = traderView && sent && !agreed && !hidden && mismatched.Count == 0;
+        // The Owner's buttons: a lot with no trader has no closing.
+        var owners = !traderView && canEdit && orders.Trader is not null;
         return new LotWeighingSheet(
             lot.Id, lot.LotCode, lot.StatusId, statusCatalog.DisplayNameOf(lot.StatusId), RowVersionGuard.Encode(lot.RowVersion), lot.CageCount, lot.EstimatedKg,
-            [.. cages.Select(c => new LotCageView(c.Id, c.Number, c.ProductId, c.Kg, c.WeighedAt))],
-            products, cages.Sum(c => c.Kg), lot.WeighedKg, lot.WeighedAt, needsCompleting, canEdit && open && (traderView || awaitingRequest is null),
+            [.. cages.Select(c => new LotCageView(c.Id, c.Number, c.ProductId, hidden ? null : c.Kg, c.WeighedAt))],
+            products, hidden ? null : cages.Sum(c => c.Kg), hidden ? null : lot.WeighedKg, lot.WeighedAt, needsCompleting, canEdit && open && !closed && (traderView || awaitingRequest is null),
             orders.OrderCodes, orders.Trader?.Name,
             [.. traderCages.Select(c => new LotTraderCageView(c.Id, c.Number, c.Kg, c.WeighedAt))], traderCages.Sum(c => c.Kg),
             agreed ? new LotWeighingAgreement(lot.WeighingAgreedAt!.Value, lot.WeighingAgreedKg!.Value) : null,
-            orders.Trader is not null && !agreed,
+            orders.Trader is not null && !agreed && !closed,
             canAgree,
             LotCageSlots.Of(lot),
             awaitingRequest,
             stage,
             latest.Count == 0 ? null : latest[0].Round,
-            [.. latest.Select(View)],
-            canAgree && stage != LotWeighingStage.AwaitingCooperative);
+            [.. latest.Select(d => View(d, hidden))],
+            traderView && sent && !agreed && !hidden && stage == LotWeighingStage.AwaitingTrader,
+            hidden,
+            mismatched,
+            closed ? new LotWeighingClosure(lot.WeighingClosedAt!.Value, lot.WeighingCloseReason) : null,
+            owners && sent && agreed && mismatched.Count == 0,
+            owners && sent,
+            owners && open && closed);
     }
 
-    private static LotCageDisputeView View(HarvestLotCageDispute d) =>
-        new(d.Id, d.Round, d.CageNumber, d.CooperativeKg, d.TraderKg, d.TraderNote, d.ReportedAt,
-            d.Answer is { } kind ? new LotCageDisputeAnswerView(kind, d.AnswerKg ?? d.CooperativeKg, d.AnswerNote, d.AnsweredAt ?? d.ReportedAt) : null);
+    private static LotCageDisputeView View(HarvestLotCageDispute d, bool hidden) =>
+        new(d.Id, d.Round, d.CageNumber, hidden ? null : d.CooperativeKg, d.TraderKg, d.TraderNote, d.ReportedAt,
+            d.Answer is { } kind ? new LotCageDisputeAnswerView(kind, hidden ? null : d.AnswerKg ?? d.CooperativeKg, d.AnswerNote, d.AnsweredAt ?? d.ReportedAt) : null);
 
     /// <summary>The cages differ from the last completed weighing; a lot with no cage (weighed before cages, or not started) has nothing to complete.</summary>
     internal static bool NeedsCompleting(HarvestLot lot, IReadOnlyList<HarvestLotCage> cages)

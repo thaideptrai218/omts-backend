@@ -40,13 +40,13 @@ public sealed class HarvestLotViews(
     public static bool MayClose(AccountAccess? access, HarvestLot lot, Guid zoneId) =>
         lot.IsForSale && access is not null && access.Allows(PermissionFunctions.HarvestLots, PermissionAction.Edit, PermissionScope.ZoneScoped, zoneId);
 
-    /// <summary>The weighing and the manual reopen: a Zone Manager of the zone or the Cooperative Owner, whoever recorded the lot (HarvestLots Edit).</summary>
+    /// <summary>The manual reopen: a Zone Manager of the zone or the Cooperative Owner, whoever recorded the lot (HarvestLots Edit).</summary>
     private static bool MayManage(AccountAccess? access, Guid zoneId) =>
         access is not null && access.Allows(PermissionFunctions.HarvestLots, PermissionAction.Edit, PermissionScope.ZoneScoped, zoneId);
 
-    /// <summary>A lot waiting for its weighing, or for sale, can be weighed (again) by <see cref="MayManage"/>.</summary>
-    public static bool MayWeigh(AccountAccess? access, HarvestLot lot, Guid zoneId) =>
-        lot.StatusId is StatusIds.HarvestLot.AwaitingWeighing or StatusIds.HarvestLot.Open or StatusIds.HarvestLot.Reopened && MayManage(access, zoneId);
+    /// <summary>A lot waiting for its weighing, or for sale, whose weighing is not closed is weighed (again) by the Cooperative Owner only (decision of 03/12/2026).</summary>
+    public static bool MayWeigh(AccountAccess? access, HarvestLot lot) =>
+        lot.StatusId is StatusIds.HarvestLot.AwaitingWeighing or StatusIds.HarvestLot.Open or StatusIds.HarvestLot.Reopened && !lot.IsWeighingClosed && access is { IsCooperativeOwner: true };
 
     /// <summary>A Closed lot not closed by an invoice can be reopened by hand by <see cref="MayManage"/>.</summary>
     public static bool MayReopen(AccountAccess? access, HarvestLot lot, Guid zoneId) => HarvestLotStatusService.MayReopenByHand(lot) && MayManage(access, zoneId);
@@ -115,7 +115,7 @@ public sealed class HarvestLotViews(
             lot.WeighedKg,
             lot.WeighedAt,
             lot.WeighedByAccountId is { } by ? names.GetValueOrDefault(by) : null,
-            MayWeigh(access, lot, raft.ZoneId),
+            MayWeigh(access, lot),
             MayReopen(access, lot, raft.ZoneId),
             await referenceReader.ReferencesAsync(lot, plan, cancellationToken),
             await referenceReader.ProductBalancesAsync(lot, catalogue, cancellationToken));

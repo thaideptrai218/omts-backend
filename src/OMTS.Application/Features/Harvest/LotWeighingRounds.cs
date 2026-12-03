@@ -28,7 +28,7 @@ public static class LotWeighingRounds
 
     /// <summary>The stage of a lot that has a trader: agreed first, then a report waiting for the cooperative, then a weighing not completed, else waiting for the trader.</summary>
     public static LotWeighingStage Stage(HarvestLot lot, IReadOnlyList<HarvestLotCage> cages) =>
-        lot.IsWeighingAgreed ? LotWeighingStage.Agreed
+        lot.IsWeighingAgreed || lot.IsWeighingClosed ? LotWeighingStage.Agreed
         : Open(lot).Count > 0 ? LotWeighingStage.AwaitingCooperative
         : lot.WeighedKg is null || LotWeighingSheetBuilder.NeedsCompleting(lot, cages) ? LotWeighingStage.Weighing
         : LotWeighingStage.AwaitingTrader;
