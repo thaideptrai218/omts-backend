@@ -12,7 +12,7 @@ namespace OMTS.Infrastructure.Persistence.Queries;
 
 /// <summary>
 /// REPORT-01 (BR-REPORT-01) on the indexes of the invoices (InvoiceDate, ZoneId). An invoice is in the period by its invoice date (the business date, UTC+7); a Cancelled one never counts;
-/// the revenue is the total of the invoice at its latest values, the same three conditions as the daily revenue of FARM-06. A sales return counts when it stands (not cancelled), whatever its
+/// the revenue is the total of the invoice before its price cuts, which are taken off on their own, as on the daily revenue of FARM-06. A sales return counts when it stands (not cancelled), whatever its
 /// date. Read only; a fixed number of commands whatever the number of invoices or customers.
 /// </summary>
 internal sealed class SalesPerformanceQuery(OmtsDbContext db) : ISalesPerformanceQuery
@@ -83,7 +83,7 @@ internal sealed class SalesPerformanceQuery(OmtsDbContext db) : ISalesPerformanc
         where TKey : notnull
     {
         var heads = await invoices.GroupBy(key)
-            .Select(g => new { g.Key, Count = g.Count(), Total = g.Sum(i => i.Total), Cuts = g.Sum(i => i.PriceCutTotal) })
+            .Select(g => new { g.Key, Count = g.Count(), Total = g.Sum(i => i.Total + i.PriceCutTotal), Cuts = g.Sum(i => i.PriceCutTotal) })
             .ToListAsync(cancellationToken);
         var kg = await invoices
             .SelectMany(i => i.Lines, (i, l) => new Held<SalesInvoiceLine> { Invoice = i, Item = l })
@@ -154,7 +154,7 @@ internal sealed class SalesPerformanceQuery(OmtsDbContext db) : ISalesPerformanc
             : new SalesPerformanceParts(
                 new SalesPerformanceSums(parts.DiscountCount, 0m, -parts.Discounts, 0m, -(partsReturned?.Discounts ?? 0m), 0m),
                 new SalesPerformanceSums(parts.OtherCount, 0m, parts.Other, 0m, partsReturned?.Other ?? 0m, 0m),
-                new SalesPerformanceSums(parts.CutCount, 0m, -parts.Cuts, parts.Cuts, -(partsReturned?.Cuts ?? 0m), 0m));
+                new SalesPerformanceSums(parts.CutCount, 0m, 0m, parts.Cuts, -(partsReturned?.Cuts ?? 0m), 0m));
         return new SalesPerformanceAggregates(total, slices, sums);
     }
 

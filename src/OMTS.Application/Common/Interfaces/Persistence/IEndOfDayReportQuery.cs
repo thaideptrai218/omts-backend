@@ -32,13 +32,21 @@ public sealed record EndOfDayInvoiceFact(
     decimal PaidInPeriod, decimal PaidTotal, decimal ReturnedValue);
 
 /// <summary>
-/// A sales return that stands, recorded in the period; <paramref name="Value"/> is the total of its invoice and <paramref name="InvoiceOtherCharges"/> the other charges inside that total.
+/// A sales return that stands, recorded in the period; <paramref name="Value"/> is the total of its invoice and <paramref name="InvoiceOtherCharges"/> the other charges inside that total;
+/// <paramref name="PaidBack"/> is the money paid back for it during the period.
 /// </summary>
 public sealed record EndOfDayReturnFact(
     Guid Id, string Code, DateTimeOffset At, Guid InvoiceId, string InvoiceCode, Guid? CustomerId, string? CustomerName, string ZoneName, decimal Kg, decimal Value,
-    decimal InvoiceOtherCharges = 0m);
+    decimal InvoiceOtherCharges = 0m, decimal PaidBack = 0m);
 
-public sealed record EndOfDaySalesFacts(IReadOnlyList<EndOfDayOrderFact> Orders, IReadOnlyList<EndOfDayInvoiceFact> Invoices, IReadOnlyList<EndOfDayReturnFact> Returns);
+/// <summary>
+/// Customer money of the period that no document listed above already shows: a debt payment, a payment of an older invoice or order, money paid back without a return of the period.
+/// <paramref name="Amount"/> is below 0 for money paid back.
+/// </summary>
+public sealed record EndOfDayPaymentFact(Guid Id, string Code, DateTimeOffset At, Guid? CustomerId, string? CustomerName, decimal Amount);
+
+public sealed record EndOfDaySalesFacts(
+    IReadOnlyList<EndOfDayOrderFact> Orders, IReadOnlyList<EndOfDayInvoiceFact> Invoices, IReadOnlyList<EndOfDayReturnFact> Returns, IReadOnlyList<EndOfDayPaymentFact>? Payments = null);
 
 /// <summary>One invoice line with what is needed to share the discount of its invoice over its lines.</summary>
 public sealed record EndOfDayLineFact(
@@ -65,7 +73,7 @@ public sealed record EndOfDayCategory(Guid Id, string Name, Guid? ParentId);
 /// <summary>The sales and goods of a period (the money comes from the cash book query). Read only; each method is a fixed number of commands.</summary>
 public interface IEndOfDayReportQuery
 {
-    /// <summary>The orders and the invoices of the period, the returns recorded in it, and the money brought in with them in it. Orders are left out when a payment term is chosen (they have none), returns when a payment method is chosen.</summary>
+    /// <summary>The orders and the invoices of the period, the returns recorded in it, the money brought in with them in it, and the other customer money of the period (left out when the criteria name a property of a document: who received the order, channel, payment term). Orders are left out when a payment term is chosen (they have none), returns when a payment method is chosen.</summary>
     Task<EndOfDaySalesFacts> SalesAsync(EndOfDayScope scope, EndOfDaySalesCriteria criteria, CancellationToken cancellationToken);
 
     /// <summary>The invoice lines of the period and the lines sent back by the returns of the period.</summary>

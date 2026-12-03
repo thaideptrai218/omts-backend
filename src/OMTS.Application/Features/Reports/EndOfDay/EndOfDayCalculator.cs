@@ -7,30 +7,36 @@ namespace OMTS.Application.Features.Reports.EndOfDay;
 /// <summary>
 /// The figures of the end-of-day report worked out from the facts the query read, as pure functions: the sales by kind of document, the goods per product with the discount of each invoice
 /// shared over its lines, and the money by fund. An order is not revenue: its deposits count as money received, its value counts nowhere in the revenue.
+/// The money received is net: every customer payment of the period less the money paid back in it.
 /// </summary>
 public static class EndOfDayCalculator
 {
     public const string OrderKind = "Order";
     public const string InvoiceKind = "Invoice";
     public const string ReturnKind = "Return";
+    public const string PaymentKind = "Payment";
 
-    public static EndOfDaySales SalesOf(EndOfDaySalesFacts facts)
+    /// <param name="unpaidOfInvoices">What the customer debt leaves unpaid of each invoice (no entry: covered), so the debt of an invoice with a customer is the one of every other screen.</param>
+    public static EndOfDaySales SalesOf(EndOfDaySalesFacts facts, IReadOnlyDictionary<Guid, decimal>? unpaidOfInvoices = null)
     {
         var orders = facts.Orders.Select(o => new EndOfDaySalesRow(
             o.Id, o.Code, o.At, CustomerOf(o.CustomerId, o.CustomerName), o.ZoneName, o.Kg, o.Subtotal, o.Discount, 0m, o.Deposits, 0m)).ToList();
         var invoices = facts.Invoices.Select(i => new EndOfDaySalesRow(
             i.Id, i.Code, i.At, CustomerOf(i.CustomerId, i.CustomerName), i.ZoneName, i.Kg, i.Subtotal, i.Discount, i.OtherCharges, i.PaidInPeriod,
-            Math.Max(0m, i.Total - i.ReturnedValue - i.PaidTotal))).ToList();
+            i.CustomerId is not null && unpaidOfInvoices is not null ? unpaidOfInvoices.GetValueOrDefault(i.Id) : Math.Max(0m, i.Total - i.ReturnedValue - i.PaidTotal))).ToList();
         var returns = facts.Returns.Select(r => new EndOfDaySalesRow(
-            r.Id, r.Code, r.At, CustomerOf(r.CustomerId, r.CustomerName), r.ZoneName, -r.Kg, -GoodsPartOf(r), 0m, -OtherChargesPartOf(r), 0m, 0m)).ToList();
+            r.Id, r.Code, r.At, CustomerOf(r.CustomerId, r.CustomerName), r.ZoneName, -r.Kg, -GoodsPartOf(r), 0m, -OtherChargesPartOf(r), -r.PaidBack, 0m)).ToList();
+        var payments = (facts.Payments ?? []).Select(p => new EndOfDaySalesRow(
+            p.Id, p.Code, p.At, CustomerOf(p.CustomerId, p.CustomerName), null, 0m, 0m, 0m, 0m, p.Amount, 0m)).ToList();
 
         var invoiceRevenue = invoices.Sum(i => i.Revenue);
         var revenue = invoiceRevenue + returns.Sum(r => r.Revenue);
         var discount = invoices.Sum(i => i.Discount);
         var totals = new EndOfDaySalesTotals(
-            invoices.Sum(i => i.QuantityKg) + returns.Sum(r => r.QuantityKg), revenue, discount, invoices.Sum(i => i.OtherCharges) + returns.Sum(r => r.OtherCharges), invoices.Sum(i => i.Paid) + orders.Sum(o => o.Paid),
+            invoices.Sum(i => i.QuantityKg) + returns.Sum(r => r.QuantityKg), revenue, discount, invoices.Sum(i => i.OtherCharges) + returns.Sum(r => r.OtherCharges), 
+            invoices.Sum(i => i.Paid) + orders.Sum(o => o.Paid) + returns.Sum(r => r.Paid) + payments.Sum(p => p.Paid),
             invoices.Sum(i => i.Debt), revenue - discount);
-        return new EndOfDaySales([GroupOf(OrderKind, orders), GroupOf(InvoiceKind, invoices), GroupOf(ReturnKind, returns)], totals);
+        return new EndOfDaySales([GroupOf(OrderKind, orders), GroupOf(InvoiceKind, invoices), GroupOf(ReturnKind, returns), GroupOf(PaymentKind, payments)], totals);
     }
 
     /// <summary>The short form of the sales: counts and money, the order value and deposits apart from the revenue.</summary>
@@ -39,10 +45,13 @@ public static class EndOfDayCalculator
         var orders = sales.Groups.Single(g => g.Kind == OrderKind);
         var invoices = sales.Groups.Single(g => g.Kind == InvoiceKind);
         var returns = sales.Groups.Single(g => g.Kind == ReturnKind);
+        var payments = sales.Groups.Single(g => g.Kind == PaymentKind);
         var returnValue = -returns.Revenue;
+        var debtCollected = payments.Rows.Where(p => p.Paid > 0m).Sum(p => p.Paid);
+        var paidBack = -returns.Paid - payments.Rows.Where(p => p.Paid < 0m).Sum(p => p.Paid);
         return new EndOfDaySalesSummary(
             orders.Count, orders.Revenue - orders.Discount, orders.Paid, invoices.Count, invoices.Revenue, invoices.Discount, returns.Count, returnValue, invoices.Revenue - invoices.Discount - returnValue,
-            sales.Totals.Paid, sales.Totals.Debt);
+            sales.Totals.Paid, sales.Totals.Debt, debtCollected, paidBack);
     }
 
     /// <summary>

@@ -51,7 +51,7 @@ public class SalesPerformanceSqlServerTests
         {
             var report = await owner.ReportAsync($"groupBy={grouping}");
             var totals = report.Totals();
-            Assert.Equal((725_000m, 20_000m, 180_000m, 545_000m), (totals.Money("revenue"), totals.Money("priceCuts"), totals.Money("salesReturns"), totals.Money("netRevenue")));
+            Assert.Equal((745_000m, 20_000m, 180_000m, 545_000m), (totals.Money("revenue"), totals.Money("priceCuts"), totals.Money("salesReturns"), totals.Money("netRevenue")));
             foreach (var figure in new[] { "revenue", "priceCuts", "salesReturns", "netRevenue", "invoicedKg", "soldKg" })
             {
                 Assert.Equal(totals.Money(figure), report.SumOf(figure));

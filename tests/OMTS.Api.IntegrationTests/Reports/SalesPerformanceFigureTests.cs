@@ -30,7 +30,7 @@ public class SalesPerformanceFigureTests
         var report = await sale.Owner.Client.ReportAsync("groupBy=product");
 
         var totals = report.Totals();
-        Assert.Equal((655_000m, 30_000m, 370_000m, 285_000m), (totals.Money("revenue"), totals.Money("priceCuts"), totals.Money("salesReturns"), totals.Money("netRevenue")));
+        Assert.Equal((685_000m, 30_000m, 370_000m, 285_000m), (totals.Money("revenue"), totals.Money("priceCuts"), totals.Money("salesReturns"), totals.Money("netRevenue")));
         Assert.Equal((2, 20m, 10m), (totals.GetProperty("invoiceCount").GetInt32(), totals.Kg("invoicedKg"), totals.Kg("soldKg")));
         foreach (var figure in Figures)
         {
@@ -42,7 +42,7 @@ public class SalesPerformanceFigureTests
         Assert.Equal((-20_000m, 0m), (report.Group("discounts").Money("revenue"), report.Group("discounts").Money("salesReturns")));
         Assert.Equal(5_000m, report.Group("other-charges").Money("revenue"));
         var cuts = report.Group("price-cuts");
-        Assert.Equal((-30_000m, 30_000m, -30_000m), (cuts.Money("revenue"), cuts.Money("priceCuts"), cuts.Money("salesReturns")));
+        Assert.Equal((0m, 30_000m, -30_000m), (cuts.Money("revenue"), cuts.Money("priceCuts"), cuts.Money("salesReturns")));
         Assert.Equal("product", report.Text("groupBy"));
         Assert.Null(report.Text("messageCode"));
         // Net money received and the debt are the customer grouping's only.
@@ -83,7 +83,7 @@ public class SalesPerformanceFigureTests
         var oldPeriod = (await sale.Owner.Client.ReportAsync(Period(today.AddDays(-45), today.AddDays(-35)))).Totals();
         var thisMonth = await sale.Owner.Client.ReportAsync(Period(today.AddDays(-10), today));
 
-        Assert.Equal((290_000m, 10_000m, 290_000m, 0m), (oldPeriod.Money("revenue"), oldPeriod.Money("priceCuts"), oldPeriod.Money("salesReturns"), oldPeriod.Money("netRevenue")));
+        Assert.Equal((300_000m, 10_000m, 290_000m, 0m), (oldPeriod.Money("revenue"), oldPeriod.Money("priceCuts"), oldPeriod.Money("salesReturns"), oldPeriod.Money("netRevenue")));
         // Today's period shows today's sale only: the cut and the return were made today, on an invoice of another period.
         Assert.Equal((30_000m, 0m, 0m), (thisMonth.Totals().Money("revenue"), thisMonth.Totals().Money("priceCuts"), thisMonth.Totals().Money("salesReturns")));
     }

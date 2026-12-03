@@ -41,7 +41,7 @@ public class SalesPerformanceCalculatorTests
             var list = invoices.ToList();
             var lines = list.SelectMany(i => facts.Lines.Where(l => l.InvoiceId == i.Id)).ToList();
             return new SalesPerformanceSums(
-                list.Count, lines.Sum(l => l.Kg), list.Sum(i => i.Total), list.Sum(i => i.PriceCuts), list.Sum(i => i.ReturnValue), lines.Sum(l => l.Kg - l.ReturnedKg));
+                list.Count, lines.Sum(l => l.Kg), list.Sum(i => i.Total + i.PriceCuts), list.Sum(i => i.PriceCuts), list.Sum(i => i.ReturnValue), lines.Sum(l => l.Kg - l.ReturnedKg));
         }
 
         var total = OfInvoices(facts.Invoices);
@@ -62,7 +62,7 @@ public class SalesPerformanceCalculatorTests
                 SalesPerformanceSums Part(Func<SalesPerformanceInvoice, decimal> amount, int sign, bool priceCuts) => new(
                     facts.Invoices.Count(i => amount(i) != 0m), 0m, sign * facts.Invoices.Sum(amount), priceCuts ? facts.Invoices.Sum(amount) : 0m,
                     sign * facts.Invoices.Where(i => i.HasReturn).Sum(amount), 0m);
-                return new(total, slices, new SalesPerformanceParts(Part(i => i.Discount, -1, false), Part(i => i.OtherCharges, 1, false), Part(i => i.PriceCuts, -1, true)));
+                return new(total, slices, new SalesPerformanceParts(Part(i => i.Discount, -1, false), Part(i => i.OtherCharges, 1, false), Part(i => i.PriceCuts, -1, true) with { Revenue = 0m }));
             default:
                 return new(total, facts.Invoices.GroupBy(i => i.Date).Select(g => new SalesPerformanceSlice(null, null, g.Key, OfInvoices(g))).ToList(), SalesPerformanceParts.None);
         }
@@ -104,8 +104,8 @@ public class SalesPerformanceCalculatorTests
     {
         var totals = Build(Facts, SalesPerformanceGrouping.Customer).Totals;
 
-        // Revenue is the invoice totals; net revenue is revenue minus the sales returns; sold kg is invoiced kg minus returned kg.
-        Assert.Equal((3, 27m, 715_000m, 30_000m, 300_000m, 415_000m, 17m), (totals.InvoiceCount, totals.InvoicedKg, totals.Revenue, totals.PriceCuts, totals.SalesReturns, totals.NetRevenue, totals.SoldKg));
+        // Revenue is the invoice totals before the price cuts; net revenue is revenue minus the price cuts minus the sales returns; sold kg is invoiced kg minus returned kg.
+        Assert.Equal((3, 27m, 745_000m, 30_000m, 300_000m, 415_000m, 17m), (totals.InvoiceCount, totals.InvoicedKg, totals.Revenue, totals.PriceCuts, totals.SalesReturns, totals.NetRevenue, totals.SoldKg));
         Assert.Null(totals.NetMoneyReceived);
     }
 
@@ -128,7 +128,7 @@ public class SalesPerformanceCalculatorTests
 
         Assert.Equal([Buyer.ToString(), SalesPerformanceCalculator.WalkInKey], groups.Select(g => g.Key));
         var buyer = groups[0];
-        Assert.Equal((2, 25m, 655_000m, 30_000m, 300_000m, 355_000m, 15m), (buyer.InvoiceCount, buyer.InvoicedKg, buyer.Revenue, buyer.PriceCuts, buyer.SalesReturns, buyer.NetRevenue, buyer.SoldKg));
+        Assert.Equal((2, 25m, 685_000m, 30_000m, 300_000m, 355_000m, 15m), (buyer.InvoiceCount, buyer.InvoicedKg, buyer.Revenue, buyer.PriceCuts, buyer.SalesReturns, buyer.NetRevenue, buyer.SoldKg));
         Assert.Equal((1, 60_000m), (groups[1].InvoiceCount, groups[1].Revenue));
     }
 
@@ -147,7 +147,7 @@ public class SalesPerformanceCalculatorTests
         var oyster = result.Groups[0];
         Assert.Equal((3, 22m, 660_000m, 300_000m, 12m), (oyster.InvoiceCount, oyster.InvoicedKg, oyster.Revenue, oyster.SalesReturns, oyster.SoldKg));
         var priceCuts = result.Groups[4];
-        Assert.Equal((-30_000m, 30_000m, 0m), (priceCuts.Revenue, priceCuts.PriceCuts, priceCuts.SalesReturns));
+        Assert.Equal((0m, 30_000m, 0m), (priceCuts.Revenue, priceCuts.PriceCuts, priceCuts.SalesReturns));
         Assert.Equal(-20_000m, result.Groups[2].Revenue);
         Assert.Equal(5_000m, result.Groups[3].Revenue);
     }
@@ -172,7 +172,7 @@ public class SalesPerformanceCalculatorTests
     {
         var zones = Build(Facts, SalesPerformanceGrouping.Zone).Groups;
         Assert.Equal(["Zone A", "Zone B"], zones.Select(g => g.Label));
-        Assert.Equal([655_000m, 60_000m], zones.Select(g => g.Revenue));
+        Assert.Equal([685_000m, 60_000m], zones.Select(g => g.Revenue));
 
         var days = Build(Facts, SalesPerformanceGrouping.Day).Groups;
         Assert.Equal(["2026-11-01", "2026-11-02"], days.Select(g => g.Key));

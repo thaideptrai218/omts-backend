@@ -109,7 +109,7 @@ public enum CustomerStatusFilter
 /// <param name="PhotoUrl">A temporary address of the photo; null without one.</param>
 /// <param name="CurrentDebt">Null without CUSTOMER_DEBTS View (BR-FARM-07). Below 0 it is money owed back.</param>
 /// <param name="TotalSales">Null without CUSTOMER_DEBTS View: the invoices not cancelled in the period, before their price cuts.</param>
-/// <param name="NetSales">Null without CUSTOMER_DEBTS View: the same, after the price cuts.</param>
+/// <param name="NetSales">Null without CUSTOMER_DEBTS View: the same, after the price cuts and the sales returns that stand.</param>
 /// <param name="LastTransactionAt">The time of the last invoice that is not cancelled.</param>
 /// <param name="OverDebtLimit">The debt warning is on and the customer is above its amount limit or has owed longer than its days limit; given to every caller, the invoice form flags the customer with it.</param>
 /// <param name="OverDebtAmount">The debt is above the amount limit.</param>
@@ -167,7 +167,7 @@ public sealed record CustomerListItem(
 
 /// <summary>The sums over every customer that matches the filters, not only the page. Null without CUSTOMER_DEBTS View.</summary>
 /// <param name="TotalSales">Σ the sales before the price cuts.</param>
-/// <param name="NetSales">Σ the sales after the price cuts.</param>
+/// <param name="NetSales">Σ the sales after the price cuts and the sales returns that stand.</param>
 public sealed record CustomerListSummary(decimal Debt, decimal TotalSales, decimal NetSales);
 
 /// <summary>The page has the shape of every paged list (<c>items</c>, <c>page</c>, <c>pageSize</c>, <c>total</c>) and the summary row.</summary>

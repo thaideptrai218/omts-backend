@@ -22,7 +22,7 @@ public sealed record SalesPerformanceQuery(
 public sealed record SalesPerformanceChoices(IReadOnlyList<ReportChoice> Zones, IReadOnlyList<ReportChoice> Customers, IReadOnlyList<ReportChoice> Products);
 
 /// <summary>
-/// The figures of a group or of the total (BR-REPORT-01). <see cref="NetRevenue"/> is the revenue minus the sales returns; <see cref="SoldKg"/> is the invoiced kg minus the returned kg
+/// The figures of a group or of the total (BR-REPORT-01). <see cref="NetRevenue"/> is the revenue (before the price cuts) minus the price cuts and the sales returns; <see cref="SoldKg"/> is the invoiced kg minus the returned kg
 /// (BR-HARVEST-07). <see cref="NetMoneyReceived"/>, <see cref="Receivable"/>, <see cref="OwedBack"/> and <see cref="NetDebt"/> are filled for the grouping by customer only: they have no
 /// zone and follow the customer, not the invoices. The debts at the end of the period are split as DEBT-03 does: <see cref="Receivable"/> adds the debts above 0, <see cref="OwedBack"/>
 /// the money the cooperative owes customers (a positive amount), <see cref="NetDebt"/> is the first minus the second (PM answer 12/11).
@@ -44,9 +44,9 @@ public sealed record SalesPerformanceInvoiceCustomer(Guid Id, string Name);
 
 public sealed record SalesPerformanceInvoiceZone(Guid Id, string Code, string Name);
 
-/// <summary>REPORT-01.3 step 2: <see cref="Net"/> is the total minus the value of the sales return that stands (0 when it has none).</summary>
+/// <summary>REPORT-01.3 step 2: <see cref="Total"/> is before the price cuts, as the revenue of the group; <see cref="Net"/> is it minus the price cuts and the value of the sales return that stands (0 when it has none).</summary>
 public sealed record SalesPerformanceInvoiceRow(
-    Guid Id, string Code, DateOnly Date, SalesPerformanceInvoiceCustomer? Customer, SalesPerformanceInvoiceZone Zone, decimal Total, decimal ReturnValue, decimal Net);
+    Guid Id, string Code, DateOnly Date, SalesPerformanceInvoiceCustomer? Customer, SalesPerformanceInvoiceZone Zone, decimal Total, decimal PriceCuts, decimal ReturnValue, decimal Net);
 
 /// <summary>The invoices of one group, newest first; <see cref="Message"/> is MSG-GEN-10 when the group has none.</summary>
 public sealed record SalesPerformanceInvoiceList(

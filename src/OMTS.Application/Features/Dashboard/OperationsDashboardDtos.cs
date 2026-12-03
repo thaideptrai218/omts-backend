@@ -41,7 +41,7 @@ public sealed record DashboardPendingTasksTile(int Total, IReadOnlyList<Dashboar
 
 /// <summary>
 /// The sales result of one business day (KiotViet-style "Kết quả bán hàng hôm nay"): the invoices not Cancelled by invoice date, the sales returns that stand by return date. <c>NetRevenue</c> is
-/// <c>Revenue − ReturnValue</c>. Of the zone chosen, or of every zone.
+/// <c>Revenue</c> less the price cuts and <c>ReturnValue</c>. Of the zone chosen, or of every zone.
 /// </summary>
 public sealed record DashboardDayTile(DateOnly Date, int InvoiceCount, decimal Revenue, int ReturnCount, decimal ReturnValue, decimal NetRevenue);
 
