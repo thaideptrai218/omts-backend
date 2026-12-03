@@ -105,4 +105,16 @@ public class InvoiceMoneyTests
         Assert.False(InvoiceMoney.TotalsFit(0m, max + 1m));
         Assert.False(InvoiceMoney.TotalsFit(0m, 0m, max + 1m));
     }
+
+    [Fact]
+    public void A_line_in_a_cage_unit_from_a_weighing_sheet_counts_the_kg_over_the_kg_of_one_unit_and_is_paid_by_that_quantity()
+    {
+        var quantity = InvoiceMoney.QuantityOfKg(54m, 18m);
+
+        Assert.Equal(3m, quantity);
+        Assert.Equal(2_700_000m, InvoiceMoney.LineAmount(quantity!.Value, 900_000m));
+        Assert.Equal(3.333m, InvoiceMoney.QuantityOfKg(10m, 3m));
+        Assert.Null(InvoiceMoney.QuantityOfKg(10m, 0m));
+        Assert.Null(InvoiceMoney.QuantityOfKg(0.0001m, 18m));
+    }
 }

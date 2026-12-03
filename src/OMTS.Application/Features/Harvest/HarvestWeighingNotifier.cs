@@ -9,67 +9,65 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.Harvest;
 
 /// <summary>
-/// The notices of the weighing sent back and forth between the cooperative and the trader of a lot (owner decision of 02/12/2026), saved with the change and pushed after it commits. They carry a
-/// ready Vietnamese sentence, as the other Mini App notices, since the SRS has no code for them yet.
+/// The notices of the weighing sent back and forth between the cooperative and the trader of a sheet (owner decision of 02/12/2026), saved with the change and pushed after it commits. They name the sheet and go to
+/// the trader of that sheet only. They carry a ready Vietnamese sentence, as the other Mini App notices, since the SRS has no code for them yet.
 /// </summary>
 public sealed class HarvestWeighingNotifier(IZoneRecipientQuery recipients, INotificationDispatcher notifications)
 {
-    private const int MaxNumbersNamed = 10;
-
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
-    /// <summary>To the trader: the weighing was completed (sent), and the answers to their latest report when it is sent again.</summary>
-    public Task SentAsync(HarvestLot lot, Guid traderAccountId, IReadOnlyList<HarvestLotCageDispute> answered, CancellationToken cancellationToken)
+    /// <summary>
+    /// To the trader of the sheet: the weighing was completed (sent), and the answers to their latest report when it is sent again. The notice opens the sheet (its related id is the sheet's), as the trader's routes take it.
+    /// </summary>
+    public Task SentAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid traderAccountId, IReadOnlyList<HarvestLotCageDispute> answered, CancellationToken cancellationToken)
     {
-        var figure = $"{lot.Cages.Count} lồng, {Kg(lot.WeighedKg ?? 0m)} kg{DifferenceText(lot)}";
+        var figure = $"{sheet.Cages.Count} lồng, {Kg(sheet.WeighedKg ?? 0m)} kg{DifferenceText(lot)}";
         var text = answered.Count == 0
-            ? $"HTX đã gửi số cân lô {lot.LotCode}: {figure}. Mời bạn xem và đồng ý, hoặc báo lồng cân sai."
-            : $"HTX đã trả lời {answered.Count} lồng bạn báo sai ở lô {lot.LotCode} (cân lại {answered.Count(d => d.Answer == CageDisputeAnswer.Reweighed)}, giữ số "
+            ? $"HTX đã gửi số cân phiếu {sheet.Code}: {figure}. Mời bạn xem và đồng ý, hoặc báo lồng cân sai."
+            : $"HTX đã trả lời {answered.Count} lồng bạn báo sai ở phiếu {sheet.Code} (cân lại {answered.Count(d => d.Answer == CageDisputeAnswer.Reweighed)}, giữ số "
                 + $"{answered.Count(d => d.Answer == CageDisputeAnswer.Kept)}). Số cân gửi lại: {figure}. Mời bạn xem và đồng ý, hoặc báo lồng cân sai.";
         return notifications.NotifyAsync(
-            [traderAccountId], NotificationTypes.HarvestWeighingSent, "HTX gửi số cân", text, RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, lot.Id);
+            [traderAccountId], NotificationTypes.HarvestWeighingSent, "HTX gửi số cân", text, RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, sheet.Id);
     }
 
     /// <summary>To the Owners and the staff who weigh in the lot's zone: the trader reported cages weighed wrong.</summary>
-    public async Task DisputedAsync(HarvestLot lot, Guid zoneId, string traderName, IReadOnlyList<int> cageNumbers, CancellationToken cancellationToken)
+    public async Task DisputedAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid zoneId, string traderName, IReadOnlyList<int> cageNumbers, CancellationToken cancellationToken)
     {
-        var text = $"Thương lái {traderName} báo {cageNumbers.Count} lồng cân sai ở lô {lot.LotCode}: lồng {string.Join(", ", cageNumbers)}. "
+        var text = $"Thương lái {traderName} báo {cageNumbers.Count} lồng cân sai ở phiếu {sheet.Code}: lồng {string.Join(", ", cageNumbers)}. "
             + "Mời HTX cân lại hoặc giữ số kèm lý do, rồi gửi lại cho thương lái.";
         await notifications.NotifyAsync(
             await WeighersAsync(zoneId, cancellationToken), NotificationTypes.HarvestWeighingDisputed, "Thương lái báo lồng cân sai", text, RelatedRecordTypes.HarvestLot, lot.LotCode, false,
             cancellationToken, lot.Id);
     }
 
-    /// <summary>To the Owners and the staff who weigh in the lot's zone: the trader agreed to the weighing.</summary>
-    public async Task AgreedAsync(HarvestLot lot, Guid zoneId, string traderName, decimal agreedKg, CancellationToken cancellationToken) =>
+    /// <summary>To the Owners and the staff who weigh in the lot's zone: the trader agreed to the weighing of the sheet.</summary>
+    public async Task AgreedAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid zoneId, string traderName, decimal agreedKg, CancellationToken cancellationToken) =>
         await notifications.NotifyAsync(
             await WeighersAsync(zoneId, cancellationToken), NotificationTypes.HarvestWeighingAgreed, "Thương lái đồng ý số cân",
-            $"Thương lái {traderName} đã đồng ý số cân lô {lot.LotCode}: {Kg(agreedKg)} kg.", RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, lot.Id);
+            $"Thương lái {traderName} đã đồng ý số cân phiếu {sheet.Code}: {Kg(agreedKg)} kg.", RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, lot.Id);
 
     private Task<IReadOnlyList<Guid>> WeighersAsync(Guid zoneId, CancellationToken cancellationToken) =>
         recipients.GetRecipientsAsync(zoneId, PermissionFunctions.HarvestLots, PermissionAction.Edit, cancellationToken);
 
-    /// <summary>" (thiếu 2 lồng: 3, 7; thừa 1 lồng: 21 so với lúc thu)", so the trader sees it before agreeing (owner decision of 02/12/2026); empty when the cages are those counted at the harvest.</summary>
+    /// <summary>
+    /// " (thiếu 2 lồng so với lúc thu)" or " (thừa 1 lồng so với lúc thu)": the cages weighed on the lot's one sheet against the cages counted at the harvest, so the trader sees it before agreeing (owner decision of
+    /// 02/12/2026); empty when they are the same. A lot with several sheets says nothing here, as the cages of its other sheets are other traders' and the counts are the lot's (<see cref="LotCageCount"/>).
+    /// </summary>
     internal static string DifferenceText(HarvestLot lot)
     {
-        var (missing, extra) = LotCageSlots.Difference(lot.Cages.Select(c => c.Number), LotCageSlots.Of(lot));
-        var parts = new List<string>();
-        if (missing.Count > 0)
+        if (lot.Sheets.Count != 1)
         {
-            parts.Add($"thiếu {missing.Count} lồng: {Numbers(missing)}");
+            return string.Empty;
         }
 
-        if (extra.Count > 0)
+        var difference = LotCageCount.Difference(lot);
+        return difference switch
         {
-            parts.Add($"thừa {extra.Count} lồng: {Numbers(extra)}");
-        }
-
-        return parts.Count == 0 ? string.Empty : $" ({string.Join("; ", parts)} so với lúc thu)";
+            < 0 => $" (thiếu {-difference} lồng so với lúc thu)",
+            > 0 => $" (thừa {difference} lồng so với lúc thu)",
+            _ => string.Empty,
+        };
     }
-
-    /// <summary>The first numbers of a long list, so the notice of a lot with many cages left out stays short.</summary>
-    private static string Numbers(IReadOnlyList<int> numbers) =>
-        string.Join(", ", numbers.Take(MaxNumbersNamed)) + (numbers.Count > MaxNumbersNamed ? "…" : string.Empty);
 
     private static string Kg(decimal kg) => kg.ToString("#,##0.###", Vietnamese);
 }

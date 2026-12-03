@@ -47,6 +47,15 @@ public sealed record HarvestPlanCustomerView(Guid Id, string Code, string Name);
 /// <summary>An order the plan serves.</summary>
 public sealed record HarvestPlanOrderView(Guid Id, string Code, int StatusId, string Status, HarvestPlanCustomerView? Customer);
 
+/// <summary>
+/// "Cân và giao hàng": one order of the plan with what was weighed and invoiced for it. <paramref name="OrderedKg"/> is the quantity of its lines times the kg of their unit; <paramref name="WeighedKg"/> the kg of the completed
+/// sheets of the order on the lots of this plan; <paramref name="Sheets"/> those sheets (in the zones the caller sees), whatever their stage; <paramref name="InvoiceCodes"/> the invoices that stand on them;
+/// <paramref name="CanInvoice"/> a sheet is ready for the invoice of the order now and the order is open. <paramref name="InPlan"/> is false for an order that is not linked to the plan but has a sheet on one of its lots.
+/// </summary>
+public sealed record HarvestPlanOrderOverview(
+    Guid OrderId, string OrderCode, int StatusId, string Status, HarvestPlanCustomerView? Customer, bool InPlan, decimal OrderedKg, decimal WeighedKg,
+    IReadOnlyList<OrderSheetView> Sheets, IReadOnlyList<string> InvoiceCodes, bool CanInvoice);
+
 /// <summary>A lane of a line. <paramref name="LotCode"/> is the lot the lane is in when it is Harvested.</summary>
 public sealed record HarvestPlanLaneView(
     Guid LaneId, int LaneNumber, HarvestPlanLaneState State, string? LotCode, DateTimeOffset? SkippedAt, AccountRef? SkippedBy, string? SkipReason);
@@ -86,6 +95,7 @@ public sealed record HarvestPlanProgressView(int Lines, int LinesDone, int Lanes
 
 /// <param name="Executor">Who harvests the plan, chosen when it is assigned: <c>ZoneManager</c> (the default; also for a Draft) or <c>Owner</c> (no reception or hand-over; Zone Managers do not see it).</param>
 /// <param name="Staffing">The people of the plan's lines against the people needed, summed over the work-day plans of the lines (<c>requiredPeople</c>, <c>confirmed</c>, <c>invited</c>, <c>declined</c>, <c>external</c> = people hired outside, <c>missing</c>, <c>ready</c>); <c>ready</c> false means a raft is short of people and the plan cannot be handed out.</param>
+/// <param name="OrderOverview">One row per order of the plan, and per other order that has a weighing sheet on a lot of the plan, by order code: ordered kg, weighed kg, sheets and invoices (see <see cref="HarvestPlanOrderOverview"/>).</param>
 /// <param name="Zones">The zones of the lines the caller sees, by code. A Zone Manager gets only the lines (and so the zones and the progress) of its own zones.</param>
 public sealed record HarvestPlanView(
     Guid Id,
@@ -105,6 +115,7 @@ public sealed record HarvestPlanView(
     string? CancelReason,
     IReadOnlyList<HarvestPlanLineView> Lines,
     IReadOnlyList<HarvestPlanOrderView> Orders,
+    IReadOnlyList<HarvestPlanOrderOverview> OrderOverview,
     HarvestPlanProgressView Progress,
     IReadOnlyList<HarvestPlanAction> AllowedActions,
     DateTimeOffset CreatedAt,

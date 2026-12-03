@@ -1,3 +1,4 @@
+using OMTS.Application.Common;
 using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Results;
@@ -19,8 +20,10 @@ public sealed class HarvestLotRegisterService(
     IProductStockRepository stock,
     HarvestLotReferenceReader referenceReader,
     IAccountRepository accounts,
+    ICooperativeRepository cooperatives,
     ZoneAccessGuard zoneAccess,
-    IStatusCatalog statusCatalog)
+    IStatusCatalog statusCatalog,
+    TimeProvider timeProvider)
 {
     private const int MaxPageSize = 100;
 
@@ -102,7 +105,7 @@ public sealed class HarvestLotRegisterService(
         var ids = pageRows.Select(w => w.Row.Id).ToList();
         var productsOf = (await lots.ProductLinesOfAsync(ids, cancellationToken)).ToLookup(l => l.LotId);
         var planOf = (await harvestPlans.PlansOfLotsAsync(ids, cancellationToken)).ToDictionary(p => p.LotId);
-        var stageOf = withStages ? await StagesAsync(ids, cancellationToken) : new Dictionary<Guid, LotWeighingStage>();
+        var sheetsOf = withStages ? await SheetFactsAsync(ids, cancellationToken) : new Dictionary<Guid, LotSheetFacts>();
         var people = pageRows.Select(w => w.Row.RecordedByAccountId).Distinct().ToList();
         var names = people.Count == 0 ? new Dictionary<Guid, string>() : await accounts.GetDisplayNamesAsync(people, cancellationToken);
         var items = pageRows.Select(w => new HarvestLotRegisterItem(
@@ -111,22 +114,42 @@ public sealed class HarvestLotRegisterService(
             w.Row.CageCount, w.Row.EstimatedKg, w.Row.WeighedKg, w.Row.WeighedAt, w.Figures, w.Row.StatusId, statusCatalog.DisplayNameOf(w.Row.StatusId), w.Row.CloseReason, w.Row.CloseDate,
             planOf.TryGetValue(w.Row.Id, out var plan) ? new HarvestLotPlanRef(plan.PlanId, plan.PlanCode) : null,
             names.GetValueOrDefault(w.Row.RecordedByAccountId),
-            stageOf.TryGetValue(w.Row.Id, out var stage) ? stage : null)).ToList();
+            sheetsOf.TryGetValue(w.Row.Id, out var facts) ? facts.Stage : null,
+            facts?.SheetCount ?? 0, facts?.CompletedSheetCount ?? 0, facts?.AutoCloseHeld ?? false)).ToList();
         return new HarvestLotRegisterPage(items, sums.Count, page, pageSize, totals);
     }
 
-    /// <summary>The stage of the weighing of each lot of the page that has a trader; the cages are read only for those.</summary>
-    private async Task<IReadOnlyDictionary<Guid, LotWeighingStage>> StagesAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken)
+    /// <summary>What the list shows of the sheets of a lot of the page.</summary>
+    private sealed record LotSheetFacts(LotWeighingStage? Stage, int SheetCount, int CompletedSheetCount, bool AutoCloseHeld);
+
+    /// <summary>
+    /// The sheet facts of the lots of the page, read with their sheets in one query and the invoice lines of the sheets of the lots held back in another: the stage of the weighing (<see cref="LotWeighingRounds.LotStage"/>),
+    /// the sheets and the sheets completed and unchanged, and whether the automatic close is held back by kg reserved for a sheet's order (<see cref="HarvestLotAutoCloseRule.Held"/>, the rule of the daily close check).
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, LotSheetFacts>> SheetFactsAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken)
     {
         if (lotIds.Count == 0)
         {
-            return new Dictionary<Guid, LotWeighingStage>();
+            return new Dictionary<Guid, LotSheetFacts>();
         }
 
-        var orders = await lots.OrdersOfAsync(lotIds, cancellationToken);
-        var withTrader = lotIds.Where(id => orders[id].Trader is not null).ToList();
-        var weighed = withTrader.Count == 0 ? [] : await lots.ListForWeighingStageAsync(withTrader, cancellationToken);
-        return weighed.ToDictionary(l => l.Id, l => LotWeighingRounds.Stage(l, [.. l.Cages]));
+        var withSheets = await lots.ListForWeighingStageAsync(lotIds, cancellationToken);
+        var days = (await cooperatives.GetCurrentAsync(cancellationToken))?.DaysBeforeAutoClose;
+        var today = timeProvider.Today();
+        var due = days is { } d ? withSheets.Where(l => l.IsForSale && HarvestLotAutoCloseRule.ClosesAt(HarvestLotAutoCloseRule.ForSaleSince(l), d, today)).ToList() : [];
+        var invoiceLines = due.Count == 0
+            ? []
+            : await lots.SheetInvoiceLinesAsync([.. due.SelectMany(l => l.Sheets).Select(s => s.Id)], cancellationToken);
+
+        var facts = new Dictionary<Guid, LotSheetFacts>();
+        foreach (var lot in withSheets)
+        {
+            var held = days is { } n && due.Contains(lot) && HarvestLotAutoCloseRule.Held(lot, n, today, HarvestLotReserve.ReservedKg(lot, lot.Sheets, null, invoiceLines));
+            facts[lot.Id] = new LotSheetFacts(
+                LotWeighingRounds.LotStage(lot), lot.Sheets.Count, lot.Sheets.Count(s => s.WeighedKg is not null && !LotWeighingSheetBuilder.NeedsCompleting(lot, s)), held);
+        }
+
+        return facts;
     }
 
     /// <summary>The ledger rows of one lot, oldest first: the harvest at its weighed kg, the sales (with the order of their invoice) and disposals, the sales returns, what the close took off, and the reversals that undid any of them.</summary>

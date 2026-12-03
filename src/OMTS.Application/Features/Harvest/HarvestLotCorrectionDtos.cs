@@ -40,6 +40,7 @@ public sealed record RemoveHarvestLotRequest(string? Reason, string? RowVersion)
 /// <param name="WithdrawnAt">The withdrawal time, only while the lot is Withdrawn; the reason stays internal (BR-TRACE-06).</param>
 /// <param name="HarvestPlanCode">The harvest plan (KHT) the lot was recorded from, or null.</param>
 /// <param name="Suggested">The lot comes from a plan serving the order asked for (<c>salesOrderId</c>): the lots are listed with these first.</param>
+/// <param name="FreeKg">The kg a sale that names no weighing sheet may take: the remaining kg less the kg reserved for the orders of the lot's sheets (never below 0).</param>
 public sealed record HarvestLotForSale(
     Guid Id,
     string LotCode,
@@ -56,12 +57,14 @@ public sealed record HarvestLotForSale(
     DateTimeOffset? WithdrawnAt,
     IReadOnlyList<HarvestLotProductStock> Products,
     string? HarvestPlanCode = null,
-    bool Suggested = false);
+    bool Suggested = false,
+    decimal FreeKg = 0m);
 
 /// <summary>The lots for sale in the zones of the caller.</summary>
 /// <param name="Message">MSG-GEN-10 when there is none, else null.</param>
 /// <param name="MessageCode">The code of <paramref name="Message"/>.</param>
-public sealed record HarvestLotsForSale(IReadOnlyList<HarvestLotForSale> Lots, string? Message, string? MessageCode);
+/// <param name="OrderSheets">With <c>salesOrderId</c>: every weighing sheet of that order in the zones the caller can access (also on lots no longer for sale), by lot code and sheet number; empty without it.</param>
+public sealed record HarvestLotsForSale(IReadOnlyList<HarvestLotForSale> Lots, string? Message, string? MessageCode, IReadOnlyList<OrderSheetView> OrderSheets);
 
 /// <summary>The open harvest lots of the operations dashboard (FARM-06, BR-FARM-10): worked out when asked, never stored.</summary>
 /// <param name="ZoneId">The zone chosen, or null for every zone.</param>

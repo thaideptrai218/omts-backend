@@ -104,21 +104,18 @@ public class HarvestLotCageWeighingTests
     }
 
     [Fact]
-    public async Task A_cage_over_the_count_of_the_harvest_is_weighed_only_when_asked_for_by_its_number()
+    public async Task A_sheet_takes_more_cages_than_the_lot_counted_at_the_harvest_and_the_lot_only_counts_them()
     {
         using var lot = await OneLineLotAsync();
         await AddCageAsync(lot.Owner, lot.LotId, 48.5m);
         await AddCageAsync(lot.Owner, lot.LotId, 49m);
         await AddCageAsync(lot.Owner, lot.LotId, 51.25m);
 
-        var refused = await (await lot.Owner.PostCageAsync(lot.LotId.ToString(), null, 50m)).ReadAsync(HttpStatusCode.BadRequest);
-
-        Assert.Equal(("MSG-GEN-01", "Cages"), (refused.Text("code"), refused.Text("field")));
-        Assert.Equal([1, 2, 3], Numbers(await SheetAsync(lot.Owner, lot.LotId)));
-
-        // Owner decision of 02/12/2026: one more cage than counted is weighed and completed.
-        var extra = await (await lot.Owner.PostCageAsync(lot.LotId.ToString(), null, 50m, number: 4)).ReadAsync(HttpStatusCode.OK);
+        // Owner decision of 02/12/2026 kept as counts: a sheet has no quota, so a fourth cage takes the next number.
+        var extra = await (await lot.Owner.PostCageAsync(lot.LotId.ToString(), null, 50m)).ReadAsync(HttpStatusCode.OK);
         Assert.Equal([1, 2, 3, 4], Numbers(extra));
+        var summary = await lot.Owner.GetFromJsonAsync<JsonElement>($"/api/harvest-lots/{lot.LotId}/sheets");
+        Assert.Equal((3, 4, 1), (summary.GetProperty("harvestedCages").GetInt32(), summary.GetProperty("weighedCages").GetInt32(), summary.GetProperty("cagesDifference").GetInt32()));
         Assert.Equal(198.75m, (await (await CompleteAsync(lot.Owner, lot.LotId)).ReadAsync(HttpStatusCode.OK)).GetProperty("lot").Kg("weighedKg"));
     }
 

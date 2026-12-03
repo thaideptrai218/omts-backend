@@ -31,8 +31,14 @@ public enum SalesInvoiceRestPayment
 /// <param name="UnitId">The unit of the line and of its price; the kg unit of the product when left out.</param>
 /// <param name="Quantity">The quantity in the unit; required for a unit other than kg.</param>
 /// <param name="VatRateId">The output VAT rate of the line, an active rate of the VAT list (400 MSG-GEN-01 on <c>Line n VAT rate</c> otherwise). Left out: the rate the saved line already has, else the rate of the order line it delivers, else the sales VAT rate of the product. The price is without VAT.</param>
+/// <param name="WeighingSheetId">
+/// The weighing sheet of <paramref name="HarvestLotId"/> whose kg the line sells; null sells free stock. The sheet must be for the order of the invoice, completed, unchanged since and agreed by its trader, and on no other invoice
+/// that stands; <paramref name="Kg"/> must equal the kg of the sheet for the product, and the quantity of a line in another unit than kg is worked out from it (the quantity sent is ignored). On an edit, a line that names no sheet
+/// and has the same lot, product and kg as a saved line that has one keeps that sheet.
+/// </param>
 public sealed record SalesInvoiceLineEntry(
-    Guid? ProductId, Guid? HarvestLotId, decimal? Kg, decimal? UnitPrice = null, bool PriceDecidedByOwner = false, Guid? SalesOrderLineId = null, Guid? UnitId = null, decimal? Quantity = null, Guid? VatRateId = null);
+    Guid? ProductId, Guid? HarvestLotId, decimal? Kg, decimal? UnitPrice = null, bool PriceDecidedByOwner = false, Guid? SalesOrderLineId = null, Guid? UnitId = null, decimal? Quantity = null, Guid? VatRateId = null,
+    Guid? WeighingSheetId = null);
 
 /// <summary>The payment taken at the port (SALE-05.6 to SALE-05.8).</summary>
 /// <param name="CashAmount">The cash the trader hands over, 0 for none.</param>
@@ -94,10 +100,11 @@ public sealed record SalesInvoiceCustomerView(Guid Id, string Name, string? Phon
 
 /// <param name="Unit">The unit of the line (the kg unit for a line of kg); <paramref name="Quantity"/> and <paramref name="UnitPrice"/> are in it.</param>
 /// <param name="SalesOrderLineId">The order line the line delivers; null outside an order.</param>
+/// <param name="WeighingSheetId">The weighing sheet whose kg the line sells; null for free stock and for a line made before sheets that matched no sheet.</param>
 public sealed record SalesInvoiceLineView(
     Guid Id, int LineNumber, Guid ProductId, string ProductName, Guid HarvestLotId, string LotCode, decimal Kg, decimal UnitPrice, decimal ListPrice, SalesPriceSource PriceSource,
     decimal Amount, bool SoldWholeLot, SalesInvoiceUnitView Unit, decimal Quantity, Guid? SalesOrderLineId, decimal? SizeMinCm = null, decimal? SizeMaxCm = null, DateOnly? HarvestDate = null,
-    Guid? VatRateId = null, string? VatRateName = null, decimal? VatPercent = null, decimal VatAmount = 0m);
+    Guid? VatRateId = null, string? VatRateName = null, decimal? VatPercent = null, decimal VatAmount = 0m, Guid? WeighingSheetId = null, string? WeighingSheetCode = null);
 
 public sealed record SalesInvoiceUnitView(Guid Id, string Code, string Name, decimal Factor);
 

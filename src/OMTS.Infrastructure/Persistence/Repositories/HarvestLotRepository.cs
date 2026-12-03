@@ -7,6 +7,7 @@ using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.Traceability.Publishing;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Entities.Sales;
 
 namespace OMTS.Infrastructure.Persistence.Repositories;
 
@@ -17,6 +18,12 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
 
     public Task<HarvestLot?> GetAsync(Guid lotId, CancellationToken cancellationToken) =>
         WithAll(db.HarvestLots.AsNoTracking()).FirstOrDefaultAsync(l => l.Id == lotId, cancellationToken);
+
+    public Task<HarvestLot?> GetForEditBySheetAsync(Guid sheetId, CancellationToken cancellationToken) =>
+        WithAll(db.HarvestLots).FirstOrDefaultAsync(l => l.Sheets.Any(s => s.Id == sheetId), cancellationToken);
+
+    public Task<HarvestLot?> GetBySheetAsync(Guid sheetId, CancellationToken cancellationToken) =>
+        WithAll(db.HarvestLots.AsNoTracking()).FirstOrDefaultAsync(l => l.Sheets.Any(s => s.Id == sheetId), cancellationToken);
 
     public Task<HarvestLot?> GetHeaderAsync(Guid lotId, CancellationToken cancellationToken) =>
         db.HarvestLots.AsNoTracking().Include(l => l.Raft).ThenInclude(r => r.Zone).FirstOrDefaultAsync(l => l.Id == lotId, cancellationToken);
@@ -229,9 +236,10 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
         db.HarvestLotPhotos.RemoveRange(lot.Photos);
         db.HarvestLotProductLines.RemoveRange(lot.ProductLines);
         db.HarvestRecordEmployees.RemoveRange(lot.Crew);
-        db.HarvestLotCages.RemoveRange(lot.Cages);
-        db.HarvestLotTraderCages.RemoveRange(lot.TraderCages);
-        db.HarvestLotCageDisputes.RemoveRange(lot.CageDisputes);
+        db.HarvestLotCages.RemoveRange(lot.Sheets.SelectMany(s => s.Cages));
+        db.HarvestLotTraderCages.RemoveRange(lot.Sheets.SelectMany(s => s.TraderCages));
+        db.HarvestLotCageDisputes.RemoveRange(lot.Sheets.SelectMany(s => s.CageDisputes));
+        db.HarvestLotWeighingSheets.RemoveRange(lot.Sheets);
         db.HarvestLots.Remove(lot);
     }
 
@@ -246,6 +254,10 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
     public void AddPhoto(HarvestLotPhoto photo) => db.HarvestLotPhotos.Add(photo);
 
     public void RemovePhoto(HarvestLotPhoto photo) => db.HarvestLotPhotos.Remove(photo);
+
+    public void AddSheet(HarvestLotWeighingSheet sheet) => db.HarvestLotWeighingSheets.Add(sheet);
+
+    public void RemoveSheet(HarvestLotWeighingSheet sheet) => db.HarvestLotWeighingSheets.Remove(sheet);
 
     public void AddCage(HarvestLotCage cage) => db.HarvestLotCages.Add(cage);
 
@@ -291,26 +303,97 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
         });
     }
 
+    public async Task<IReadOnlyList<HarvestLotCage>> CagesOfAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken) =>
+        await db.HarvestLotCages.AsNoTracking().Where(c => lotIds.Contains(c.LotId)).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<HarvestLot>> ListForWeighingStageAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken) =>
         await db.HarvestLots.AsNoTracking()
             .Where(l => lotIds.Contains(l.Id))
             .Include(l => l.ProductLines)
-            .Include(l => l.Cages)
-            .Include(l => l.CageDisputes)
+            .Include(l => l.Sheets).ThenInclude(s => s.Cages)
+            .Include(l => l.Sheets).ThenInclude(s => s.CageDisputes)
+            .Include(l => l.Sheets).ThenInclude(s => s.SalesOrder).ThenInclude(o => o!.Customer)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<HarvestLot>> ListOfTraderAsync(Guid traderAccountId, CancellationToken cancellationToken) =>
-        await db.HarvestLots.AsNoTracking()
-            .Where(l => l.HarvestPlanLineId != null
-                && l.HarvestPlanLine!.Plan.Orders.Any(o => o.Order.StatusId != StatusIds.SalesOrder.Cancelled && o.Order.Customer != null && o.Order.Customer.AccountId == traderAccountId)
-                && !l.HarvestPlanLine!.Plan.Orders.Any(o => o.Order.StatusId != StatusIds.SalesOrder.Cancelled && o.Order.Customer != null
-                    && o.Order.Customer.AccountId != null && o.Order.Customer.AccountId != traderAccountId))
-            .Include(l => l.ProductLines).ThenInclude(p => p.Product)
-            .Include(l => l.Cages)
-            .Include(l => l.TraderCages)
-            .Include(l => l.CageDisputes)
-            .OrderByDescending(l => l.HarvestedAt)
+    public async Task<IReadOnlyList<HarvestLotWeighingSheet>> SheetsOfLotsAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken)
+    {
+        var ids = lotIds.Distinct().ToList();
+        return ids.Count == 0
+            ? []
+            : await db.HarvestLotWeighingSheets.AsNoTracking()
+                .Where(s => ids.Contains(s.LotId))
+                .Include(s => s.Cages)
+                .Include(s => s.SalesOrder).ThenInclude(o => o!.Customer)
+                .AsSplitQuery()
+                .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlySet<Guid>> InvoicedSheetIdsAsync(IReadOnlyCollection<Guid> sheetIds, CancellationToken cancellationToken)
+    {
+        var ids = sheetIds.Distinct().ToList();
+        return ids.Count == 0
+            ? new HashSet<Guid>()
+            : (await db.SalesInvoiceLines.AsNoTracking()
+                .Where(l => l.WeighingSheetId != null && ids.Contains(l.WeighingSheetId.Value) && l.Invoice.StatusId != StatusIds.SalesInvoice.Cancelled)
+                .Select(l => l.WeighingSheetId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken)).ToHashSet();
+    }
+
+    public async Task<IReadOnlyList<SheetInvoiceLine>> SheetInvoiceLinesAsync(IReadOnlyCollection<Guid> sheetIds, CancellationToken cancellationToken)
+    {
+        var ids = sheetIds.Distinct().ToList();
+        return ids.Count == 0
+            ? []
+            : await db.SalesInvoiceLines.AsNoTracking()
+                .Where(l => l.WeighingSheetId != null && ids.Contains(l.WeighingSheetId.Value) && l.Invoice.StatusId != StatusIds.SalesInvoice.Cancelled)
+                .Select(l => new SheetInvoiceLine(l.WeighingSheetId!.Value, l.ProductId, l.Kg, l.InvoiceId, l.Invoice.Code))
+                .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<HarvestLotWeighingSheet>> SheetsOfOrdersAsync(IReadOnlyCollection<Guid>? orderIds, IReadOnlyCollection<Guid>? planIds, CancellationToken cancellationToken)
+    {
+        var orders = orderIds?.Distinct().ToList();
+        var plans = planIds?.Distinct().ToList();
+        return await db.HarvestLotWeighingSheets.AsNoTracking()
+            .Where(s => s.SalesOrderId != null
+                && (orders == null || orders.Contains(s.SalesOrderId.Value))
+                && (plans == null || (s.Lot.HarvestPlanLine != null && plans.Contains(s.Lot.HarvestPlanLine.PlanId))))
+            .Include(s => s.Lot).ThenInclude(l => l.Raft).ThenInclude(r => r.Zone)
+            .Include(s => s.Lot).ThenInclude(l => l.ProductLines).ThenInclude(p => p.Product)
+            .Include(s => s.Lot).ThenInclude(l => l.HarvestPlanLine)
+            .Include(s => s.Cages)
+            .Include(s => s.CageDisputes)
+            .Include(s => s.SalesOrder).ThenInclude(o => o!.Customer)
+            .Include(s => s.SalesOrder).ThenInclude(o => o!.Lines)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<HarvestLotWeighingSheet>> SheetsOfOrderForEditAsync(Guid orderId, Guid? planId, CancellationToken cancellationToken) =>
+        await db.HarvestLotWeighingSheets
+            .Where(s => s.SalesOrderId == orderId && (planId == null || (s.Lot.HarvestPlanLineId != null && s.Lot.HarvestPlanLine!.PlanId == planId)))
+            .Include(s => s.Lot).ThenInclude(l => l.Raft)
+            .Include(s => s.Cages)
+            .Include(s => s.TraderCages)
+            .Include(s => s.CageDisputes)
+            .Include(s => s.SalesOrder).ThenInclude(o => o!.Customer)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+
+    public Task<SalesOrder?> FindOrderForSheetAsync(Guid orderId, CancellationToken cancellationToken) =>
+        db.SalesOrders.Include(o => o.Customer).Include(o => o.PurchaseRequest).Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+
+    public async Task<IReadOnlyList<HarvestLotWeighingSheet>> ListSheetsOfTraderAsync(Guid traderAccountId, CancellationToken cancellationToken) =>
+        await db.HarvestLotWeighingSheets.AsNoTracking()
+            .Where(s => s.SalesOrder != null && s.SalesOrder.Customer != null && s.SalesOrder.Customer.AccountId == traderAccountId)
+            .Include(s => s.Lot).ThenInclude(l => l.ProductLines).ThenInclude(p => p.Product)
+            .Include(s => s.Cages)
+            .Include(s => s.TraderCages)
+            .Include(s => s.CageDisputes)
+            .Include(s => s.SalesOrder).ThenInclude(o => o!.Customer)
+            .OrderByDescending(s => s.Lot.HarvestedAt).ThenBy(s => s.Lot.LotCode).ThenBy(s => s.Number)
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
@@ -323,9 +406,12 @@ internal sealed partial class HarvestLotRepository(OmtsDbContext db) : IHarvestL
             .Include(l => l.Crew).ThenInclude(c => c.Employee)
             .Include(l => l.Cycle)
             .Include(l => l.ProductLines).ThenInclude(p => p.Product)
-            .Include(l => l.Cages)
-            .Include(l => l.TraderCages)
-            .Include(l => l.CageDisputes)
+            .Include(l => l.Sheets).ThenInclude(s => s.Cages)
+            .Include(l => l.Sheets).ThenInclude(s => s.TraderCages)
+            .Include(l => l.Sheets).ThenInclude(s => s.CageDisputes)
+            .Include(l => l.Sheets).ThenInclude(s => s.SalesOrder).ThenInclude(o => o!.Customer)
+            .Include(l => l.Sheets).ThenInclude(s => s.SalesOrder).ThenInclude(o => o!.PurchaseRequest)
+            .Include(l => l.Sheets).ThenInclude(s => s.SalesOrder).ThenInclude(o => o!.Lines)
             .Include(l => l.Raft).ThenInclude(r => r.Zone)
             .AsSplitQuery();
 }

@@ -60,6 +60,8 @@ internal sealed class SalesInvoiceLineConfiguration : IEntityTypeConfiguration<S
         builder.HasOne(x => x.HarvestLot).WithMany().HasForeignKey(x => x.HarvestLotId);
         builder.HasOne(x => x.SalesOrderLine).WithMany().HasForeignKey(x => x.SalesOrderLineId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.SalesOrderLineId);
+        builder.HasOne(x => x.WeighingSheet).WithMany().HasForeignKey(x => x.WeighingSheetId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.WeighingSheetId);
         builder.Property(x => x.UnitCode).HasMaxLength(Lengths.Code);
         builder.Property(x => x.UnitName).HasMaxLength(Lengths.Name);
         builder.Property(x => x.Factor).HasPrecision(18, 3);

@@ -114,6 +114,7 @@ public sealed class SalesInvoiceEditWriter(
             var edited = lines[i];
             line.ProductId = edited.Entry.ProductId;
             line.HarvestLotId = edited.Entry.LotId;
+            line.WeighingSheetId = edited.Entry.SheetId;
             line.SalesOrderLineId = edited.Resolved.OrderLine?.Id;
             line.UnitId = edited.Resolved.Unit.UnitId;
             line.UnitCode = edited.Resolved.Unit.Code;
@@ -161,7 +162,7 @@ public sealed class SalesInvoiceEditWriter(
         invoice.Total,
         Lines = lines.OrderBy(l => l.LineNumber).Select(l => new
         {
-            l.LineNumber, l.ProductId, l.HarvestLotId, l.SalesOrderLineId, l.UnitId, l.Quantity, l.Kg, l.UnitPrice, l.ListPrice, l.PriceSource, l.Amount, l.VatRateName, l.VatPercent, l.VatAmount, l.SoldWholeLot,
+            l.LineNumber, l.ProductId, l.HarvestLotId, l.WeighingSheetId, l.SalesOrderLineId, l.UnitId, l.Quantity, l.Kg, l.UnitPrice, l.ListPrice, l.PriceSource, l.Amount, l.VatRateName, l.VatPercent, l.VatAmount, l.SoldWholeLot,
         }).ToList(),
     };
 }

@@ -116,12 +116,17 @@ public sealed class HarvestLotProductLineService(
 
     /// <summary>
     /// The weighing of a lot with lines: the weighed kg of each line, and the Harvest rows of the ledger at those kg. A lot weighed before has its Harvest rows undone first, and only those: the Sale, Disposal and
-    /// LotClose rows of the lot stay.
+    /// LotClose rows of the lot stay. A weighing that leaves the kg of every line as they were (another sheet completed again at the same kg) writes nothing, so the stock moves only by what changed.
     /// </summary>
     internal async Task WeighAsync(HarvestLot lot, string raftCode, IReadOnlyDictionary<int, decimal> weighedKgByLine, CancellationToken cancellationToken)
     {
         if (lot.WeighedKg is not null)
         {
+            if (lot.ProductLines.All(l => l.WeighedKg == weighedKgByLine[l.LineNumber]))
+            {
+                return;
+            }
+
             await ledger.ReverseAsync(lot.Id, ProductStockMovementKind.Harvest, cancellationToken);
         }
 

@@ -62,6 +62,13 @@ public sealed class PendingSaleCompletion(
             throw new PendingSaleNotSavableException($"harvest lot {missing} no longer exists.");
         }
 
+        // A weighing sheet that another invoice took while the transfer was awaited is not sold twice: the transfer is kept without a customer, as for a lot that no longer exists.
+        var sheetIds = entries.Lines.Select(l => l.SheetId).OfType<Guid>().Distinct().ToList();
+        if (sheetIds.Count > 0 && (await lots.SheetInvoiceLinesAsync(sheetIds, cancellationToken)).FirstOrDefault() is { } taken)
+        {
+            throw new PendingSaleNotSavableException($"a weighing sheet of the sale is already on invoice {taken.InvoiceCode}.");
+        }
+
         var lineLots = entries.LotIds.Select(id => byId[id]).ToList();
         // A parallel close or sale of one of these lots makes one of the two saves fail, as at the port.
         lineLots.ForEach(unitOfWork.MarkChanged);

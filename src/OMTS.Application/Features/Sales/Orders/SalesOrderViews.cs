@@ -2,6 +2,8 @@ using OMTS.Application.Common;
 using OMTS.Application.Common.Concurrency;
 using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Interfaces.Persistence;
+using OMTS.Application.Features.Authorization;
+using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.WaterQuality.Dtos;
@@ -22,6 +24,8 @@ public sealed class SalesOrderViews(
     SalesOrderProgress progress,
     IProductRepository products,
     ICooperativeRepository cooperatives,
+    OrderSheetReader orderSheets,
+    ZoneAccessGuard zoneAccess,
     TimeProvider timeProvider)
 {
     /// <summary>An advance counts as money of the customer once it is Completed or Awaiting confirmation; one waiting for its transfer or cancelled counts nowhere.</summary>
@@ -33,6 +37,9 @@ public sealed class SalesOrderViews(
 
     public async Task<SalesOrderView> ViewAsync(SalesOrder order, CancellationToken cancellationToken)
     {
+        // The weighing sheets of the order, in the zones the caller may view harvests of.
+        var harvestZones = await zoneAccess.PermittedZonesAsync(PermissionFunctions.Harvests, PermissionAction.View, cancellationToken);
+        var sheets = (await orderSheets.ReadAsync([order.Id], null, cancellationToken)).Select(e => e.View).Where(v => harvestZones.Allows(v.ZoneId)).ToList();
         var advances = await orders.AdvancesOfAsync(order.Id, cancellationToken);
         var delivered = await progress.DeliveredByLineAsync([order.Id], cancellationToken);
         var orderInvoices = await orders.InvoicesOfAsync(order.Id, cancellationToken);
@@ -67,7 +74,7 @@ public sealed class SalesOrderViews(
             returned.Select(r => new SalesOrderReturnView(r.Id, r.Code, r.StatusId)).ToList(),
             order.PurchaseRequest is { } r ? new SalesOrderRequestView(r.Id, r.SentAt, r.StatusId, statusCatalog.DisplayNameOf(r.StatusId)) : null,
             SalesOrderRules.AllowedActions(order.StatusId, caller, hasLiveInvoice, order.CustomerId is not null),
-            order.CreatedAt, order.CompletedAt, order.CompletedManually, order.CancelledAt, order.CancelReason, RowVersionGuard.Encode(order.RowVersion), order.VatTotal);
+            order.CreatedAt, order.CompletedAt, order.CompletedManually, order.CancelledAt, order.CancelReason, RowVersionGuard.Encode(order.RowVersion), order.VatTotal, sheets);
     }
 
     public async Task<IReadOnlyList<SalesOrderListItem>> ListItemsAsync(IReadOnlyList<SalesOrderRow> rows, CancellationToken cancellationToken)

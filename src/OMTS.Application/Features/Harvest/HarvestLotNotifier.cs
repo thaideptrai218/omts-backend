@@ -1,3 +1,4 @@
+using System.Globalization;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Features.Notifications;
@@ -16,6 +17,8 @@ public sealed class HarvestLotNotifier(IZoneRecipientQuery recipients, OwnerActo
     private const string LotRecordedTitle = "New harvest lot";
     private const string CloseReminderTitle = "Reminder to close a cultivation cycle";
     private const string AutoCloseWarningTitle = "Harvest lot closing automatically";
+    private const string AutoCloseHeldTitle = "Lô chưa tự đóng vì còn kg giữ cho đơn";
+    private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
     /// <summary>MSG-HARVEST-01 to the Cooperative Owners (BF-03 step 7); not on a correction. <paramref name="planCode"/> is the harvest plan the lot was recorded from, named in the text.</summary>
     public async Task LotRecordedAsync(HarvestLot lot, Raft raft, Guid recorder, CancellationToken cancellationToken, string? planCode = null)
@@ -51,6 +54,25 @@ public sealed class HarvestLotNotifier(IZoneRecipientQuery recipients, OwnerActo
                 UserMessages.HarvestLotAutoCloseWarning(lot.LotCode, raft.Code, closeDate),
                 new RelatedRecord(RelatedRecordTypes.HarvestLot, lot.Id, lot.LotCode)),
             cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// To the Cooperative Owners: the lot is due to close automatically but kg are still reserved for the order of a sheet, so it stays open until they are sold or the Owner closes it by hand. A ready Vietnamese sentence,
+    /// as the other notices of weighing sheets, since the SRS has no code for it. The check has no actor, so nobody is left out. False when there is nobody to tell.
+    /// </summary>
+    public async Task<bool> AutoCloseHeldAsync(HarvestLot lot, Raft raft, decimal reservedKg, CancellationToken cancellationToken)
+    {
+        var told = await recipients.GetCooperativeOwnersAsync(cancellationToken);
+        if (told.Count == 0)
+        {
+            return false;
+        }
+
+        var text = $"Lô {lot.LotCode} (bè {raft.Code}) đã đến hạn tự động đóng nhưng còn {reservedKg.ToString("#,##0.###", Vietnamese)} kg đang giữ cho đơn hàng chưa lập hóa đơn nên chưa đóng. "
+            + "Hãy lập hóa đơn cho đơn đó, hoặc tự đóng lô nếu không bán nữa.";
+        await notifications.NotifyAsync(
+            told, NotificationTypes.HarvestLotAutoCloseWarning, AutoCloseHeldTitle, text, RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, lot.Id);
         return true;
     }
 

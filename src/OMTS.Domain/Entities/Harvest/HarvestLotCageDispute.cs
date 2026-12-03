@@ -12,10 +12,14 @@ public class HarvestLotCageDispute : Entity
     public Guid LotId { get; set; }
     public HarvestLot Lot { get; set; } = null!;
 
-    /// <summary>The report on the lot this row belongs to: 1 for the first, then 2, 3 … after each weighing sent again.</summary>
+    /// <summary>The weighing sheet the report is on; the cage number is a number of that sheet.</summary>
+    public Guid SheetId { get; set; }
+    public HarvestLotWeighingSheet Sheet { get; set; } = null!;
+
+    /// <summary>The report on the sheet this row belongs to: 1 for the first, then 2, 3 … after each weighing sent again.</summary>
     public int Round { get; set; }
 
-    /// <summary>The cage reported, by its number on the weighing sheet: one the cooperative weighed, or left out.</summary>
+    /// <summary>The cage reported, by its number on the weighing sheet: one the cooperative weighed, or one it has not weighed that the trader did.</summary>
     public int CageNumber { get; set; }
 
     /// <summary>The cooperative's kg of the cage when the trader reported it; 0 for a cage the cooperative had not weighed (a weighed cage is always above 0).</summary>

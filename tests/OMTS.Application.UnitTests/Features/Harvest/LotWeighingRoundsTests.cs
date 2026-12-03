@@ -43,42 +43,57 @@ public class LotWeighingRoundsTests
         Assert.Null(LotWeighingRounds.AnswerTo(Reported(41m), 40m, new string('a', LotWeighingRounds.MaxNoteLength + 1)));
 
     [Theory]
-    [InlineData(1, true)] // weighed
-    [InlineData(2, true)] // counted at the harvest, left out by the cooperative
-    [InlineData(3, true)] // over the count, weighed by the trader
-    [InlineData(5, true)] // over the count, weighed by the cooperative
+    [InlineData(1, true)] // weighed by the cooperative
+    [InlineData(3, true)] // weighed only by the trader
+    [InlineData(5, true)] // another cage of the cooperative
     [InlineData(4, false)]
     [InlineData(0, false)]
     public void A_cage_of_the_sheet_may_be_reported(int number, bool allowed)
     {
-        var lot = new HarvestLot { CageCount = 2 };
-        lot.Cages.Add(new HarvestLotCage { Number = 1, Kg = 41m });
-        lot.Cages.Add(new HarvestLotCage { Number = 5, Kg = 42m });
-        lot.TraderCages.Add(new HarvestLotTraderCage { Number = 3, Kg = 40m });
-        Assert.Equal(allowed, LotWeighingRounds.MayReport(lot, number));
+        var sheet = new HarvestLotWeighingSheet();
+        sheet.Cages.Add(new HarvestLotCage { Number = 1, Kg = 41m });
+        sheet.Cages.Add(new HarvestLotCage { Number = 5, Kg = 42m });
+        sheet.TraderCages.Add(new HarvestLotTraderCage { Number = 3, Kg = 40m });
+        Assert.Equal(allowed, LotWeighingRounds.MayReport(sheet, number));
+    }
+
+    [Fact]
+    public void The_rounds_of_two_sheets_are_counted_apart()
+    {
+        var lot = new HarvestLot { LotCode = "TH-1" };
+        var (first, second) = (LotSheetFactory.Next(lot, null), LotSheetFactory.Next(lot, null));
+        first.CageDisputes.Add(new HarvestLotCageDispute { Round = 1, CageNumber = 1 });
+        first.CageDisputes.Add(new HarvestLotCageDispute { Round = 2, CageNumber = 1 });
+
+        Assert.Equal(2, LotWeighingRounds.Latest(first)[0].Round);
+        Assert.Empty(LotWeighingRounds.Latest(second));
+        Assert.Single(LotWeighingRounds.Open(first));
+        Assert.Empty(LotWeighingRounds.Open(second));
     }
 
     [Theory]
     [InlineData(new[] { 1, 2, 3 }, "")]
-    [InlineData(new[] { 1, 3 }, " (thiếu 1 lồng: 2 so với lúc thu)")]
-    [InlineData(new[] { 1, 2, 3, 5, 4 }, " (thừa 2 lồng: 4, 5 so với lúc thu)")]
-    [InlineData(new[] { 1, 4 }, " (thiếu 2 lồng: 2, 3; thừa 1 lồng: 4 so với lúc thu)")]
-    public void The_notice_to_the_trader_names_the_cages_left_out_and_over_the_count(int[] numbers, string text)
+    [InlineData(new[] { 1, 3 }, " (thiếu 1 lồng so với lúc thu)")]
+    [InlineData(new[] { 1, 2, 3, 5, 4 }, " (thừa 2 lồng so với lúc thu)")]
+    public void The_notice_to_the_trader_of_a_lot_with_one_sheet_says_how_many_cages_are_left_out_or_over_the_count(int[] numbers, string text)
     {
-        var lot = new HarvestLot { CageCount = 3 };
+        var lot = new HarvestLot { LotCode = "TH-1", CageCount = 3 };
+        var sheet = LotSheetFactory.Next(lot, null);
         foreach (var number in numbers)
         {
-            lot.Cages.Add(new HarvestLotCage { Number = number, Kg = 40m });
+            sheet.Cages.Add(new HarvestLotCage { Number = number, Kg = 40m });
         }
 
         Assert.Equal(text, HarvestWeighingNotifier.DifferenceText(lot));
     }
 
     [Fact]
-    public void The_notice_names_the_first_cages_of_a_long_list()
+    public void The_notice_of_a_lot_with_several_sheets_names_no_difference_as_the_other_cages_are_other_traders()
     {
-        var lot = new HarvestLot { CageCount = 30 };
-        lot.Cages.Add(new HarvestLotCage { Number = 1, Kg = 40m });
-        Assert.Equal(" (thiếu 29 lồng: 2, 3, 4, 5, 6, 7, 8, 9, 10, 11… so với lúc thu)", HarvestWeighingNotifier.DifferenceText(lot));
+        var lot = new HarvestLot { LotCode = "TH-1", CageCount = 30 };
+        LotSheetFactory.Next(lot, null).Cages.Add(new HarvestLotCage { Number = 1, Kg = 40m });
+        LotSheetFactory.Next(lot, null);
+
+        Assert.Equal(string.Empty, HarvestWeighingNotifier.DifferenceText(lot));
     }
 }

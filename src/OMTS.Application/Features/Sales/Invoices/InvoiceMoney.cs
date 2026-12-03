@@ -23,6 +23,21 @@ public static class InvoiceMoney
     public static decimal LineAmount(decimal kg, decimal unitPrice) => PurchaseMoney.RoundHalfUp(kg * unitPrice);
 
     /// <summary>
+    /// The quantity of a line in a unit other than kg whose kg are fixed (a line from a weighing sheet): the kg over the kg one unit holds, to 3 decimals, so a Lồng or Thùng line is paid by what was weighed (owner decision of
+    /// 03/12/2026). Null when the factor is not above 0 or the quantity does not fit a quantity.
+    /// </summary>
+    public static decimal? QuantityOfKg(decimal kg, decimal factor)
+    {
+        if (factor <= 0m)
+        {
+            return null;
+        }
+
+        var quantity = decimal.Round(kg / factor, 3, MidpointRounding.AwayFromZero);
+        return IsKg(quantity) ? quantity : null;
+    }
+
+    /// <summary>
     /// The price of one kg of a line, for the stock ledger and the figures per kg: the price of the line when it is counted in kg, else its amount over the kg weighed, rounded half up to the dong.
     /// </summary>
     public static decimal PricePerKg(decimal kg, decimal quantity, decimal unitPrice, decimal amount) =>

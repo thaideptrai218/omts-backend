@@ -113,13 +113,11 @@ public class TraderWeighingSqlServerTests
             (await lot.WeighCageAsync(number, kg)).EnsureSuccessStatusCode();
         }
 
-        // With every slot weighed a cage over the count is taken only by its number.
-        var full = await (await lot.Owner.PostAsJsonAsync($"/api/harvest-lots/{lot.LotId}/cages", new { kg = 40m })).ReadAsync(HttpStatusCode.BadRequest);
-        Assert.Equal("Cages", full.Text("field"));
+        // The trader weighs a cage over the count by its number.
         (await lot.Trader.PostAsJsonAsync(lot.Mine("cages"), new { kg = 40m, number = 4 })).EnsureSuccessStatusCode();
         (await lot.SendAsync()).EnsureSuccessStatusCode();
         var notice = await host.QueryAsync(db => db.Notifications.OrderByDescending(n => n.CreatedAt).FirstAsync(n => n.RelatedRecordId == lot.LotId));
-        Assert.Contains("thừa 1 lồng: 3 so với lúc thu", notice.Body!, StringComparison.Ordinal);
+        Assert.Contains("thừa 1 lồng so với lúc thu", notice.Body!, StringComparison.Ordinal);
 
         // The trader reports a cage over the count the cooperative weighed, and one only the trader weighed.
         (await lot.ReportAsync(new { number = 3, kg = 30m }, new { number = 4, kg = 40m })).EnsureSuccessStatusCode();

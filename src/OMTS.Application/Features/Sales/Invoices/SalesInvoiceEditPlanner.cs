@@ -35,8 +35,7 @@ public sealed class SalesInvoiceEditPlanner(
     ISalesOrderRepository orders,
     IHarvestLotRepository lots,
     HarvestLotStatusService lotStatuses,
-    HarvestLotAgreementGuard agreements,
-    ProductLotStockGuard lotStock,
+    SalesInvoiceSheetGuard sheetGuard,
     IVatRateRepository vatRates,
     CustomerDebtReader debts)
 {
@@ -56,6 +55,7 @@ public sealed class SalesInvoiceEditPlanner(
         }
 
         var order = invoice.SalesOrderId is { } orderId ? await orders.GetForEditAsync(orderId, cancellationToken) : null;
+        entries = entries with { Lines = KeepSheets(entries.Lines, invoice.Lines) };
         var lines = await PlanLinesAsync(invoice, order, entries, cancellationToken);
         if (!lines.IsSuccess)
         {
@@ -109,6 +109,26 @@ public sealed class SalesInvoiceEditPlanner(
             code, subtotal, vatTotal, discount, otherCharges, total, note, edited, debtsAfter, trim, order);
     }
 
+    /// <summary>
+    /// A line that names no sheet but is the same lot, product and kg as a saved line that has one keeps that sheet, so a client that does not know sheets (and an invoice made before them, which the migration linked)
+    /// does not free the sheet by editing something else. Each saved line is kept by at most one line.
+    /// </summary>
+    internal static IReadOnlyList<SalesInvoiceLineEntries> KeepSheets(IReadOnlyList<SalesInvoiceLineEntries> entered, IEnumerable<SalesInvoiceLine> saved)
+    {
+        var linked = saved.Where(l => l.WeighingSheetId is not null).ToList();
+        var named = entered.Where(l => l.SheetId is not null).Select(l => l.SheetId!.Value).ToHashSet();
+        return [.. entered.Select(e =>
+        {
+            if (e.SheetId is not null || linked.FirstOrDefault(l => l.HarvestLotId == e.LotId && l.ProductId == e.ProductId && l.Kg == e.Kg && !named.Contains(l.WeighingSheetId!.Value)) is not { } same)
+            {
+                return e;
+            }
+
+            named.Add(same.WeighingSheetId!.Value);
+            return e with { SheetId = same.WeighingSheetId };
+        })];
+    }
+
     // What the customer owes apart from the advances held for open orders, once the invoice has its new total: the part cut from the advance of an open order stays held, so it is not free credit.
     private async Task<List<CustomerDebtAfterChange>> DebtsAfterAsync(SalesInvoice invoice, decimal total, AdvanceTrim trim, CancellationToken cancellationToken)
     {
@@ -151,25 +171,16 @@ public sealed class SalesInvoiceEditPlanner(
             return closed;
         }
 
-        // A lot added for a trader needs the trader's agreement to its weighing (owner decision of 24/11/2026); a lot already on the invoice keeps its place.
-        if (await agreements.EnsureAgreedAsync(added, cancellationToken) is { } notAgreed)
-        {
-            return notAgreed;
-        }
-
         // As at SALE-05: a lot split per product sells only those products, else the sale would leave the ledger while the lot figures count it.
         if (entries.Lines.FirstOrDefault(l => byId[l.LotId].ProductLines.Count > 0 && byId[l.LotId].ProductLines.All(p => p.ProductId != l.ProductId)) is { } stranger)
         {
             return AppError.Invalid($"Line {stranger.LineNumber} product", "The product is not one of the products of the harvest lot.");
         }
 
-        // The weighed kg are the truth (owner decision of 29/11/2026): what the invoice took before is available again, and no line may take more than the lot then holds.
-        if (await lotStock.EnsureAvailableAsync(
-                entries.Lines.Select(l => new ProductLotTake(l.ProductId, byId[l.LotId], l.Kg)),
-                invoice.Lines.Select(l => (l.ProductId, l.HarvestLotId, l.Kg)),
-                cancellationToken) is { } notEnough)
+        // As at SALE-05: the sheets the lines sell, the weighing of the lots and the kg left, where what the invoice took before is available again and a lot already on the invoice keeps its place.
+        if (await sheetGuard.EnsureAsync(new InvoiceLotCheck(entries.Lines, byId, order?.Id, invoice), cancellationToken) is { } notAllowed)
         {
-            return notEnough;
+            return notAllowed;
         }
 
         var vatCatalogue = await vatRates.CatalogueAsync(cancellationToken);

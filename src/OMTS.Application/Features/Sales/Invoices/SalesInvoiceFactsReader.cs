@@ -60,9 +60,7 @@ public sealed class SalesInvoiceFactsReader(
     IHarvestLotRepository lots,
     IFarmingZoneRepository zones,
     HarvestLotStatusService lotStatuses,
-    HarvestLotAgreementGuard agreements,
-    ProductLotStockGuard lotStock,
-    IHarvestLotSalesQuery lotSales,
+    SalesInvoiceSheetGuard sheetGuard,
     ZoneAccessGuard zoneAccess,
     CustomerDebtReader debts,
     CustomerDebtStandings standings,
@@ -137,27 +135,11 @@ public sealed class SalesInvoiceFactsReader(
             return closed;
         }
 
-        // A lot that has a trader is invoiced only with the trader's agreement to its weighing (owner decision of 24/11/2026).
-        if (await agreements.EnsureAgreedAsync(lineLots.Value!, cancellationToken) is { } notAgreed)
-        {
-            return notAgreed;
-        }
-
-        // The weighed kg are the truth: a lot is invoiced only once weighed, and never for more than it holds (owner decisions of 29/11/2026).
-        if (lineLots.Value!.FirstOrDefault(l => l.WeighedKg is null) is { } unweighed)
-        {
-            return AppError.Conflict(UserMessages.HarvestLotNotWeighed(unweighed.LotCode));
-        }
-
+        // The sheets the lines sell, the weighing of the lots and the kg left after what is reserved for the orders of other sheets (decisions of 29/11 and 03/12/2026).
         var lotsById = lineLots.Value!.ToDictionary(l => l.Id);
-        if (await EnsureKgLeftAsync(entries, lineLots.Value!, cancellationToken) is { } noKgLeft)
+        if (await sheetGuard.EnsureAsync(new InvoiceLotCheck(entries.Lines, lotsById, orderFacts?.Order.Id), cancellationToken) is { } refusedLines)
         {
-            return noKgLeft;
-        }
-
-        if (await lotStock.EnsureAvailableAsync(entries.Lines.Select(l => new ProductLotTake(l.ProductId, lotsById[l.LotId], l.Kg)), [], cancellationToken) is { } notEnough)
-        {
-            return notEnough;
+            return refusedLines;
         }
 
         var byOwner = await zoneAccess.IsCooperativeOwnerAsync(cancellationToken);
@@ -169,26 +151,6 @@ public sealed class SalesInvoiceFactsReader(
         return new SalesInvoiceFacts(
             customer, request.Value, lineProducts.Value!, lineLots.Value!, zoneId, byOwner, debt, resolved.Value!, orderFacts, standing, policy.AllowMoreOverLimit, received,
             await vatRates.CatalogueAsync(cancellationToken));
-    }
-
-    /// <summary>
-    /// MSG-SALE-25 naming the first lot with no kg left, or whose kg left are fewer than the kg this invoice takes from it. A lot split per product is checked by product in <see cref="ProductLotStockGuard"/>;
-    /// a lot recorded before products is checked on the whole lot here.
-    /// </summary>
-    private async Task<AppError?> EnsureKgLeftAsync(SalesInvoiceEntries entries, IReadOnlyList<HarvestLot> lineLots, CancellationToken cancellationToken)
-    {
-        var figures = await lotSales.FiguresAsync(lineLots.Select(l => l.Id).ToList(), cancellationToken);
-        foreach (var lot in lineLots)
-        {
-            var left = HarvestLotFigures.Of(lot, figures.GetValueOrDefault(lot.Id, LotSalesFigures.None)).RemainingKg;
-            var wanted = entries.Lines.Where(l => l.LotId == lot.Id).Sum(l => l.Kg);
-            if (left <= 0m || (lot.ProductLines.Count == 0 && wanted > left))
-            {
-                return AppError.Conflict(UserMessages.HarvestLotNotEnoughKg(lot.LotCode, left, wanted));
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

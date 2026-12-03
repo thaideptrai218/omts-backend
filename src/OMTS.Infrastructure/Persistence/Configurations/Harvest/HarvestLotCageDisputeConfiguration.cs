@@ -9,7 +9,8 @@ internal sealed class HarvestLotCageDisputeConfiguration : IEntityTypeConfigurat
 {
     public void Configure(EntityTypeBuilder<HarvestLotCageDispute> builder)
     {
-        builder.HasOne(x => x.Lot).WithMany(l => l.CageDisputes).HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Lot).WithMany().HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Sheet).WithMany(s => s.CageDisputes).HasForeignKey(x => x.SheetId).OnDelete(DeleteBehavior.Restrict);
         builder.ReferencesAccount(nameof(HarvestLotCageDispute.ReportedByAccountId), nameof(HarvestLotCageDispute.AnsweredByAccountId));
         builder.Property(x => x.CooperativeKg).HasPrecision(18, 3);
         builder.Property(x => x.TraderKg).HasPrecision(18, 3);
@@ -17,8 +18,9 @@ internal sealed class HarvestLotCageDisputeConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.TraderNote).HasMaxLength(LotWeighingRounds.MaxNoteLength);
         builder.Property(x => x.AnswerNote).HasMaxLength(LotWeighingRounds.MaxNoteLength);
 
-        // A cage is reported once in a report.
-        builder.HasIndex(x => new { x.LotId, x.Round, x.CageNumber }).IsUnique();
+        // A cage is reported once in a report of its sheet.
+        builder.HasIndex(x => new { x.SheetId, x.Round, x.CageNumber }).IsUnique();
+        builder.HasIndex(x => x.LotId);
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_HarvestLotCageDispute_Round", "[Round] >= 1");

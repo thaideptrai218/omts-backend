@@ -116,6 +116,10 @@ public class SalesInvoiceLine : Entity
     public Guid HarvestLotId { get; set; }
     public HarvestLot HarvestLot { get; set; } = null!;
 
+    /// <summary>The weighing sheet of the lot this line sells the kg of; null for a line made before sheets, or for kg not taken from a sheet.</summary>
+    public Guid? WeighingSheetId { get; set; }
+    public HarvestLotWeighingSheet? WeighingSheet { get; set; }
+
     /// <summary>The order line this line delivers; null for a line added outside the order (it counts in no delivery) and for an invoice with no order.</summary>
     public Guid? SalesOrderLineId { get; set; }
     public SalesOrderLine? SalesOrderLine { get; set; }

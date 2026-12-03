@@ -33,6 +33,7 @@ public sealed class HarvestPlanService(
     HarvestPlanProgress progress,
     HarvestPlanNotifier notifier,
     WorkDayPlanHarvestLink workPlans,
+    HarvestLotSheetService lotSheets,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
     AuditLogService audit,
@@ -111,7 +112,10 @@ public sealed class HarvestPlanService(
 
     // ---- Changing ----
 
-    /// <summary>Replaces the header, the orders and the lines of a plan that is not over. Once confirmed, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03).</summary>
+    /// <summary>
+    /// Replaces the header, the orders and the lines of a plan that is not over. Once confirmed, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03). An order may be added to a plan that has lots; one
+    /// is taken off only while none of its sheets on the plan's lots is invoiced (409 <see cref="HarvestLotSheetService.PlanOrderInvoicedReason"/>), and its other sheets there become free stock.
+    /// </summary>
     // The work-day plans of the lines move with the plan, which saves twice when a person's first assignment of a day changes hands: all in one transaction.
     public Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(() => UpdateCoreAsync(planId, request, cancellationToken), result => result.IsSuccess, cancellationToken);
@@ -170,6 +174,14 @@ public sealed class HarvestPlanService(
             return refused;
         }
 
+        // An order cannot leave the plan while one of its sheets on the plan's lots is invoiced; otherwise its sheets there lose it (free stock), as when the order is cancelled.
+        var keptOrderIds = ready.Orders.Select(o => o.Id).ToHashSet();
+        var removedOrderIds = plan.Orders.Select(o => o.OrderId).Where(id => !keptOrderIds.Contains(id)).ToList();
+        if (removedOrderIds.Count > 0 && await lotSheets.PlanOrderRefusalAsync(plan.Id, removedOrderIds, cancellationToken) is { } orderInvoiced)
+        {
+            return orderInvoiced;
+        }
+
         var (code, codeError) = await codes.ForEditAsync(entries.Code, plan.Id, plan.Code, cancellationToken);
         if (codeError is not null)
         {
@@ -197,6 +209,11 @@ public sealed class HarvestPlanService(
         plan.PlannedDate = newDate;
         plan.Note = entries.Note;
         ApplyOrders(plan, ready.Orders);
+        if (removedOrderIds.Count > 0)
+        {
+            await lotSheets.DetachPlanOrdersAsync(plan.Id, removedOrderIds, plan.Code, cancellationToken);
+        }
+
         ApplyLines(plan, entries, ready);
         await workPlans.EnsurePlansAsync(plan, StaffingByLine(entries), cancellationToken);
         unitOfWork.MarkChanged(plan);

@@ -17,6 +17,7 @@ namespace OMTS.Api.Controllers;
 public sealed class HarvestLotsController(
     HarvestLotReadService reads, HarvestLotRecordingService recording, HarvestLotCorrectionService corrections, HarvestLotRemovalService removals, HarvestLotClosingService closing,
     HarvestLotForSaleService forSale, HarvestLaneFinishService laneFinish, HarvestLanesFinishService lanesFinish, HarvestCrewService crews, HarvestLotWeighingService weighing, HarvestLotCageService cages,
+    HarvestLotSheetService sheets,
     HarvestLotReopeningService reopening, HarvestLotRegisterService register, HarvestLotRegisterFileService registerFiles) : ControllerBase
 {
     private const string PhotosField = "Photos";
@@ -178,50 +179,122 @@ public sealed class HarvestLotsController(
         (await register.MovementsAsync(lotId, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// The weighing sheet (phiếu cân) of a lot: the cages weighed at the port in order, the sum per product line, the last completed weighing, <c>needsCompleting</c> when the cages changed since and
-    /// <c>canEdit</c>. Harvests View, zone-scoped.
+    /// The weighing sheets (phiếu cân) of a lot with the lot's counts: the cages harvested and weighed over every sheet, the kg of the lot, and one row per sheet (its order, customer, cages, kg and stage). Harvests View,
+    /// zone-scoped.
+    /// </summary>
+    [HttpGet("api/harvest-lots/{lotId:guid}/sheets")]
+    [ProducesResponseType<LotWeighingSummary>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Sheets(Guid lotId, CancellationToken cancellationToken) =>
+        (await sheets.ListAsync(lotId, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Makes a weighing sheet: <c>salesOrderId</c> (an open order, or an order of the lot's harvest plan) for the Cooperative Owner only (403 <c>OWNER_ONLY</c> otherwise); with none, the sheet of cages weighed for no
+    /// order yet, which anyone who may weigh the lot makes, and the lot's existing one that is not invoiced is returned. 200 with the sheet; 400 MSG-GEN-01 on <c>Sales order</c>; 409 MSG-GEN-09 when the lot is Closed.
+    /// </summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/sheets")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateSheet(
+        Guid lotId, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] CreateWeighingSheetRequest? request, CancellationToken cancellationToken) =>
+        (await sheets.CreateAsync(lotId, request ?? new CreateWeighingSheetRequest(null), cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Sets, changes or removes (<c>salesOrderId</c> null) the order of a sheet, with the sheet's <c>rowVersion</c>: the Cooperative Owner only, while the sheet has no invoice. The agreement is cleared and a completed
+    /// sheet is sent to the trader of the new order. 403 <c>OWNER_ONLY</c>; 409 <c>SHEET_INVOICED</c>; MSG06 for a stale <c>rowVersion</c>; 400 MSG-GEN-01 on <c>Sales order</c>.
+    /// </summary>
+    [HttpPut("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/order")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ChangeSheetOrder(Guid lotId, Guid sheetId, ChangeWeighingSheetOrderRequest request, CancellationToken cancellationToken) =>
+        (await sheets.ChangeOrderAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Deletes an empty sheet that was never completed (the Cooperative Owner only); a lot keeps at least one. 200 with the lot's sheets after it. 403 <c>OWNER_ONLY</c>; 409 <c>SHEET_HAS_WEIGHING</c>,
+    /// <c>LAST_SHEET</c> or <c>SHEET_INVOICED</c>.
+    /// </summary>
+    [HttpDelete("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}")]
+    [ProducesResponseType<LotWeighingSummary>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> DeleteSheet(Guid lotId, Guid sheetId, CancellationToken cancellationToken) =>
+        (await sheets.DeleteAsync(lotId, sheetId, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// The weighing sheet (phiếu cân) of a lot: the cages weighed at the port in numbered order, the sum per product line, the last completed weighing, <c>needsCompleting</c> when the cages changed since and
+    /// <c>canEdit</c>, with the sheet's order, customer and trader. Harvests View, zone-scoped.
+    /// </summary>
+    [HttpGet("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/cages")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SheetCages(Guid lotId, Guid sheetId, CancellationToken cancellationToken) =>
+        (await cages.SheetAsync(lotId, sheetId, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Weighs one more cage into the sheet (owner decision of 24/11/2026): <c>kg</c> (above 0, at most 3 decimals), <c>productId</c> (one of the lot's product lines; left out, the product of its only line, as a lot holds one)
+    /// and an optional <c>clientOperationId</c> made by the app, so a cage sent again after a lost answer is not weighed twice. The sheet keeps its kg until the weighing is completed (<c>weigh</c>). A Zone Manager of the
+    /// lot's zone or the Cooperative Owner. <c>number</c> (optional) is the cage on the scale of the sheet; left out, the lowest number not taken on the sheet. 200 with the sheet; 400 MSG-GEN-01 on <c>Number</c>
+    /// (already taken) and <c>Cages</c> (the sheet is full); 409 MSG-GEN-09 when the lot is Closed, <c>SHEET_INVOICED</c> or <c>REQUEST_NOT_ACCEPTED</c>.
+    /// </summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/cages")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> AddSheetCage(Guid lotId, Guid sheetId, AddLotCageRequest request, CancellationToken cancellationToken) =>
+        (await cages.AddAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Weighs a cage again or puts it under another product of the lot (<c>kg</c> and <c>productId</c>), or moves it to another sheet of the lot (<c>moveToSheetId</c>, which takes the next number there; with no
+    /// <c>kg</c> the cage only moves). Whoever may weigh the lot moves a cage while neither sheet is completed; once one is, only the Owner (409 <c>CAGE_MOVE_REFUSED</c>). Neither sheet may have an invoice. Both sheets lose
+    /// their agreement. Same callers and answers as weighing a cage.
+    /// </summary>
+    [HttpPut("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/cages/{cageId:guid}")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateSheetCage(Guid lotId, Guid sheetId, Guid cageId, UpdateLotCageRequest request, CancellationToken cancellationToken) =>
+        (await cages.UpdateAsync(lotId, sheetId, cageId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>Takes a cage off the sheet; its number is free again. Same callers and answers as weighing a cage.</summary>
+    [HttpDelete("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/cages/{cageId:guid}")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> RemoveSheetCage(Guid lotId, Guid sheetId, Guid cageId, CancellationToken cancellationToken) =>
+        (await cages.RemoveAsync(lotId, sheetId, cageId, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// Completes the weighing of the sheet ("Hoàn tất") from its cages: the kg of the sheet are the sum of its cages and the kg of the lot the sum of its completed sheets; <c>weighedAt</c> (default now, not before the
+    /// harvest, not in the future) and <c>rowVersion</c> of the sheet. A lot Awaiting weighing becomes Open, for sale, on its first completed sheet; a sheet is completed again after a cage was corrected. The Harvest rows of
+    /// the product ledger follow the lot's kg (the earlier ones undone, nothing else touched). MSG-GEN-01 names <c>Cages</c> (none weighed on the sheet) and <c>Cage {number} product</c> (a cage whose product is no longer on
+    /// the lot). A Zone Manager of the lot's zone or the Cooperative Owner. A cage the trader reported that is kept, left out or taken off needs a reason in <c>answers</c> (MSG-GEN-01 on <c>Cage {n} answer</c>). 200
+    /// with the lot, the sheet and MSG-GEN-05; 409 MSG-GEN-09 when the lot is Closed, <c>SHEET_INVOICED</c> or <c>REQUEST_NOT_ACCEPTED</c>.
+    /// </summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/weigh")]
+    [ProducesResponseType<WeighingSheetWeighed>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> WeighSheet(Guid lotId, Guid sheetId, WeighHarvestLotRequest request, CancellationToken cancellationToken) =>
+        (await weighing.WeighAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// The weighing sheet of a lot that has a single sheet (the route of before the sheets; the sheet routes are preferred): as <c>sheets/{sheetId}/cages</c>. A lot with several sheets answers 409 MSG-GEN-09 with
+    /// reason code <c>SEVERAL_WEIGHING_SHEETS</c> and <c>sheetCodes</c>.
     /// </summary>
     [HttpGet("api/harvest-lots/{lotId:guid}/cages")]
-    [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Cages(Guid lotId, CancellationToken cancellationToken) =>
-        (await cages.SheetAsync(lotId, cancellationToken)).ToActionResult(Ok);
+        (await cages.SheetAsync(lotId, null, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>
-    /// Weighs one more cage (owner decision of 24/11/2026): <c>kg</c> (above 0, at most 3 decimals), <c>productId</c> (one of the lot's product lines; left out, the product of its only line, as a lot holds one) and an optional
-    /// <c>clientOperationId</c> made by the app, so a cage sent again after a lost answer is not weighed twice. The lot keeps its kg until the weighing is completed (<c>weigh</c>). A Zone Manager of the
-    /// lot's zone or the Cooperative Owner. <c>number</c> (optional) is the cage on the scale; left out, the lowest slot not weighed. A number over the cages counted at the harvest is one more cage than
-    /// counted (owner decision of 02/12/2026). 200 with the sheet; 400 MSG-GEN-01 on <c>Number</c> (already weighed) and <c>Cages</c> (every slot weighed and no number asked for); 409 MSG-GEN-09 when the
-    /// lot is Closed.
-    /// </summary>
+    /// <summary>Weighs one more cage into the lot's single sheet; as <c>sheets/{sheetId}/cages</c> (409 <c>SEVERAL_WEIGHING_SHEETS</c> for a lot with several sheets).</summary>
     [HttpPost("api/harvest-lots/{lotId:guid}/cages")]
-    [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> AddCage(Guid lotId, AddLotCageRequest request, CancellationToken cancellationToken) =>
-        (await cages.AddAsync(lotId, request, cancellationToken)).ToActionResult(Ok);
+        (await cages.AddAsync(lotId, null, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>Weighs a cage again or puts it under another product of the lot: <c>kg</c> and <c>productId</c> as when it was weighed. Same callers and answers as weighing a cage.</summary>
+    /// <summary>Weighs a cage of the lot's single sheet again; as <c>sheets/{sheetId}/cages/{cageId}</c> (409 <c>SEVERAL_WEIGHING_SHEETS</c> for a lot with several sheets).</summary>
     [HttpPut("api/harvest-lots/{lotId:guid}/cages/{cageId:guid}")]
-    [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateCage(Guid lotId, Guid cageId, UpdateLotCageRequest request, CancellationToken cancellationToken) =>
-        (await cages.UpdateAsync(lotId, cageId, request, cancellationToken)).ToActionResult(Ok);
+        (await cages.UpdateAsync(lotId, null, cageId, request, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>Takes a cage off the sheet; its number is not given again. Same callers and answers as weighing a cage.</summary>
+    /// <summary>Takes a cage off the lot's single sheet; as <c>sheets/{sheetId}/cages/{cageId}</c> (409 <c>SEVERAL_WEIGHING_SHEETS</c> for a lot with several sheets).</summary>
     [HttpDelete("api/harvest-lots/{lotId:guid}/cages/{cageId:guid}")]
-    [ProducesResponseType<LotWeighingSheet>(StatusCodes.Status200OK)]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RemoveCage(Guid lotId, Guid cageId, CancellationToken cancellationToken) =>
-        (await cages.RemoveAsync(lotId, cageId, cancellationToken)).ToActionResult(Ok);
+        (await cages.RemoveAsync(lotId, null, cageId, cancellationToken)).ToActionResult(Ok);
 
-    /// <summary>
-    /// Completes the weighing ("Hoàn tất") from the cages weighed: the kg of each product line is the sum of its cages (of the lot, the sum of every cage when it has no lines); <c>weighedAt</c> (default now,
-    /// not before the harvest, not in the future) and <c>rowVersion</c> of the sheet. A lot Awaiting weighing becomes Open, for sale; an Open or Reopened lot is weighed again after a cage was corrected. The
-    /// Harvest rows of the product ledger are written at the weighed kg (again: the earlier ones undone, nothing else touched) and the figures of the lot count from them. MSG-GEN-01 names <c>Cages</c> (none
-    /// weighed), <c>Line {n} cages</c> (a product line with no cage) and <c>Cage {number} product</c> (a cage whose product is no longer on the lot). A Zone Manager of the lot's zone or the Cooperative Owner.
-    /// Fewer or more cages than counted at the harvest complete too (owner decision of 02/12/2026). A cage the trader reported that is kept, left out or taken off needs a reason in <c>answers</c>
-    /// (MSG-GEN-01 on <c>Cage {n} answer</c>). 200 with the lot and MSG-GEN-05; 409 MSG-GEN-09 when the lot is Closed.
-    /// </summary>
+    /// <summary>Completes the weighing of the lot's single sheet; as <c>sheets/{sheetId}/weigh</c> (409 <c>SEVERAL_WEIGHING_SHEETS</c> for a lot with several sheets). The answer is the same, with the lot first.</summary>
     [HttpPost("api/harvest-lots/{lotId:guid}/weigh")]
-    [ProducesResponseType<HarvestLotChanged>(StatusCodes.Status200OK)]
+    [ProducesResponseType<WeighingSheetWeighed>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Weigh(Guid lotId, WeighHarvestLotRequest request, CancellationToken cancellationToken) =>
-        (await weighing.WeighAsync(lotId, request, cancellationToken)).ToActionResult(Ok);
+        (await weighing.WeighAsync(lotId, null, request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
     /// Reopens a lot closed Unsold, Spoiled, by the time limit or with nothing left, with a <c>reason</c> and <c>rowVersion</c>; the kg the close took off the stock come back. A lot closed by an invoice reopens only
@@ -234,7 +307,7 @@ public sealed class HarvestLotsController(
 
     /// <summary>
     /// The lots for sale in the zones of the caller, the latest harvest first: what a sales invoice chooses from (SALE-05 step 1). With <c>salesOrderId</c> the lots recorded from a harvest plan that serves
-    /// that order are <c>suggested</c> and come first; every lot carries <c>harvestPlanCode</c> when it was recorded from a plan.
+    /// that order are <c>suggested</c> and come first, and the lots harvested for another open order are left out; every lot carries <c>harvestPlanCode</c> when it was recorded from a plan.
     /// </summary>
     [HttpGet("api/harvest-lots/for-sale")]
     [ProducesResponseType<HarvestLotsForSale>(StatusCodes.Status200OK)]

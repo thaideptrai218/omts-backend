@@ -3,6 +3,7 @@ using OMTS.Application.Features.Cultivation.Progress;
 using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Traceability.Publishing;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Common.Interfaces.Persistence;
@@ -49,7 +50,7 @@ public sealed record HarvestLotListSums(int Count, decimal CageCount, decimal Es
 
 public interface IHarvestLotRepository
 {
-    /// <summary>The lot with its lanes, photos, product lines, weighed cages, cycle, raft and zone, tracked for editing.</summary>
+    /// <summary>The lot with its lanes, photos, product lines, weighing sheets (with their cages, the trader's cages, the reports, the order, its customer and its purchase request), cycle, raft and zone, tracked for editing.</summary>
     Task<HarvestLot?> GetForEditAsync(Guid lotId, CancellationToken cancellationToken);
 
     /// <summary>The same, read only.</summary>
@@ -57,6 +58,12 @@ public interface IHarvestLotRepository
 
     /// <summary>The lot itself with its raft and zone, read only, in one query: for a read that needs only the lot's own values, its raft or its zone.</summary>
     Task<HarvestLot?> GetHeaderAsync(Guid lotId, CancellationToken cancellationToken);
+
+    /// <summary>The lot that holds the sheet, as <see cref="GetForEditAsync"/>; null when no lot has a sheet of this id.</summary>
+    Task<HarvestLot?> GetForEditBySheetAsync(Guid sheetId, CancellationToken cancellationToken);
+
+    /// <summary>The same, read only.</summary>
+    Task<HarvestLot?> GetBySheetAsync(Guid sheetId, CancellationToken cancellationToken);
 
     /// <summary>The lot with its lanes, cycle, raft and zone, read only: what the trace of a lot is built from.</summary>
     Task<HarvestLot?> GetForTraceAsync(Guid lotId, CancellationToken cancellationToken);
@@ -136,7 +143,7 @@ public interface IHarvestLotRepository
     /// <summary>Adds the lot with the lanes and photos it holds.</summary>
     void Add(HarvestLot lot);
 
-    /// <summary>Removes the lot with its lanes, photos, product lines, crew and weighed cages: it is kept only in the audit log (BR-HARVEST-05).</summary>
+    /// <summary>Removes the lot with its lanes, photos, product lines, crew, weighing sheets and their cages: it is kept only in the audit log (BR-HARVEST-05).</summary>
     void Remove(HarvestLot lot);
 
     void AddLane(HarvestLotLane lane);
@@ -151,6 +158,12 @@ public interface IHarvestLotRepository
 
     void RemoveProductLine(HarvestLotProductLine line);
 
+    /// <summary>Adds a sheet made for a lot that is already saved; the caller also adds it to <see cref="HarvestLot.Sheets"/>.</summary>
+    void AddSheet(HarvestLotWeighingSheet sheet);
+
+    /// <summary>Removes an empty sheet; the caller also takes it out of <see cref="HarvestLot.Sheets"/>.</summary>
+    void RemoveSheet(HarvestLotWeighingSheet sheet);
+
     void AddCage(HarvestLotCage cage);
 
     void RemoveCage(HarvestLotCage cage);
@@ -159,18 +172,42 @@ public interface IHarvestLotRepository
 
     void RemoveTraderCage(HarvestLotTraderCage cage);
 
-    /// <summary>Adds a cage the trader reported weighed wrong; the caller also adds it to <see cref="HarvestLot.CageDisputes"/>.</summary>
+    /// <summary>Adds a cage the trader reported weighed wrong; the caller also adds it to <see cref="HarvestLotWeighingSheet.CageDisputes"/>.</summary>
     void AddCageDispute(HarvestLotCageDispute dispute);
 
     /// <summary>The orders (not cancelled) each lot's harvest plan serves and their trader accounts; every id asked has an entry, empty for a lot outside a plan.</summary>
     Task<IReadOnlyDictionary<Guid, HarvestLotOrders>> OrdersOfAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// The lots whose trader is this account (<see cref="HarvestLotOrders.Trader"/>): their plan serves an order of it that is not cancelled, and no such order of another trader account. Read only,
-    /// with the product lines and the cages of both sides, the latest harvest first.
-    /// </summary>
-    Task<IReadOnlyList<HarvestLot>> ListOfTraderAsync(Guid traderAccountId, CancellationToken cancellationToken);
+    /// <summary>The lines of the invoices that stand (not Cancelled) that sell the kg of these sheets, read only.</summary>
+    Task<IReadOnlyList<SheetInvoiceLine>> SheetInvoiceLinesAsync(IReadOnlyCollection<Guid> sheetIds, CancellationToken cancellationToken);
 
-    /// <summary>The lots with what the stage of their weighing is worked out from: the product lines, the cooperative's cages and the reported cages. Read only.</summary>
+    /// <summary>
+    /// The sheets that have an order, read only, each with its lot (raft and zone, product lines, harvest plan line), its cages, its reports and its order with the customer and the order lines: what the views of an
+    /// order's sheets are worked out from. <paramref name="orderIds"/> keeps the sheets of these orders, <paramref name="planIds"/> those of lots recorded from a line of these harvest plans; null keeps all.
+    /// </summary>
+    Task<IReadOnlyList<HarvestLotWeighingSheet>> SheetsOfOrdersAsync(IReadOnlyCollection<Guid>? orderIds, IReadOnlyCollection<Guid>? planIds, CancellationToken cancellationToken);
+
+    /// <summary>The weighing sheets of these lots with their cages, the order and its customer, read only.</summary>
+    Task<IReadOnlyList<HarvestLotWeighingSheet>> SheetsOfLotsAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken);
+
+    /// <summary>The ids among these sheets that have an invoice line on an invoice that stands (not Cancelled): nothing changes on them.</summary>
+    Task<IReadOnlySet<Guid>> InvoicedSheetIdsAsync(IReadOnlyCollection<Guid> sheetIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The sheets made for this order, tracked, each with its lot, raft, cages, the trader's cages, the reports and its order with the customer: what taking the order off them changes. With <paramref name="planId"/>
+    /// only the sheets of lots recorded from a line of that harvest plan.
+    /// </summary>
+    Task<IReadOnlyList<HarvestLotWeighingSheet>> SheetsOfOrderForEditAsync(Guid orderId, Guid? planId, CancellationToken cancellationToken);
+
+    /// <summary>The order with its customer and its purchase request, tracked, for a sheet to be made for it; null when there is none.</summary>
+    Task<SalesOrder?> FindOrderForSheetAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The sheets whose trader is this account (the customer of the sheet's order has it as its account), read only, each with its lot (and the lot's product lines), the cages of both sides, the reports and its order,
+    /// the latest harvest first and then by sheet number.
+    /// </summary>
+    Task<IReadOnlyList<HarvestLotWeighingSheet>> ListSheetsOfTraderAsync(Guid traderAccountId, CancellationToken cancellationToken);
+
+    /// <summary>The lots with what the stage of their weighing is worked out from: the product lines and the sheets with the cooperative's cages, the reports and the order's customer. Read only.</summary>
     Task<IReadOnlyList<HarvestLot>> ListForWeighingStageAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken);
 }

@@ -1,7 +1,8 @@
 namespace OMTS.Application.Common.Models;
 
 /// <summary>
-/// The orders a lot is harvested for: the orders (not cancelled) its harvest plan serves, and the trader accounts of their customers. A lot outside a plan has none.
+/// The orders a lot is harvested for: the orders (not cancelled) its harvest plan serves, and the trader accounts of their customers. A lot outside a plan has none. The weighing no longer reads it: the trader of a
+/// weighing sheet is the customer of the sheet's order (<see cref="OMTS.Application.Features.Harvest.SheetOrderFacts"/>); this tells which orders a sheet may be made for besides the open ones.
 /// </summary>
 /// <param name="OrderCodes">DH000001, … oldest code first.</param>
 /// <param name="Traders">The distinct trader accounts among the customers of those orders; a walk-in order or a customer without an account adds none.</param>

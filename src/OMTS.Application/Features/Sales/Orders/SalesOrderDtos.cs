@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Sales.Payments;
 using OMTS.Application.Features.WaterQuality.Dtos;
@@ -156,6 +157,7 @@ public sealed record SalesOrderHarvestPlanView(Guid Id, string Code, int StatusI
 /// <summary>A sales return of an invoice of the order, cancelled ones included, as a link. A return changes nothing on the order.</summary>
 public sealed record SalesOrderReturnView(Guid Id, string Code, int StatusId);
 
+/// <param name="Sheets">The weighing sheets of the order (lots in the zones the caller may view harvests of), by lot code and sheet number; always a list.</param>
 public sealed record SalesOrderView(
     Guid Id,
     string Code,
@@ -191,7 +193,8 @@ public sealed record SalesOrderView(
     DateTimeOffset? CancelledAt,
     string? CancelReason,
     string RowVersion,
-    decimal VatTotal = 0m);
+    decimal VatTotal = 0m,
+    IReadOnlyList<OrderSheetView>? Sheets = null);
 
 /// <summary>A row of the order list.</summary>
 /// <param name="WaitingDays">Days left until the pickup date (0 on the day or after it) while the order is Draft or Delivering; null without a pickup date or once it is closed.</param>

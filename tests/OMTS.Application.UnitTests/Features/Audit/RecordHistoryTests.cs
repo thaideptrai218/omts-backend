@@ -33,6 +33,8 @@ public class RecordHistoryTests
     {
         { "HarvestLot", "HarvestLot.Created" }, { "HarvestLot", "HarvestLot.Corrected" }, { "HarvestLot", "HarvestLot.Removed" }, { "HarvestLot", "HarvestLot.Closed" },
         { "HarvestLot", "HarvestLot.Reopened" }, { "HarvestLot", "HarvestLot.Weighed" }, { "HarvestLot", "HarvestLot.Reweighed" }, { "HarvestLot", "HarvestLot.WeighingAgreed" }, { "HarvestLot", "HarvestLot.WeighingDisputed" },
+        { "HarvestLot", "HarvestLot.SheetCreated" }, { "HarvestLot", "HarvestLot.SheetOrderChanged" }, { "HarvestLot", "HarvestLot.SheetOrderDetached" }, { "HarvestLot", "HarvestLot.SheetDeleted" },
+        { "HarvestLot", "HarvestLot.CageMoved" },
         { "HarvestLot", "HarvestLot.LaneFinished" }, { "HarvestLot", "HarvestLot.TraceCorrected" }, { "HarvestLot", "HarvestLot.Published" }, { "HarvestLot", "HarvestLot.Republished" },
         { "HarvestLot", "HarvestLot.Withdrawn" },
         { "SeedingRecord", "SeedingRecord.Created" }, { "SeedingRecord", "SeedingRecord.Corrected" }, { "SeedingRecord", "SeedingRecord.Removed" }, { "SeedingRecord", "SeedingRecord.TraceCorrected" },
@@ -100,7 +102,7 @@ public class RecordHistoryTests
         {
             ("HarvestLot", KeysOf(HarvestLotAudit.Snapshot(lot, alwaysNameCrew: true))),
             ("HarvestLot", KeysOf(HarvestLotAudit.CloseFacts(lot, "CLOSED"))),
-            ("HarvestLot", KeysOf(HarvestLotAudit.WeighingFacts(lot, "OPEN"))),
+            ("HarvestLot", KeysOf(HarvestLotAudit.WeighingFacts(lot, new HarvestLotWeighingSheet(), "OPEN"))),
             ("SeedingRecord", KeysOf(SeedingValues.Snapshot(seeding))),
             ("MaterialUsage", KeysOf(MaterialUsageValues.Snapshot(usage, raft, item))),
             ("CultivationLog", KeysOf(CultivationLogValues.Snapshot(log))),
@@ -111,7 +113,9 @@ public class RecordHistoryTests
             // the completion of the seeding and what a trace correction adds.
             ("HarvestLot", ["OriginState", "PublishedAt", "WithdrawnAt", "SalesInvoiceCode"]),
             ("HarvestLot", KeysOf(new WithdrawalAuditAfter("Withdrawn", null, [], []))),
-            ("HarvestLot", ["WeighingAgreedKg", "WeighingAgreedFor", "TraderCages", "TraderCagesKg"]),
+            ("HarvestLot", ["Sheet", "WeighingAgreedKg", "WeighingAgreedFor", "TraderCages", "TraderCagesKg"]),
+            ("HarvestLot", ["Sheet", "OrderCode"]),
+            ("HarvestLot", ["FromSheet", "FromCage", "ToSheet", "ToCage", "Kg"]),
             ("HarvestLot", ["Lane", "IsFinished"]),
             ("HarvestLot", ["OwnerApprovalConfirmed"]),
             ("CultivationCycle", ["Status", "CloseDate", "Assessment", "ClosedEarly", "OwnerApprovalConfirmed", "SeedingCompletedOn", "SeededCount", "LaneCount", "Photos"]),

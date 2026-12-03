@@ -10,15 +10,18 @@ namespace OMTS.Domain.Entities.Harvest;
 /// </summary>
 public class HarvestLotCage : Entity
 {
-    /// <summary>The most cages one lot can hold; a lot is one trip to one raft.</summary>
+    /// <summary>The most cages one sheet can hold.</summary>
     public const int MaxCages = 1000;
 
     public Guid LotId { get; set; }
     public HarvestLot Lot { get; set; } = null!;
 
+    /// <summary>The weighing sheet the cage belongs to; its number is a number of that sheet.</summary>
+    public Guid SheetId { get; set; }
+    public HarvestLotWeighingSheet Sheet { get; set; } = null!;
+
     /// <summary>
-    /// The cage on the scale, 1 … the cages counted at the harvest (owner decision of 30/11/2026), or over the count when more cages came to the port (owner decision of 02/12/2026); a removed cage
-    /// frees its number.
+    /// The cage on the scale of its sheet: 1, 2 … in the order the cages went on the scale; a removed cage frees its number, which the next cage of the sheet takes.
     /// </summary>
     public int Number { get; set; }
 
