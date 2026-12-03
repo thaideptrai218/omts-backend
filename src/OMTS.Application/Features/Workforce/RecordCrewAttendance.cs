@@ -1,4 +1,5 @@
 using OMTS.Application.Common;
+using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
@@ -6,9 +7,11 @@ using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Farming;
+using OMTS.Application.Features.Labor;
 using OMTS.Application.Features.Labor.Work;
 using OMTS.Domain.Common;
 using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Workforce;
 
@@ -43,10 +46,15 @@ public sealed class RecordCrewAttendance(
     IAttendanceSettingsRepository settings,
     IWorkEmployeeReader employeeReader,
     ZoneAccessGuard zones,
-    AuditLogService audit)
+    AuditLogService audit,
+    PayPeriodLock payPeriods,
+    IUnitOfWork unitOfWork,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider)
 {
     public const string ReasonCode = "ATTENDANCE_OPEN";
     public const string OverrideAudit = "Record.CompletedWithOpenAttendance";
+    public const string AutoCheckOutAudit = "Attendance.CheckedOutOnCompletion";
 
     private sealed record State(bool Assigned, Attendance? Record, int? PaidMinutes);
 
@@ -68,8 +76,9 @@ public sealed class RecordCrewAttendance(
     }
 
     /// <summary>
-    /// Null when the record may be completed. Otherwise 409 MSG-LABOR-37 with <c>reasonCode</c> <c>ATTENDANCE_OPEN</c>, <c>employees</c> and <c>confirmFlag</c> <c>ownerApproved</c>; the Cooperative Owner, and only
-    /// the Owner, completes anyway with <paramref name="approval"/> and a reason, which the audit log keeps.
+    /// Null when the record may be completed. Completing ends the shift (owner decision of 03/12/2026): an employee still checked in, on a shift no older than the longest one, is checked out now, on the same
+    /// save as the completion. Whoever is left (never checked in, a forgotten older shift, a locked pay period) refuses it with 409 MSG-LABOR-37, <c>reasonCode</c> <c>ATTENDANCE_OPEN</c>, <c>employees</c> and
+    /// <c>confirmFlag</c> <c>ownerApproved</c>; the Cooperative Owner, and only the Owner, completes anyway with <paramref name="approval"/> and a reason, which the audit log keeps. A refusal checks nobody out.
     /// </summary>
     public async Task<AppError?> CheckCompletionAsync(IEnumerable<CrewDay> crew, CompletionApproval? approval, RecordRef record, CancellationToken cancellationToken)
     {
@@ -81,8 +90,20 @@ public sealed class RecordCrewAttendance(
 
         var states = await ReadAsync(days, cancellationToken);
         var open = days.Where(d => states[d] is { Assigned: true } s && s.Record?.CheckOutAt is null).ToList();
+        var now = WorkRules.Now(timeProvider);
+        var ending = new List<CrewDay>();
+        foreach (var d in open)
+        {
+            if (states[d].Record is { CheckInAt: { } checkIn } && now > checkIn && now - checkIn <= WorkRules.MaxShift && await payPeriods.CheckAsync(d.Day, cancellationToken) is null)
+            {
+                ending.Add(d);
+            }
+        }
+
+        open = open.Except(ending).ToList();
         if (open.Count == 0)
         {
+            await CheckOutAsync(ending, now, record, cancellationToken);
             return null;
         }
 
@@ -116,7 +137,28 @@ public sealed class RecordCrewAttendance(
             RecordId = record.Id, RecordCode = record.Code, ZoneId = record.ZoneId, Reason = reason,
             After = new { NotCheckedOut = employees.Select(e => e.Code is { Length: > 0 } code ? $"{code} {e.Name}" : e.Name).ToList() },
         });
+        await CheckOutAsync(ending, now, record, cancellationToken);
         return null;
+    }
+
+    /// <summary>Puts the check-out of the people whose shift ends with this completion on the unit of work; the completion saves it.</summary>
+    private async Task CheckOutAsync(IReadOnlyList<CrewDay> ending, DateTimeOffset now, RecordRef record, CancellationToken cancellationToken)
+    {
+        foreach (var d in ending)
+        {
+            if (await attendances.GetAsync(d.EmployeeId, d.Day, cancellationToken) is not { CheckInAt: not null, CheckOutAt: null } attendance)
+            {
+                continue;
+            }
+
+            var reason = $"Tự ghi ra về khi hoàn tất {record.Code ?? record.Type}";
+            (attendance.CheckOutAt, attendance.CheckOutMethod, attendance.CheckOutRecordedByAccountId, attendance.CheckOutReason) = (now, AttendanceMethod.Manual, currentUser.AccountId, reason);
+            unitOfWork.MarkChanged(attendance);
+            audit.Record(new AuditEntry(AutoCheckOutAudit, nameof(Attendance))
+            {
+                RecordId = attendance.Id, RecordCode = record.Code, ZoneId = record.ZoneId, Reason = reason, After = new { attendance.EmployeeId, attendance.Date, CheckOutAt = now },
+            });
+        }
     }
 
     private async Task<Dictionary<CrewDay, State>> ReadAsync(IEnumerable<CrewDay> days, CancellationToken cancellationToken)
