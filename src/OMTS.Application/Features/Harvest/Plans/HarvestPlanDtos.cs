@@ -198,9 +198,13 @@ public sealed record HarvestPlansToHarvest(IReadOnlyList<HarvestPlanView> Plans)
 public sealed record HarvestPlanDraftProduct(
     Guid ProductId, string ProductCode, string ProductName, Guid UnitId, string UnitCode, string UnitName, decimal Quantity, decimal? ExpectedCageCount);
 
-/// <summary>The form of a new plan made from an order: its pickup time as the planned time, and its products. The lines (rafts and lanes, of any zone) are for the Owner to choose.</summary>
+/// <summary>
+/// The form of a new plan made from an order: its pickup time as the planned time, and its products. The lines (rafts and lanes, of any zone) are for the Owner to choose. <paramref name="OpenPlans"/>: the confirmed or
+/// harvesting plans the order can join instead (<c>POST api/harvest-plans/{id}/orders</c>); empty when there is none or the order already has a plan.
+/// </summary>
 public sealed record HarvestPlanOrderDraft(
-    HarvestPlanOrderView SalesOrder, DateTimeOffset? PlannedAt, IReadOnlyList<HarvestPlanDraftProduct> Products, IReadOnlyList<SaveHarvestPlanLineRequest> Lines);
+    HarvestPlanOrderView SalesOrder, DateTimeOffset? PlannedAt, IReadOnlyList<HarvestPlanDraftProduct> Products, IReadOnlyList<SaveHarvestPlanLineRequest> Lines,
+    IReadOnlyList<HarvestPlanOpenPlan>? OpenPlans = null);
 
 /// <summary>Where a lane stands for a new plan: free to plan, waiting in another open plan, or already harvested in the cycle.</summary>
 public enum EligibleLaneState

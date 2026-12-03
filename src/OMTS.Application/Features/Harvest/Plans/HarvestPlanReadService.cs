@@ -125,7 +125,41 @@ public sealed class HarvestPlanReadService(
         var draftProducts = order.Lines.OrderBy(l => l.LineNumber).Select(line => new HarvestPlanDraftProduct(
             line.ProductId, line.Product?.Code ?? string.Empty, line.Product?.Name ?? string.Empty, line.UnitId, line.UnitCode, line.UnitName, line.Quantity,
             CagesOf(line, catalogue.GetValueOrDefault(line.ProductId)))).ToList();
-        return new HarvestPlanOrderDraft(views.OrderView(order), order.PickupAt, draftProducts, []);
+        var open = await OpenPlansForAsync(order.Id, order.Lines.Select(l => l.ProductId).ToHashSet(), cancellationToken);
+        return new HarvestPlanOrderDraft(views.OrderView(order), order.PickupAt, draftProducts, [], open);
+    }
+
+    /// <summary>
+    /// The confirmed or harvesting plans an order can join: those with a line still open that farms one of its products, by planned time. None when the order already has a plan that is not cancelled (an order has at most one).
+    /// </summary>
+    private async Task<IReadOnlyList<HarvestPlanOpenPlan>> OpenPlansForAsync(Guid orderId, IReadOnlySet<Guid> productIds, CancellationToken cancellationToken)
+    {
+        if ((await plans.PlansOfOrdersAsync([orderId], cancellationToken)).Any(p => p.StatusId != StatusIds.HarvestPlan.Cancelled))
+        {
+            return [];
+        }
+
+        var running = await plans.ListInProgressAsync(null, cancellationToken);
+        if (running.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<HarvestPlanOpenPlan>();
+        foreach (var view in await views.ViewManyAsync(running, cancellationToken))
+        {
+            var lines = view.Lines
+                .Where(l => !l.Locked && (l.WorkPlan is null || WorkDayPlans.WorkDayPlanRules.Open(l.WorkPlan.Status)))
+                .Select(l => new HarvestPlanOpenLine(
+                    l.Id, l.RaftCode, l.Zone, l.ExpectedProduct, l.ExpectedCageCount, l.ExpectedProduct is null || productIds.Contains(l.ExpectedProduct.Id), l.WorkPlan?.Responsible))
+                .ToList();
+            if (lines.Any(l => l.FitsOrder))
+            {
+                result.Add(new HarvestPlanOpenPlan(view.Id, view.Code, view.StatusId, view.Status, view.PlannedAt, view.Orders, lines, view.RowVersion));
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

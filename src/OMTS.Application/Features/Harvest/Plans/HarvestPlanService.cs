@@ -116,11 +116,12 @@ public sealed class HarvestPlanService(
     /// Replaces the header, the orders and the lines of a plan that is not over. Once confirmed, a line with its lot or a lane left out must come back unchanged (MSG-PLAN-03). An order may be added to a plan that has lots; one
     /// is taken off only while none of its sheets on the plan's lots is invoiced (409 <see cref="HarvestLotSheetService.PlanOrderInvoicedReason"/>), and its other sheets there become free stock.
     /// </summary>
+    /// <param name="extraCages">The cages an order joining the plan adds, by line (<see cref="HarvestPlanJoinService"/>): what the notice says, also for a line with no expected cages.</param>
     // The work-day plans of the lines move with the plan, which saves twice when a person's first assignment of a day changes hands: all in one transaction.
-    public Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken) =>
-        unitOfWork.ExecuteInTransactionAsync(() => UpdateCoreAsync(planId, request, cancellationToken), result => result.IsSuccess, cancellationToken);
+    public Task<Result<HarvestPlanSaved>> UpdateAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken, IReadOnlyDictionary<Guid, decimal>? extraCages = null) =>
+        unitOfWork.ExecuteInTransactionAsync(() => UpdateCoreAsync(planId, request, extraCages, cancellationToken), result => result.IsSuccess, cancellationToken);
 
-    private async Task<Result<HarvestPlanSaved>> UpdateCoreAsync(Guid planId, SaveHarvestPlanRequest request, CancellationToken cancellationToken)
+    private async Task<Result<HarvestPlanSaved>> UpdateCoreAsync(Guid planId, SaveHarvestPlanRequest request, IReadOnlyDictionary<Guid, decimal>? extraCages, CancellationToken cancellationToken)
     {
         var plan = await plans.GetForEditAsync(planId, cancellationToken);
         if (plan is null || !await access.MayReadAsync(plan, cancellationToken))
@@ -203,6 +204,8 @@ public sealed class HarvestPlanService(
         }
 
         var before = Snapshot(plan, orderCodes);
+        var cagesBefore = plan.Lines.ToDictionary(l => l.Id, l => l.ExpectedCageCount);
+        var ordersAdded = ready.Orders.Where(o => plan.Orders.All(link => link.OrderId != o.Id)).Select(o => o.Code).Order(StringComparer.Ordinal).ToList();
         var allDoneBefore = HarvestPlanProgress.AllDone(plan);
         plan.Code = code;
         plan.PlannedAt = ready.PlannedAt;
@@ -225,6 +228,13 @@ public sealed class HarvestPlanService(
             if (brought.Count > 0)
             {
                 await notifier.AssignedAsync(plan, brought, currentUser.AccountId!.Value, cancellationToken);
+            }
+
+            // The people already out harvesting are told of what they now have to bring in.
+            var more = ExtraWork(plan, cagesBefore, ordersAdded, extraCages, brought);
+            if (more.Count > 0)
+            {
+                await notifier.ExtraWorkAsync(plan, ordersAdded, more, currentUser.AccountId!.Value, cancellationToken);
             }
         }
 
@@ -644,6 +654,31 @@ public sealed class HarvestPlanService(
             plan.Lines.Remove(removed);
             plans.RemoveLine(removed);
         }
+    }
+
+    /// <summary>
+    /// The lines still to harvest that got more work: a new line, more expected cages (or a first number), or cages an order joining added. When an order was added with no such line, every line still to harvest. Empty when
+    /// nothing was added. The zones a change newly brought in are left out: their people are told the whole plan.
+    /// </summary>
+    private static IReadOnlyList<ExtraHarvestWork> ExtraWork(
+        HarvestPlan plan, IReadOnlyDictionary<Guid, decimal?> cagesBefore, IReadOnlyList<string> ordersAdded, IReadOnlyDictionary<Guid, decimal>? extraCages, IReadOnlyCollection<Guid> broughtZoneIds)
+    {
+        var open = plan.Lines.Where(l => !HarvestPlanRules.LineDone(HarvestPlanRules.FactsOf(l)) && !broughtZoneIds.Contains(l.Raft.ZoneId)).OrderBy(l => l.LineNumber).ToList();
+        var more = new List<ExtraHarvestWork>();
+        foreach (var line in open)
+        {
+            var isNew = !cagesBefore.TryGetValue(line.Id, out var was);
+            decimal? extra = extraCages is not null && extraCages.TryGetValue(line.Id, out var joined) ? joined
+                : isNew ? line.ExpectedCageCount
+                : line.ExpectedCageCount > (was ?? line.ExpectedCageCount) ? line.ExpectedCageCount - was
+                : null;
+            if (isNew || extra is not null || (was is null && line.ExpectedCageCount is not null))
+            {
+                more.Add(new ExtraHarvestWork(line, extra));
+            }
+        }
+
+        return more.Count > 0 || ordersAdded.Count == 0 ? more : [.. open.Select(l => new ExtraHarvestWork(l, null))];
     }
 
     // ---- Saving ----
