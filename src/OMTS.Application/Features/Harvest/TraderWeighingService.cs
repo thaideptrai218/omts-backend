@@ -199,7 +199,7 @@ public sealed class TraderWeighingService(
     }
 
     /// <summary>
-    /// The trader agrees to the cooperative's completed weighing of the sheet, at the cooperative's kg whatever the trader's own cages say. 409 MSG-GEN-09 while the weighing is not completed, a cage waits for
+    /// The trader agrees to the cooperative's completed weighing of the sheet once every cage matches (409 <c>TRADER_NOT_FINISHED</c> or <c>CAGES_NOT_MATCHING</c>). 409 MSG-GEN-09 while the weighing is not completed, a cage waits for
     /// completing again, or the lot is Closed; MSG06 when the weighing was completed again since the sheet was read. Agreeing again to the same weighing changes nothing.
     /// </summary>
     public Task<Result<WeighingSheetView>> AgreeAsync(Guid id, AgreeLotWeighingRequest request, CancellationToken cancellationToken) =>
@@ -250,7 +250,7 @@ public sealed class TraderWeighingService(
             After = new { Sheet = sheet.Code, sheet.WeighingAgreedKg, sheet.WeighingAgreedFor, TraderCages = sheet.TraderCages.Count, TraderCagesKg = sheet.TraderCages.Sum(c => c.Kg) },
         });
         unitOfWork.MarkChanged(sheet);
-        await notifier.AgreedAsync(lot, sheet, lot.Raft.ZoneId, SheetOrderFacts.TraderNameOf(sheet) ?? string.Empty, weighedKg, cancellationToken);
+        await notifier.AgreedAsync(lot, sheet, SheetOrderFacts.TraderNameOf(sheet) ?? string.Empty, weighedKg, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await SheetOfAsync(lot, sheet, cancellationToken);
     }
@@ -351,7 +351,7 @@ public sealed class TraderWeighingService(
         });
         // The version moves, so a sheet read before the report cannot agree to the weighing as if nothing was reported.
         unitOfWork.MarkChanged(sheet);
-        await notifier.DisputedAsync(lot, sheet, lot.Raft.ZoneId, SheetOrderFacts.TraderNameOf(sheet) ?? string.Empty, numbers, cancellationToken);
+        await notifier.DisputedAsync(lot, sheet, SheetOrderFacts.TraderNameOf(sheet) ?? string.Empty, numbers, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await SheetOfAsync(lot, sheet, cancellationToken);
     }

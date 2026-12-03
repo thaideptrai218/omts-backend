@@ -10,7 +10,7 @@ namespace OMTS.Application.Features.Harvest;
 public readonly record struct SheetCaller(bool MayWeigh, bool IsOwner);
 
 /// <summary>
-/// The weighing sheets of a lot as the cooperative and the trader of each sheet see them (owner decisions of 24/11/2026 and 03/12/2026): one sheet with the cooperative's cages, the official weighing, beside the trader's
+/// The weighing sheets of a lot as the cooperative and the trader of each sheet see them (owner decisions of 24/11/2026 and 03/12/2026): one sheet with the cooperative's cages beside the trader's
 /// own cages, compared cage number by cage number, and the trader's agreement; and the list of every sheet of the lot with the lot's counts. The lot must be read with its product lines and its sheets with their cages,
 /// the trader's cages, the reports, the order, its customer and its purchase request.
 /// </summary>

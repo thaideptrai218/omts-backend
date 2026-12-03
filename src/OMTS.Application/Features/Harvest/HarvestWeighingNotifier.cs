@@ -1,7 +1,5 @@
 using System.Globalization;
 using OMTS.Application.Common.Interfaces.Persistence;
-using OMTS.Application.Features.Authorization;
-using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Notifications;
 using OMTS.Domain.Entities.Harvest;
 using OMTS.Domain.Enums;
@@ -31,20 +29,20 @@ public sealed class HarvestWeighingNotifier(IZoneRecipientQuery recipients, INot
             [traderAccountId], NotificationTypes.HarvestWeighingSent, "HTX gửi số cân", text, RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, sheet.Id);
     }
 
-    /// <summary>To the Owners and the staff who weigh in the lot's zone: the trader reported cages weighed wrong.</summary>
-    public async Task DisputedAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid zoneId, string traderName, IReadOnlyList<int> cageNumbers, CancellationToken cancellationToken)
+    /// <summary>To the Owners: the trader reported cages weighed wrong.</summary>
+    public async Task DisputedAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, string traderName, IReadOnlyList<int> cageNumbers, CancellationToken cancellationToken)
     {
         var text = $"Thương lái {traderName} báo {cageNumbers.Count} lồng cân sai ở phiếu {sheet.Code}: lồng {string.Join(", ", cageNumbers)}. "
             + "Mời HTX cân lại hoặc giữ số kèm lý do, rồi gửi lại cho thương lái.";
         await notifications.NotifyAsync(
-            await WeighersAsync(zoneId, cancellationToken), NotificationTypes.HarvestWeighingDisputed, "Thương lái báo lồng cân sai", text, RelatedRecordTypes.HarvestLot, lot.LotCode, false,
+            await recipients.GetCooperativeOwnersAsync(cancellationToken), NotificationTypes.HarvestWeighingDisputed, "Thương lái báo lồng cân sai", text, RelatedRecordTypes.HarvestLot, lot.LotCode, false,
             cancellationToken, lot.Id);
     }
 
-    /// <summary>To the Owners and the staff who weigh in the lot's zone: the trader agreed to the weighing of the sheet.</summary>
-    public async Task AgreedAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid zoneId, string traderName, decimal agreedKg, CancellationToken cancellationToken) =>
+    /// <summary>To the Owners: the trader agreed to the weighing of the sheet, which now waits for its closing.</summary>
+    public async Task AgreedAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, string traderName, decimal agreedKg, CancellationToken cancellationToken) =>
         await notifications.NotifyAsync(
-            await WeighersAsync(zoneId, cancellationToken), NotificationTypes.HarvestWeighingAgreed, "Thương lái đồng ý số cân",
+            await recipients.GetCooperativeOwnersAsync(cancellationToken), NotificationTypes.HarvestWeighingAgreed, "Thương lái đồng ý số cân",
             $"Thương lái {traderName} đã đồng ý số cân phiếu {sheet.Code}: {Kg(agreedKg)} kg. Mời Chủ HTX chốt phiếu cân.", RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, lot.Id);
 
     /// <summary>To the trader of the sheet: the Owner closed it, with the reason when closed on the trader's behalf. Opens the sheet.</summary>
@@ -62,9 +60,6 @@ public sealed class HarvestWeighingNotifier(IZoneRecipientQuery recipients, INot
         notifications.NotifyAsync(
             [traderAccountId], NotificationTypes.HarvestWeighingReopened, "HTX mở lại phiếu cân", $"HTX đã mở lại phiếu cân {sheet.Code} để sửa. Lý do: {reason}",
             RelatedRecordTypes.HarvestLot, sheet.Lot.LotCode, false, cancellationToken, sheet.Id);
-
-    private Task<IReadOnlyList<Guid>> WeighersAsync(Guid zoneId, CancellationToken cancellationToken) =>
-        recipients.GetRecipientsAsync(zoneId, PermissionFunctions.HarvestLots, PermissionAction.Edit, cancellationToken);
 
     /// <summary>
     /// " (thiếu 2 lồng so với lúc thu)" or " (thừa 1 lồng so với lúc thu)": the cages weighed on the lot's one sheet against the cages counted at the harvest, so the trader sees it before agreeing (owner decision of

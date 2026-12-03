@@ -67,7 +67,10 @@ public sealed class HarvestLotForSaleService(
             // The sort is stable: the suggested lots first, the latest harvest first inside each group as the repository lists them.
             .OrderByDescending(v => v.Suggested).ToList();
         var empty = views.Count == 0 ? UserMessages.NoDataForFilters(zoneId is null ? "zones" : "zone") : null;
-        var ofOrder = salesOrderId is { } order ? (await orderSheets.ReadAsync([order], null, cancellationToken)).Select(e => e.View).Where(v => zones.Allows(v.ZoneId) && (zoneId is null || v.ZoneId == zoneId)).ToList() : [];
+        // The weighing sheets of the order are the Cooperative Owner's (owner decision of 03/12/2026).
+        var ofOrder = salesOrderId is { } order && await zoneAccess.IsCooperativeOwnerAsync(cancellationToken)
+            ? (await orderSheets.ReadAsync([order], null, cancellationToken)).Select(e => e.View).Where(v => zoneId is null || v.ZoneId == zoneId).ToList()
+            : [];
         return new HarvestLotsForSale(views, empty?.Text, empty?.Code, ofOrder);
     }
 

@@ -37,9 +37,10 @@ public sealed class SalesOrderViews(
 
     public async Task<SalesOrderView> ViewAsync(SalesOrder order, CancellationToken cancellationToken)
     {
-        // The weighing sheets of the order, in the zones the caller may view harvests of.
-        var harvestZones = await zoneAccess.PermittedZonesAsync(PermissionFunctions.Harvests, PermissionAction.View, cancellationToken);
-        var sheets = (await orderSheets.ReadAsync([order.Id], null, cancellationToken)).Select(e => e.View).Where(v => harvestZones.Allows(v.ZoneId)).ToList();
+        // The weighing sheets of the order are the Cooperative Owner's (owner decision of 03/12/2026).
+        var sheets = await zoneAccess.IsCooperativeOwnerAsync(cancellationToken)
+            ? (await orderSheets.ReadAsync([order.Id], null, cancellationToken)).Select(e => e.View).ToList()
+            : [];
         var advances = await orders.AdvancesOfAsync(order.Id, cancellationToken);
         var delivered = await progress.DeliveredByLineAsync([order.Id], cancellationToken);
         var orderInvoices = await orders.InvoicesOfAsync(order.Id, cancellationToken);

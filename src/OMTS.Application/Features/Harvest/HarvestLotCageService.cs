@@ -12,8 +12,8 @@ namespace OMTS.Application.Features.Harvest;
 
 /// <summary>
 /// The cages of a weighing sheet (owner decisions of 24/11/2026 and 03/12/2026): every harvest trip is weighed at the port cage by cage into a sheet, each cage saved as soon as it is weighed and numbered by its sheet,
-/// then <see cref="HarvestLotWeighingService"/> completes the sheet's weighing from its cages. Weighing, correcting, moving or removing a cage is for a Zone Manager of the lot's zone or the Cooperative Owner
-/// (HarvestLots Edit, as the weighing) while the lot is not Closed and the sheet has no invoice; it changes neither the lot's kg nor the ledger until the sheet is completed again. Reading the sheet is Harvests View. A cage is
+/// then <see cref="HarvestLotWeighingService"/> completes the sheet's weighing from its cages. Weighing, correcting, moving or removing a cage is for the Cooperative Owner (owner decision of 03/12/2026)
+/// while the lot is not Closed and the sheet is neither closed nor invoiced; it changes neither the lot's kg nor the ledger until the sheet is completed again. Reading the sheet is the Owner's too. A cage is
 /// weighed or corrected only once the purchase request behind the sheet's order is accepted (<see cref="HarvestLotRequestGuard"/>); removing one weighed by mistake stays open. A cage moves to another sheet of the
 /// lot, taking the next number there, by whoever may weigh the lot while neither sheet is completed, and by the Owner alone once one is; both sheets lose their agreement and need completing again.
 /// </summary>

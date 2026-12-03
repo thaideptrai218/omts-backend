@@ -22,6 +22,13 @@ public sealed class RecordHistoryService(IAuditEventQuery events, ZoneAccessGuar
     public const string CultivationCycle = "CultivationCycle";
     public const string NurseryBatch = "NurseryBatch";
 
+    /// <summary>The events of a lot's weighing sheets, and the fields of a sheet on its weighing events: the Cooperative Owner's only (owner decision of 03/12/2026).</summary>
+    private static readonly HashSet<string> SheetActions = new(
+        ["WeighingAgreed", "WeighingDisputed", "WeighingClosed", "WeighingClosedOnBehalf", "WeighingReopened", "SheetCreated", "SheetOrderChanged", "SheetOrderDetached", "SheetDeleted", "CageMoved"],
+        StringComparer.Ordinal);
+
+    private static readonly HashSet<string> SheetFields = new(["Sheet", "SheetKg", "SheetWeighedAt"], StringComparer.Ordinal);
+
     /// <summary>Snapshot keys that are not shown as a change.</summary>
     private static readonly HashSet<string> Hidden = new(["RowVersion", "AffectedPublishedLotCodes"], StringComparer.Ordinal);
 
@@ -51,9 +58,14 @@ public sealed class RecordHistoryService(IAuditEventQuery events, ZoneAccessGuar
         var parsed = rows.Select(r => (Row: r, Before: AuditValueSerializer.ForDisplay(r.Values.Before), After: AuditValueSerializer.ForDisplay(r.Values.After))).ToList();
         var references = await events.ReferenceNamesAsync(
             parsed.SelectMany(p => new[] { p.Before, p.After }).Where(v => v is not null).SelectMany(v => RecordHistoryValues.ReferencesIn(v!.Value)).Distinct().ToList(), cancellationToken);
-        return new RecordHistory(
-            recordType, recordId, rows.Select(r => r.Values.Event.RecordCode).LastOrDefault(c => c is not null),
-            parsed.Select(p => Entry(recordType, p.Row, p.Before, p.After, references)).ToList());
+        var entries = parsed.Select(p => Entry(recordType, p.Row, p.Before, p.After, references)).ToList();
+        if (recordType == HarvestLot && !await zoneAccess.IsCooperativeOwnerAsync(cancellationToken))
+        {
+            entries = entries.Where(e => !SheetActions.Contains(e.Action))
+                .Select(e => e with { Changes = e.Changes.Where(c => !SheetFields.Contains(c.Field)).ToList() }).ToList();
+        }
+
+        return new RecordHistory(recordType, recordId, rows.Select(r => r.Values.Event.RecordCode).LastOrDefault(c => c is not null), entries);
     }
 
     private static RecordHistoryEntry Entry(string recordType, AuditHistoryRow row, JsonElement? before, JsonElement? after, IReadOnlyDictionary<Guid, string> references)

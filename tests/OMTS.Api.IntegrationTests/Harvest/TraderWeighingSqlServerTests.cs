@@ -207,7 +207,7 @@ public class TraderWeighingSqlServerTests
         foreach (var attempt in new[]
         {
             await lot.TraderFixAsync(1, 40m), await lot.Owner.DeleteAsync($"{lot.Sheet("cages")}/{cageId}"), await lot.Owner.PutAsJsonAsync($"{lot.Sheet("cages")}/{cageId}", new { kg = 39m }),
-            await lot.SendAsync(),
+            await lot.SendAsync(), await lot.Owner.PostAsJsonAsync($"/api/harvest-lots/{lot.LotId}/remove", new { reason = "Ghi nhầm", rowVersion = (await lot.Owner.GetFromJsonAsync<JsonElement>($"/api/harvest-lots/{lot.LotId}")).Text("rowVersion") }),
         })
         {
             Assert.Equal("WEIGHING_LOCKED", (await attempt.ReadAsync(HttpStatusCode.Conflict)).Text("reasonCode"));
@@ -267,5 +267,36 @@ public class TraderWeighingSqlServerTests
 
         var closedAt = await host.QueryAsync(db => db.HarvestLotWeighingSheets.Where(x => x.Id == lot.SheetId).Select(x => x.WeighingClosedAt).SingleAsync());
         Assert.Equal(at, closedAt);
+    }
+
+    [SqlServerFact]
+    public async Task A_zone_manager_sees_no_weighing_sheet_of_a_lot_and_does_not_weigh_it()
+    {
+        await using var host = await FarmingSqlServerHost.StartAsync();
+        var lot = await TraderLotAsync(host);
+        (await lot.WeighCageAsync(1, 41m)).EnsureSuccessStatusCode();
+        (await lot.SendAsync()).EnsureSuccessStatusCode();
+        var manager = (await host.StaffInZoneAsync(lot.ZoneId)).Client;
+        (await lot.TraderCageAsync(1, 41m)).EnsureSuccessStatusCode();
+        (await lot.AgreeAsync()).EnsureSuccessStatusCode();
+
+        foreach (var attempt in new[]
+        {
+            await manager.GetAsync(lot.Sheet("cages")), await manager.GetAsync($"/api/harvest-lots/{lot.LotId}/sheets"), await manager.PostAsJsonAsync(lot.Sheet("cages"), new { kg = 40m }),
+            await manager.PostAsJsonAsync($"/api/harvest-lots/{lot.LotId}/sheets", new { }),
+        })
+        {
+            Assert.Equal("OWNER_ONLY", (await attempt.ReadAsync(HttpStatusCode.Forbidden)).Text("reasonCode"));
+        }
+
+        var listed = (await manager.GetFromJsonAsync<JsonElement>("/api/harvest-lots?pageSize=100")).GetProperty("items")[0];
+        Assert.Equal((JsonValueKind.Null, 0, 41m), (listed.GetProperty("weighingStage").ValueKind, listed.GetProperty("sheetCount").GetInt32(), listed.GetProperty("weighedKg").GetDecimal()));
+        var history = await manager.GetStringAsync($"/api/harvest-lots/{lot.LotId}/history");
+        Assert.Contains("Weighed", history, StringComparison.Ordinal);
+        Assert.DoesNotContain("WeighingAgreed", history, StringComparison.Ordinal);
+        Assert.Contains("WeighingAgreed", await lot.Owner.GetStringAsync($"/api/harvest-lots/{lot.LotId}/history"), StringComparison.Ordinal);
+        Assert.DoesNotContain("SheetKg", history, StringComparison.Ordinal);
+        var told = await host.QueryAsync(db => db.Notifications.Where(n => n.Type == "HARVEST_WEIGHING_AGREED").Select(n => n.RecipientAccountId).Distinct().ToListAsync());
+        Assert.Equal([host.Owner.Account.Id], told.Select(id => id!.Value));
     }
 }

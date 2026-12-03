@@ -1,7 +1,7 @@
 namespace OMTS.Application.Features.Harvest;
 
 /// <summary>
-/// One weighing sheet (phiếu cân) of a lot as the cooperative and the trader of the sheet both see it (owner decisions of 24/11/2026 and 03/12/2026): the cooperative's cages, the official weighing, beside the
+/// One weighing sheet (phiếu cân) of a lot as the cooperative and the trader of the sheet both see it (owner decisions of 24/11/2026 and 03/12/2026): the cooperative's cages beside the
 /// trader's own cages, compared cage number by cage number, and the trader's agreement to the completed weighing. The sheet is for at most one sales order; its customer is the trader.
 /// </summary>
 /// <param name="SheetId">The sheet; the id the sheet routes take.</param>
@@ -23,12 +23,12 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="WeighedKg">The kg of this sheet in its last completed weighing; null until the weighing is completed.</param>
 /// <param name="NeedsCompleting">The cages differ from the last completed weighing: never completed, or a cage was weighed, corrected, moved or removed since. The sheet keeps the kg of the last completed weighing until then.</param>
 /// <param name="CanEdit">
-/// The caller may weigh now, and the lot is not Closed. On the cooperative's sheet: weigh, correct or remove its cages and complete the weighing (a Zone Manager of the lot's zone or the Cooperative Owner). On the
+/// The caller may weigh now, and the lot is not Closed. On the cooperative's sheet: weigh, correct or remove its cages and complete the weighing (the Cooperative Owner, on a sheet not closed). On the
 /// trader's sheet: weigh, correct or remove the trader's own cages.
 /// </param>
 /// <param name="OrderCodes">The order of the sheet as a list of zero or one code (older clients).</param>
 /// <param name="TraderName">The trader of the sheet (the customer of its order, who has an account); null when it has none: no trader cages and no agreement then.</param>
-/// <param name="TraderCages">The trader's cages by number, compared with the cooperative's cage of the same number; the cooperative's cages are the official weighing.</param>
+/// <param name="TraderCages">The trader's cages by number, compared with the cooperative's cage of the same number; both sides must match on every number before the trader agrees.</param>
 /// <param name="Agreement">The trader's agreement to the weighing the sheet has now; null when none, or when the weighing was completed again with another figure since.</param>
 /// <param name="NeedsAgreement">The sheet has a trader and no agreement to its weighing now: it cannot be invoiced yet.</param>
 /// <param name="CanAgree">On the trader's sheet only: the weighing is completed, no cage waits for completing again, the trader has not agreed to it yet and the lot is not Closed.</param>

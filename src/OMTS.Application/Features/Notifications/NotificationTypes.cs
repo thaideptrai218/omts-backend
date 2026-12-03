@@ -312,12 +312,10 @@ public static class NotificationTypes
             NotificationOpenAccess.InZone(PermissionFunctions.SalesInvoices, PermissionAction.View)),
         // The weighing sent back and forth between the cooperative and the trader (owner decision of 02/12/2026): each opens the weighing sheet of the lot.
         new(HarvestWeighingSent, "Weighing sent to the trader", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
-        new(HarvestWeighingDisputed, "Trader reported wrong cages", Default, [CooperativeOwner, ZoneManager],
-            NotificationOpenAccess.InZone(PermissionFunctions.Harvests, PermissionAction.View)),
+        new(HarvestWeighingDisputed, "Trader reported wrong cages", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
         new(HarvestWeighingClosed, "Weighing closed", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
         new(HarvestWeighingReopened, "Weighing reopened", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
-        new(HarvestWeighingAgreed, "Trader agreed to the weighing", Default, [CooperativeOwner, ZoneManager],
-            NotificationOpenAccess.InZone(PermissionFunctions.Harvests, PermissionAction.View)),
+        new(HarvestWeighingAgreed, "Trader agreed to the weighing", Default, [CooperativeOwner], NotificationOpenAccess.OwnerOnly),
     ];
 
     private static readonly Dictionary<string, NotificationTypeDefinition> ByCode = All.ToDictionary(t => t.Code, StringComparer.Ordinal);

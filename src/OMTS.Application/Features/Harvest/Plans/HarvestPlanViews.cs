@@ -38,13 +38,16 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
         IReadOnlyDictionary<Guid, CycleMaturity> maturity = openRaftIds.Count == 0 ? new Dictionary<Guid, CycleMaturity>() : await planRepository.CycleMaturityAsync(openRaftIds, cancellationToken);
 
         // The sheets of every order on the lots of these plans, read once.
-        var sheetsOf = (await orderSheets.ReadAsync(null, [.. plans.Select(p => p.Id)], cancellationToken)).ToLookup(e => e.PlanId);
+        // The weighing sheets are the Cooperative Owner's (owner decision of 03/12/2026): anyone else gets no "Cân và giao hàng".
+        var seesSheets = await access.IsOwnerAsync(cancellationToken);
+        var sheetsOf = (seesSheets ? await orderSheets.ReadAsync(null, [.. plans.Select(p => p.Id)], cancellationToken) : []).ToLookup(e => e.PlanId);
         var views = new List<HarvestPlanView>(plans.Count);
         foreach (var plan in plans)
         {
             var visibleZones = visibleOf[plan.Id].Select(l => l.Raft.ZoneId).ToHashSet();
             var sheets = sheetsOf[plan.Id].Where(e => visibleZones.Contains(e.View.ZoneId)).ToList();
-            views.Add(await ViewOfAsync(plan, visibleOf[plan.Id], names, maturity, sheets, cancellationToken));
+            var view = await ViewOfAsync(plan, visibleOf[plan.Id], names, maturity, sheets, cancellationToken);
+            views.Add(seesSheets ? view : view with { OrderOverview = [] });
         }
 
         return views;
