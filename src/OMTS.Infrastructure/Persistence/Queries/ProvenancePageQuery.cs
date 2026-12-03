@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using OMTS.Application.Common;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Traceability.Origin;
 using OMTS.Domain.Constants;
@@ -81,5 +82,63 @@ internal sealed class ProvenancePageQuery(OmtsDbContext db) : IProvenancePageQue
             .Distinct()
             .ToListAsync(cancellationToken);
         return rows.Select(r => new ProvenanceSeedingRow(r.LotId, r.SeedingDate, r.ItemName, r.SupplierName)).ToList();
+    }
+
+    /// <summary>The rows of one lot are read on their own: an invoice names only a few lots.</summary>
+    public async Task<IReadOnlyList<ProvenanceFarmRow>> FarmsAsync(IReadOnlyCollection<Guid> lotIds, CancellationToken cancellationToken)
+    {
+        var ids = lotIds.Distinct().ToList();
+        var lots = await db.HarvestLots.AsNoTracking()
+            .Where(l => ids.Contains(l.Id))
+            .Select(l => new
+            {
+                l.Id, l.RaftId, l.CycleId, l.HarvestDate, CycleStart = l.Cycle.StartDate, l.Raft.Zone.Area, l.Raft.LengthM, l.Raft.WidthM,
+                RaftLanes = l.Raft.Lanes.Count,
+            })
+            .ToListAsync(cancellationToken);
+        var farms = new List<ProvenanceFarmRow>();
+        foreach (var lot in lots)
+        {
+            var lanes = await db.HarvestLotLanes.AsNoTracking().Where(l => l.LotId == lot.Id).Select(l => l.LaneId).ToListAsync(cancellationToken);
+            var sessions = await db.SeedingRecordLanes.AsNoTracking()
+                .Where(s => lanes.Contains(s.LaneId) && s.SeedingRecord.CycleId == lot.CycleId && s.SeedingRecord.SeedingDate <= lot.HarvestDate)
+                .Select(s => new { s.SeedingRecordId, s.SeedingRecord.SeedingDate, s.SeedingRecord.NurseryBatchId })
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var sessionIds = sessions.Select(s => s.SeedingRecordId).ToList();
+            var seedingPhotos = await db.SeedingRecords.AsNoTracking()
+                .Where(r => sessionIds.Contains(r.Id))
+                .OrderBy(r => r.SeedingDate)
+                .Select(r => new { r.SeedingDate, Keys = r.Photos.OrderBy(p => p.SortOrder).Select(p => p.FileKey).ToList() })
+                .ToListAsync(cancellationToken);
+            var care = await db.CultivationLogs.AsNoTracking()
+                .Where(c => c.RaftId == lot.RaftId && c.CycleId == lot.CycleId && c.VisitDate <= lot.HarvestDate)
+                .OrderByDescending(c => c.VisitDate)
+                .Take(30)
+                .Select(c => new { c.VisitDate, c.LogType, Keys = c.Photos.OrderBy(p => p.SortOrder).Select(p => p.FileKey).ToList() })
+                .ToListAsync(cancellationToken);
+            var from = BusinessClock.FromLocal(lot.CycleStart.ToDateTime(TimeOnly.MinValue));
+            var to = BusinessClock.FromLocal(lot.HarvestDate.AddDays(1).ToDateTime(TimeOnly.MinValue));
+            var water = await db.WaterMeasurements.AsNoTracking()
+                .Where(m => m.RaftId == lot.RaftId && m.StatusId == StatusIds.WaterMeasurement.Active && m.MeasuredAt >= from && m.MeasuredAt < to)
+                .OrderByDescending(m => m.MeasuredAt)
+                .Take(30)
+                .Select(m => new { m.MeasuredAt, m.Ph, m.Salinity, m.Temperature, m.ThresholdExceeded })
+                .ToListAsync(cancellationToken);
+            var batchIds = sessions.Where(s => s.NurseryBatchId != null).Select(s => s.NurseryBatchId!.Value).Distinct().ToList();
+            var nurseries = await db.NurseryBatches.AsNoTracking()
+                .Where(b => batchIds.Contains(b.Id) && b.StatusId != StatusIds.NurseryBatch.Cancelled)
+                .OrderBy(b => b.StartDate)
+                .Select(b => new ProvenanceNurseryRow(b.StartDate, b.CompletedOn, b.Photos.OrderBy(p => p.Phase).ThenBy(p => p.SortOrder).Select(p => p.FileKey).ToList()))
+                .ToListAsync(cancellationToken);
+            farms.Add(new ProvenanceFarmRow(
+                lot.Id, lot.Area, lot.LengthM, lot.WidthM, lot.RaftLanes, lanes.Count,
+                seedingPhotos.Select(s => new ProvenanceSeedingPhotoRow(s.SeedingDate, s.Keys)).ToList(),
+                care.OrderBy(c => c.VisitDate).Select(c => new ProvenanceCareRow(c.VisitDate, c.LogType, c.Keys)).ToList(),
+                water.OrderBy(m => m.MeasuredAt).Select(m => new ProvenanceWater(BusinessClock.ToBusinessDate(m.MeasuredAt), m.Ph, m.Salinity, m.Temperature, !m.ThresholdExceeded)).ToList(),
+                nurseries));
+        }
+
+        return farms;
     }
 }

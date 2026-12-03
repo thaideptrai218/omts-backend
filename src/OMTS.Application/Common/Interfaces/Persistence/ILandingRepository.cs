@@ -1,3 +1,4 @@
+using OMTS.Application.Features.Cooperatives.Landing;
 using OMTS.Domain.Entities.Identity;
 
 namespace OMTS.Application.Common.Interfaces.Persistence;
@@ -9,6 +10,9 @@ public interface ILandingRepository
 {
     /// <summary>Every picture, by section then order; tracked, so one can be removed.</summary>
     Task<List<LandingPhoto>> PhotosAsync(CancellationToken cancellationToken);
+
+    /// <summary>The farming zones in use with their area and number of rafts in use, by name.</summary>
+    Task<IReadOnlyList<LandingZone>> ZonesAsync(CancellationToken cancellationToken);
 
     void Add(LandingPhoto photo);
 

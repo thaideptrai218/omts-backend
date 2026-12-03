@@ -97,7 +97,37 @@ public sealed record ProvenanceOrigin(
     IReadOnlyList<ProvenanceSeeding> Seedings,
     int? DaysOfFarming,
     IReadOnlyList<string> HarvestPhotoUrls,
-    IReadOnlyList<string> RaftPhotoUrls);
+    IReadOnlyList<string> RaftPhotoUrls,
+    ProvenanceFarm? Farm = null);
+
+/// <summary>
+/// How the lot was farmed, for the public detail page (owner decision of 03/12/2026): the size of the raft and its zone, and what was recorded on the lot's cycle up to the harvest. No quantity,
+/// note, employee, account or internal id.
+/// </summary>
+/// <param name="ZoneArea">The area of the zone in hectares, when entered.</param>
+/// <param name="Seedings">The photos of the seeding sessions of the lot's lanes, by day.</param>
+/// <param name="Care">The care logs of the cycle, oldest first (at most the latest 30).</param>
+/// <param name="Water">The water measurements of the raft during the cycle that stand, oldest first (at most the latest 30).</param>
+/// <param name="Nurseries">The nursery batches the seed of the lot's lanes was drawn from.</param>
+public sealed record ProvenanceFarm(
+    decimal? ZoneArea,
+    decimal? RaftLengthM,
+    decimal? RaftWidthM,
+    int RaftLaneCount,
+    int LotLaneCount,
+    IReadOnlyList<ProvenanceSeedingPhotos> Seedings,
+    IReadOnlyList<ProvenanceCare> Care,
+    IReadOnlyList<ProvenanceWater> Water,
+    IReadOnlyList<ProvenanceNursery> Nurseries);
+
+public sealed record ProvenanceSeedingPhotos(DateOnly Date, IReadOnlyList<string> PhotoUrls);
+
+/// <param name="Type">One of the codes of <c>CultivationLogTypes</c>.</param>
+public sealed record ProvenanceCare(DateOnly Date, string Type, IReadOnlyList<string> PhotoUrls);
+
+public sealed record ProvenanceWater(DateOnly Date, decimal Ph, decimal Salinity, decimal Temperature, bool WithinThreshold);
+
+public sealed record ProvenanceNursery(DateOnly StartDate, DateOnly? CompletedOn, IReadOnlyList<string> PhotoUrls);
 
 public sealed record ProvenanceMapPoint(decimal Latitude, decimal Longitude, ProvenanceMapSource Source);
 

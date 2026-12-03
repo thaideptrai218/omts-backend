@@ -21,7 +21,14 @@ public sealed record LandingPublicView(
     ProvenanceCooperative Cooperative,
     IReadOnlyList<LandingPublicPhoto> Photos,
     IReadOnlyList<ProvenanceProduct> Products,
-    string? FeaturedQrToken);
+    string? FeaturedQrToken,
+    LandingProfile? Profile = null);
+
+/// <summary>The cooperative's own page (owner decision of 03/12/2026): who represents it, what it does and where it farms. The tax code is not published yet.</summary>
+public sealed record LandingProfile(string? LegalRepresentative, IReadOnlyList<string> BusinessLines, IReadOnlyList<LandingZone> Zones);
+
+/// <param name="Area">Hectares, when entered.</param>
+public sealed record LandingZone(string Name, decimal? Area, int RaftCount);
 
 /// <summary>Where the provenance page of a typed invoice code is: {site}/origin/{QrToken}.</summary>
 public sealed record TraceLookup(string QrToken);

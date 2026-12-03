@@ -165,7 +165,8 @@ public sealed class LandingService(
         var today = BusinessClock.ToBusinessDate(timeProvider.GetUtcNow());
         var products = await ShowcaseProducts.ViewsAsync(await landing.ProductsOnSaleAsync(today, cancellationToken), storage, cancellationToken);
         var token = cooperative.FeaturedInvoiceCode is { } code ? await landing.QrTokenOfAsync(code, cancellationToken) : null;
-        return new LandingPublicView(block, photos, products, token);
+        var profile = new LandingProfile(cooperative.LegalRepresentative, CooperativeProfileViews.BusinessLinesOf(cooperative), await landing.ZonesAsync(cancellationToken));
+        return new LandingPublicView(block, photos, products, token, profile);
     }
 
     /// <summary>The QR token of the invoice a buyer typed the code of; a cancelled invoice and an invoice without a QR code are not found.</summary>

@@ -33,3 +33,25 @@ public sealed record ProvenanceLotRow(
 
 /// <summary>A seeding session of the lot's cycle on a lane of the lot: its date, the seed item of its seed lot and the supplier's name, never the quantity (BR-ORIGIN-03/04).</summary>
 public sealed record ProvenanceSeedingRow(Guid LotId, DateOnly SeedingDate, string SeedItemName, string SupplierName);
+
+/// <summary>What the detail page shows of how a Published lot was farmed; photo keys are signed by the service.</summary>
+public sealed record ProvenanceFarmRow(
+    Guid LotId,
+    decimal? ZoneArea,
+    decimal? RaftLengthM,
+    decimal? RaftWidthM,
+    int RaftLaneCount,
+    int LotLaneCount,
+    IReadOnlyList<ProvenanceSeedingPhotoRow> Seedings,
+    IReadOnlyList<ProvenanceCareRow> Care,
+    IReadOnlyList<ProvenanceWater> Water,
+    IReadOnlyList<ProvenanceNurseryRow> Nurseries)
+{
+    public IEnumerable<string> PhotoKeys => Seedings.SelectMany(s => s.PhotoKeys).Concat(Care.SelectMany(c => c.PhotoKeys)).Concat(Nurseries.SelectMany(n => n.PhotoKeys));
+}
+
+public sealed record ProvenanceSeedingPhotoRow(DateOnly Date, IReadOnlyList<string> PhotoKeys);
+
+public sealed record ProvenanceCareRow(DateOnly Date, string Type, IReadOnlyList<string> PhotoKeys);
+
+public sealed record ProvenanceNurseryRow(DateOnly StartDate, DateOnly? CompletedOn, IReadOnlyList<string> PhotoKeys);
