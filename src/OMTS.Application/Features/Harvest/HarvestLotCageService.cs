@@ -39,6 +39,9 @@ public sealed class HarvestLotCageService(
     /// <summary>The MSG-GEN-01 field of a cage whose product is not, or no longer, a product of the lot.</summary>
     public static string CageProductField(int number) => $"Cage {number} product";
 
+    /// <summary>The reason code of a cage refused because the sheets of the lot already hold every cage harvested.</summary>
+    public const string LotCagesFullReason = "LOT_CAGES_FULL";
+
     /// <param name="sheetId">The sheet; null for the lot-level route, which acts on the only sheet of the lot.</param>
     public async Task<Result<WeighingSheetView>> SheetAsync(Guid lotId, Guid? sheetId, CancellationToken cancellationToken)
     {
@@ -74,6 +77,17 @@ public sealed class HarvestLotCageService(
             if (!check.IsValid)
             {
                 return check.ToError();
+            }
+
+            // The cages counted at the harvest are final (owner decision of 03/12/2026): over all its sheets a lot never weighs more cages than it harvested.
+            var harvested = (int)Math.Ceiling(lot.CageCount);
+            var weighed = lot.Sheets.Sum(s => s.Cages.Count);
+            if (weighed >= harvested)
+            {
+                return new AppError(
+                    ErrorKind.Conflict,
+                    UserMessages.HarvestRefused($"Lô {lot.LotCode} đã cân đủ {harvested} lồng đã thu. Muốn cân lồng này, hãy xóa hoặc chuyển một lồng đã cân."),
+                    new Dictionary<string, object?> { ["reasonCode"] = LotCagesFullReason, ["lotCode"] = lot.LotCode, ["harvestedCages"] = harvested, ["weighedCages"] = weighed });
             }
 
             var number = SheetCageNumbers.Next(sheet.Cages.Select(c => c.Number), request.Number);
