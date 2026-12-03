@@ -48,7 +48,7 @@ internal sealed class DemoSalesInvoiceStep : IDemoSeedStep
             var (orderId, lineId) = await OrderAsync(context, DemoFarmingZoneStep.ZoneOne, "quanlyvung1", lotOne.ZoneId, buyer, productOne, 120m, cancellationToken);
             var invoiceId = await SellAsync(context, DemoFarmingZoneStep.ZoneOne, "quanlyvung1", new CreateSalesInvoiceRequest(
                 buyer, false, lotOne.ZoneId, [new SalesInvoiceLineEntry(productOne, lotOne.Id, 120m, SalesOrderLineId: lineId)], new SalesInvoicePaymentEntry(120m * priceOne),
-                NotSoldWholeLotIds: [lotOne.Id], SalesOrderId: orderId), cancellationToken);
+                SalesOrderId: orderId), cancellationToken);
             await FinishWithQrCodeAsync(context, invoiceId, lotOne.ZoneId, cancellationToken);
             created++;
         }
@@ -60,7 +60,7 @@ internal sealed class DemoSalesInvoiceStep : IDemoSeedStep
             await SellAsync(context, DemoFarmingZoneStep.ZoneTwo, "quanlyvung2", new CreateSalesInvoiceRequest(
                 trader, false, lotTwo.ZoneId, [new SalesInvoiceLineEntry(productTwo, lotTwo.Id, 80m, SalesOrderLineId: lineId)],
                 new SalesInvoicePaymentEntry(1_000_000m, SalesInvoiceRestPayment.PayLater, PayLaterOwnerAgreed: true),
-                NotSoldWholeLotIds: [lotTwo.Id], SalesOrderId: orderId), cancellationToken);
+                SalesOrderId: orderId), cancellationToken);
             created++;
         }
 

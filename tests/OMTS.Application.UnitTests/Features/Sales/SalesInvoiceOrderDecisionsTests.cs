@@ -28,7 +28,7 @@ public class SalesInvoiceOrderDecisionsTests
     private SalesInvoiceEntries Entries(
         decimal kg, decimal? price = null, decimal discount = 0m, decimal cash = 0m, SalesInvoiceRestPayment rest = SalesInvoiceRestPayment.None, bool priceDecided = false,
         bool discountDecided = false, bool payLaterAgreed = false) =>
-        new(null, false, null, Guid.NewGuid(), null, false, [new SalesInvoiceLineEntries(1, milky.Id, lot.Id, kg, price, priceDecided)], new HashSet<Guid>(), discount, discountDecided, 0m, cash, rest, null, payLaterAgreed);
+        new(null, false, null, Guid.NewGuid(), null, false, [new SalesInvoiceLineEntries(1, milky.Id, lot.Id, kg, price, priceDecided)], discount, discountDecided, 0m, cash, rest, null, payLaterAgreed);
 
     private SalesInvoiceFacts Facts(SalesOrder order, bool byOwner = false, decimal advance = 0m, decimal shared = 0m, decimal debtBefore = 0m)
     {

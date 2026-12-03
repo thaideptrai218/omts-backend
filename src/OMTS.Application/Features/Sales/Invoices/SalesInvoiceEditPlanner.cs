@@ -13,16 +13,16 @@ namespace OMTS.Application.Features.Sales.Invoices;
 
 /// <summary>The fields of an edit once their shapes are right. A null discount, other charges or note keeps the stored one.</summary>
 internal sealed record SalesInvoiceEditEntries(
-    string? Code, IReadOnlyList<SalesInvoiceLineEntries> Lines, IReadOnlySet<Guid> NotSoldWholeLotIds, decimal? Discount, decimal? OtherCharges, string? Note, bool NoteSent, bool ConfirmOwedBack);
+    string? Code, IReadOnlyList<SalesInvoiceLineEntries> Lines, decimal? Discount, decimal? OtherCharges, string? Note, bool NoteSent, bool ConfirmOwedBack);
 
 /// <summary>One line of the edited invoice. <paramref name="Lot"/> is loaded with its product lines, so the product ledger can post the line.</summary>
 internal sealed record EditedLine(
-    SalesInvoiceLineEntries Entry, ResolvedLine Resolved, decimal UnitPrice, decimal ListPrice, SalesPriceSource PriceSource, decimal Amount, bool SoldWholeLot, HarvestLot Lot, VatSnapshot Vat, decimal VatAmount);
+    SalesInvoiceLineEntries Entry, ResolvedLine Resolved, decimal UnitPrice, decimal ListPrice, SalesPriceSource PriceSource, decimal Amount, HarvestLot Lot, VatSnapshot Vat, decimal VatAmount);
 
-/// <summary>What the edit will write: the money of the invoice, its lines, the lots whose mark changed, the debt after, what is cut from the advance and the order the invoice delivers.</summary>
+/// <summary>What the edit will write: the money of the invoice, its lines, the debt after, what is cut from the advance and the order the invoice delivers.</summary>
 internal sealed record SalesInvoiceEditPlan(
-    string Code, decimal Subtotal, decimal VatTotal, decimal Discount, decimal OtherCharges, decimal Total, string? Note, IReadOnlyList<EditedLine> Lines, IReadOnlyList<HarvestLot> LotsToClose,
-    IReadOnlyList<HarvestLot> LotsToReopen, IReadOnlyList<CustomerDebtAfterChange> DebtsAfter, AdvanceTrim Trim, SalesOrder? Order);
+    string Code, decimal Subtotal, decimal VatTotal, decimal Discount, decimal OtherCharges, decimal Total, string? Note, IReadOnlyList<EditedLine> Lines,
+    IReadOnlyList<CustomerDebtAfterChange> DebtsAfter, AdvanceTrim Trim, SalesOrder? Order);
 
 /// <summary>
 /// The edit of an invoice against the database and the rules of the money, like the edit of a purchase receipt: the code (free, and fixed once a VietQR payment names the invoice), the lines as in
@@ -62,10 +62,11 @@ public sealed class SalesInvoiceEditPlanner(
             return lines.Error!;
         }
 
-        var subtotal = InvoiceMoney.Subtotal(lines.Value!.Lines.Select(l => l.Amount));
+        var edited = lines.Value!;
+        var subtotal = InvoiceMoney.Subtotal(edited.Select(l => l.Amount));
         var discount = entries.Discount ?? invoice.DiscountAmount;
         var otherCharges = entries.OtherCharges ?? invoice.OtherCharges;
-        var vatTotal = SalesVat.Total(lines.Value.Lines.Select(l => l.VatAmount));
+        var vatTotal = SalesVat.Total(edited.Select(l => l.VatAmount));
         var total = InvoiceMoney.Total(subtotal, discount, otherCharges, invoice.PriceCutTotal, vatTotal);
         if (total < 0m)
         {
@@ -105,7 +106,7 @@ public sealed class SalesInvoiceEditPlanner(
 
         var note = entries.NoteSent ? entries.Note : invoice.Note;
         return new SalesInvoiceEditPlan(
-            code, subtotal, vatTotal, discount, otherCharges, total, note, lines.Value.Lines, lines.Value.ToClose, lines.Value.ToReopen, debtsAfter, trim, order);
+            code, subtotal, vatTotal, discount, otherCharges, total, note, edited, debtsAfter, trim, order);
     }
 
     // What the customer owes apart from the advances held for open orders, once the invoice has its new total: the part cut from the advance of an open order stays held, so it is not free credit.
@@ -120,7 +121,7 @@ public sealed class SalesInvoiceEditPlanner(
         return [new CustomerDebtAfterChange(customer, SalesInvoiceChangeMoney.AfterCorrection(before, invoice.Total, total) + trim.ReservedGain)];
     }
 
-    private async Task<Result<LinePlan>> PlanLinesAsync(SalesInvoice invoice, SalesOrder? order, SalesInvoiceEditEntries entries, CancellationToken cancellationToken)
+    private async Task<Result<IReadOnlyList<EditedLine>>> PlanLinesAsync(SalesInvoice invoice, SalesOrder? order, SalesInvoiceEditEntries entries, CancellationToken cancellationToken)
     {
         var onInvoice = invoice.Lines.Select(l => l.ProductId).ToHashSet();
         var products = await factsReader.ReadProductsAsync(entries.Lines, onInvoice, cancellationToken);
@@ -195,16 +196,10 @@ public sealed class SalesInvoiceEditPlanner(
                 return AppError.Invalid($"Line {e.LineNumber} VAT rate");
             }
 
-            lines.Add(new EditedLine(e, line, unitPrice, listPrice, source, amount, !entries.NotSoldWholeLotIds.Contains(e.LotId), byId[e.LotId], vat, SalesVat.LineVat(amount, vat.Percent)));
+            lines.Add(new EditedLine(e, line, unitPrice, listPrice, source, amount, byId[e.LotId], vat, SalesVat.LineVat(amount, vat.Percent)));
         }
 
-        // BR-HARVEST-04: only a mark that changed acts on a lot; an unchanged tick leaves it alone whatever its status has become since.
-        var wasTicked = invoice.Lines.GroupBy(l => l.HarvestLotId).ToDictionary(g => g.Key, g => g.Any(l => l.SoldWholeLot));
-        var ticked = entries.Lines.Select(l => l.LotId).Where(id => !entries.NotSoldWholeLotIds.Contains(id)).ToHashSet();
-        var toClose = byId.Values.Where(l => ticked.Contains(l.Id) && !wasTicked.GetValueOrDefault(l.Id) && l.IsForSale).ToList();
-        var toReopen = byId.Values.Where(l => !ticked.Contains(l.Id) && wasTicked.GetValueOrDefault(l.Id)).ToList();
-        return new LinePlan(lines, toClose, toReopen);
+        // The status of each lot follows its kg once the lines are written (SalesInvoiceLotSettler), never a tick.
+        return lines;
     }
-
-    private sealed record LinePlan(IReadOnlyList<EditedLine> Lines, IReadOnlyList<HarvestLot> ToClose, IReadOnlyList<HarvestLot> ToReopen);
 }

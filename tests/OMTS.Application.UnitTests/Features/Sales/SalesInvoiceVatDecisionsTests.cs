@@ -24,7 +24,7 @@ public class SalesInvoiceVatDecisionsTests
     private SalesInvoiceEntries Entries(
         decimal kg, Guid? vatRateId = null, decimal cash = 0m, SalesInvoiceRestPayment rest = SalesInvoiceRestPayment.None, decimal discount = 0m, bool discountDecided = true) =>
         new(null, false, null, Guid.NewGuid(), null, false,
-            [new SalesInvoiceLineEntries(1, oyster.Id, lot.Id, kg, null, false, VatRateId: vatRateId)], new HashSet<Guid>(), discount, discountDecided, 0m, cash, rest, null, false);
+            [new SalesInvoiceLineEntries(1, oyster.Id, lot.Id, kg, null, false, VatRateId: vatRateId)], discount, discountDecided, 0m, cash, rest, null, false);
 
     private SalesInvoiceFacts Facts(SalesOrderLine? line, bool byOwner = true)
     {
