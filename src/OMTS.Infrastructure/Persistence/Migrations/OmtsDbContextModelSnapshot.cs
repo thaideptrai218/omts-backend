@@ -1880,19 +1880,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("WeighedOn")
                         .HasColumnType("date");
 
-                    b.Property<DateTimeOffset?>("WeighingAgreedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("WeighingAgreedByAccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset?>("WeighingAgreedFor")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<decimal?>("WeighingAgreedKg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
                     b.Property<string>("WithdrawalReason")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -1918,8 +1905,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("WeighedByAccountId");
 
                     b.HasIndex("WeighedOn");
-
-                    b.HasIndex("WeighingAgreedByAccountId");
 
                     b.HasIndex("RaftId", "HarvestDate");
 
@@ -1961,6 +1946,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("SheetId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("WeighedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -1973,11 +1961,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[ClientOperationId] IS NOT NULL");
 
+                    b.HasIndex("LotId");
+
                     b.HasIndex("ProductId");
 
                     b.HasIndex("WeighedByAccountId");
 
-                    b.HasIndex("LotId", "Number")
+                    b.HasIndex("SheetId", "Number")
                         .IsUnique();
 
                     b.ToTable("HarvestLotCages", t =>
@@ -2031,6 +2021,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<int>("Round")
                         .HasColumnType("int");
 
+                    b.Property<Guid>("SheetId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("TraderKg")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -2043,9 +2036,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AnsweredByAccountId");
 
+                    b.HasIndex("LotId");
+
                     b.HasIndex("ReportedByAccountId");
 
-                    b.HasIndex("LotId", "Round", "CageNumber")
+                    b.HasIndex("SheetId", "Round", "CageNumber")
                         .IsUnique();
 
                     b.ToTable("HarvestLotCageDisputes", t =>
@@ -2192,6 +2187,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<int>("Number")
                         .HasColumnType("int");
 
+                    b.Property<Guid>("SheetId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("WeighedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -2204,9 +2202,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[ClientOperationId] IS NOT NULL");
 
+                    b.HasIndex("LotId");
+
                     b.HasIndex("WeighedByAccountId");
 
-                    b.HasIndex("LotId", "Number")
+                    b.HasIndex("SheetId", "Number")
                         .IsUnique();
 
                     b.ToTable("HarvestLotTraderCages", t =>
@@ -2214,6 +2214,92 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_HarvestLotTraderCage_Kg", "[Kg] > 0");
 
                             t.HasCheckConstraint("CK_HarvestLotTraderCage_Number", "[Number] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(126)
+                        .HasColumnType("nvarchar(126)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("SalesOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("WeighedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("WeighedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("WeighedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<DateOnly?>("WeighedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("WeighingAgreedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("WeighingAgreedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("WeighingAgreedFor")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("WeighingAgreedKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("SalesOrderId");
+
+                    b.HasIndex("WeighedByAccountId");
+
+                    b.HasIndex("WeighingAgreedByAccountId");
+
+                    b.HasIndex("LotId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("HarvestLotWeighingSheets", t =>
+                        {
+                            t.HasCheckConstraint("CK_HarvestLotWeighingSheet_Number", "[Number] >= 1");
+
+                            t.HasCheckConstraint("CK_HarvestLotWeighingSheet_WeighedKg", "[WeighedKg] IS NULL OR [WeighedKg] > 0");
                         });
                 });
 
@@ -9195,6 +9281,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<Guid?>("WeighingSheetId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("HarvestLotId");
@@ -9204,6 +9293,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("SalesOrderLineId");
 
                     b.HasIndex("VatRateId");
+
+                    b.HasIndex("WeighingSheetId");
 
                     b.HasIndex("InvoiceId", "LineNumber")
                         .IsUnique();
@@ -10420,11 +10511,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("WeighedByAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
-                        .WithMany()
-                        .HasForeignKey("WeighingAgreedByAccountId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.Navigation("Cycle");
 
                     b.Navigation("HarvestPlanLine");
@@ -10437,7 +10523,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCage", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
-                        .WithMany("Cages")
+                        .WithMany()
                         .HasForeignKey("LotId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -10446,6 +10532,12 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", "Sheet")
+                        .WithMany("Cages")
+                        .HasForeignKey("SheetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
                         .WithMany()
@@ -10456,6 +10548,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Lot");
 
                     b.Navigation("Product");
+
+                    b.Navigation("Sheet");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCageDispute", b =>
@@ -10466,7 +10560,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
-                        .WithMany("CageDisputes")
+                        .WithMany()
                         .HasForeignKey("LotId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -10477,7 +10571,15 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", "Sheet")
+                        .WithMany("CageDisputes")
+                        .HasForeignKey("SheetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Lot");
+
+                    b.Navigation("Sheet");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotLane", b =>
@@ -10532,8 +10634,14 @@ namespace OMTS.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotTraderCage", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
-                        .WithMany("TraderCages")
+                        .WithMany()
                         .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", "Sheet")
+                        .WithMany("TraderCages")
+                        .HasForeignKey("SheetId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -10544,6 +10652,36 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Lot");
+
+                    b.Navigation("Sheet");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
+                        .WithMany("Sheets")
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Sales.SalesOrder", "SalesOrder")
+                        .WithMany()
+                        .HasForeignKey("SalesOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WeighedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WeighingAgreedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Lot");
+
+                    b.Navigation("SalesOrder");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestPlan", b =>
@@ -12451,6 +12589,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("VatRateId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", "WeighingSheet")
+                        .WithMany()
+                        .HasForeignKey("WeighingSheetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("HarvestLot");
 
                     b.Navigation("Invoice");
@@ -12460,6 +12603,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("SalesOrderLine");
 
                     b.Navigation("VatRate");
+
+                    b.Navigation("WeighingSheet");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.SalesInvoicePriceCut", b =>
@@ -12759,10 +12904,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLot", b =>
                 {
-                    b.Navigation("CageDisputes");
-
-                    b.Navigation("Cages");
-
                     b.Navigation("Crew");
 
                     b.Navigation("Lanes");
@@ -12770,6 +12911,15 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Photos");
 
                     b.Navigation("ProductLines");
+
+                    b.Navigation("Sheets");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", b =>
+                {
+                    b.Navigation("CageDisputes");
+
+                    b.Navigation("Cages");
 
                     b.Navigation("TraderCages");
                 });

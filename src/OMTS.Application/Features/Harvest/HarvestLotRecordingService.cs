@@ -293,6 +293,8 @@ public sealed class HarvestLotRecordingService(
             }).ToList(),
             Photos = keys.Select((key, index) => new HarvestLotPhoto { SortOrder = index + 1, FileKey = key }).ToList(),
         };
+        // One sheet per order of the plan, or one without an order: saved with the lot.
+        LotSheetFactory.ForNewLot(lot, planned.Value?.Plan.Orders.Select(o => o.Order) ?? []);
         lots.Add(lot);
         if (resolved is not null)
         {

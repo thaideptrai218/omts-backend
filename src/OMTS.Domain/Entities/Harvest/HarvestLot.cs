@@ -43,32 +43,17 @@ public class HarvestLot : AuditableEntity, IHasStatus
     /// <summary>Cages times <see cref="KgPerCage"/> unless the Zone Manager changed it (BR-HARVEST-02).</summary>
     public decimal EstimatedKg { get; set; }
 
-    /// <summary>The kg of the weighing: the sum of the weighed kg of the lines, or the kg typed for a lot with no lines; null until the lot is weighed. The figures of the lot count from it once it is set.</summary>
+    /// <summary>The kg of the lot: the sum of the weighed kg of its completed weighing sheets; null until a sheet is completed. The figures of the lot count from it once it is set.</summary>
     public decimal? WeighedKg { get; set; }
 
-    /// <summary>When the lot was weighed (typed, or the time of the weighing); the latest weighing counts.</summary>
+    /// <summary>When the lot was weighed (typed, or the time of the weighing): the latest completion of a sheet counts.</summary>
     public DateTimeOffset? WeighedAt { get; set; }
 
     /// <summary>The business date (UTC+7) of <see cref="WeighedAt"/>: the days before automatic close count from it.</summary>
     public DateOnly? WeighedOn { get; set; }
 
-    /// <summary>Who weighed the lot last.</summary>
+    /// <summary>Who completed the sheet that was weighed last.</summary>
     public Guid? WeighedByAccountId { get; set; }
-
-    /// <summary>
-    /// When the trader of the lot agreed to its weighing (owner decision of 24/11/2026); null until then. The agreement holds only for the weighing it was given to: <see cref="WeighingAgreedKg"/> and
-    /// <see cref="WeighingAgreedFor"/> must still be the lot's <see cref="WeighedKg"/> and <see cref="WeighedAt"/> (<see cref="IsWeighingAgreed"/>), so a weighing completed again needs a new agreement.
-    /// </summary>
-    public DateTimeOffset? WeighingAgreedAt { get; set; }
-
-    /// <summary>The trader account that agreed.</summary>
-    public Guid? WeighingAgreedByAccountId { get; set; }
-
-    /// <summary>The weighed kg the trader agreed to.</summary>
-    public decimal? WeighingAgreedKg { get; set; }
-
-    /// <summary>The <see cref="WeighedAt"/> of the weighing the trader agreed to.</summary>
-    public DateTimeOffset? WeighingAgreedFor { get; set; }
 
     /// <summary>Why the cycle harvested kg went above its target yield, when the Zone Manager confirmed it (over 110 % of the target); null otherwise.</summary>
     public string? OverPlanReason { get; set; }
@@ -111,21 +96,11 @@ public class HarvestLot : AuditableEntity, IHasStatus
     /// <summary>The products the lot is split into; empty for a lot recorded before products. <see cref="CageCount"/> and <see cref="EstimatedKg"/> are the sums of the lines when there are any.</summary>
     public ICollection<HarvestLotProductLine> ProductLines { get; set; } = [];
 
-    /// <summary>The cages weighed at the port, one by one; the weighing of the lot is completed from them (owner decision of 24/11/2026).</summary>
-    public ICollection<HarvestLotCage> Cages { get; set; } = [];
-
-    /// <summary>The cages as the trader of the lot weighed them beside the cooperative; compared with <see cref="Cages"/>, never counted.</summary>
-    public ICollection<HarvestLotTraderCage> TraderCages { get; set; } = [];
-
-    /// <summary>The cages the trader reported weighed wrong, every report kept (owner decision of 02/12/2026).</summary>
-    public ICollection<HarvestLotCageDispute> CageDisputes { get; set; } = [];
+    /// <summary>The weighing sheets of the lot (phiếu cân): the cages weighed at the port, the trader's cages and the agreement are on the sheet, one sheet for at most one order. A recorded lot has at least one.</summary>
+    public ICollection<HarvestLotWeighingSheet> Sheets { get; set; } = [];
 
     /// <summary>The employees who worked on the trip, optional (decision of 12/11/2026).</summary>
     public ICollection<HarvestRecordEmployee> Crew { get; set; } = [];
-
-    /// <summary>The trader agreed to the weighing the lot has now: the same kg and the same completion.</summary>
-    public bool IsWeighingAgreed =>
-        WeighingAgreedAt is not null && WeighedKg is { } kg && WeighingAgreedKg == kg && WeighingAgreedFor is { } agreedFor && WeighedAt is { } weighedAt && agreedFor == weighedAt;
 
     /// <summary>Open and Reopened lots can be chosen on a sales invoice (BR-HARVEST-04).</summary>
     public bool IsForSale => StatusId is StatusIds.HarvestLot.Open or StatusIds.HarvestLot.Reopened;

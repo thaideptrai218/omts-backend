@@ -112,12 +112,14 @@ internal sealed class DemoHarvestLotStep : IDemoSeedStep
         {
             foreach (var cageKg in CageKgs(decimal.Round(kg * 0.98m, 3), cageCount))
             {
-                DemoSeedContext.Ensure(await cages.AddAsync(lot.Id, new AddLotCageRequest(null, productId, cageKg), cancellationToken), $"a cage of the harvest of raft {raftCode}");
+                DemoSeedContext.Ensure(await cages.AddAsync(lot.Id, null, new AddLotCageRequest(null, productId, cageKg), cancellationToken), $"a cage of the harvest of raft {raftCode}");
             }
         }
 
-        var request = new WeighHarvestLotRequest(lot.RowVersion, null);
-        DemoSeedContext.Ensure(await context.Get<HarvestLotWeighingService>().WeighAsync(lot.Id, request, cancellationToken), $"weighing of the harvest of raft {raftCode}");
+        // A lot recorded without a plan has its one sheet; its version is the one to complete.
+        var sheet = DemoSeedContext.Ensure(await cages.SheetAsync(lot.Id, null, cancellationToken), $"weighing sheet of the harvest of raft {raftCode}");
+        var request = new WeighHarvestLotRequest(sheet.RowVersion, null);
+        DemoSeedContext.Ensure(await context.Get<HarvestLotWeighingService>().WeighAsync(lot.Id, null, request, cancellationToken), $"weighing of the harvest of raft {raftCode}");
     }
 
     /// <summary>The kg of each cage of a share: one cage per cage counted (half a cage is one more), the kg shared evenly and the last cage taking what rounding left.</summary>

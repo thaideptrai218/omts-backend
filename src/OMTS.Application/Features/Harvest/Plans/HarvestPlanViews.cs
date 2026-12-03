@@ -15,7 +15,7 @@ namespace OMTS.Application.Features.Harvest.Plans;
 /// Builds the answers: one plan with its lines, lanes, orders and buttons, and the rows of the list. The plan comes with its lines (raft and zone, lanes, product, lot) and orders. A Zone Manager gets only the lines of
 /// its own zones, so the zones, the progress and the buttons are those of what it sees.
 /// </summary>
-public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog statusCatalog, HarvestPlanAccess access, IHarvestPlanRepository planRepository)
+public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog statusCatalog, HarvestPlanAccess access, IHarvestPlanRepository planRepository, OrderSheetReader orderSheets)
 {
     /// <param name="harvestZones">When given (the harvest screen), only the lines of these zones, among those the caller sees.</param>
     public async Task<HarvestPlanView> ViewAsync(HarvestPlan plan, CancellationToken cancellationToken, IReadOnlySet<Guid>? harvestZones = null) =>
@@ -37,17 +37,22 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
         var openRaftIds = plans.SelectMany(p => visibleOf[p.Id].Where(l => l.Lot is null).Select(l => l.RaftId)).Distinct().ToList();
         IReadOnlyDictionary<Guid, CycleMaturity> maturity = openRaftIds.Count == 0 ? new Dictionary<Guid, CycleMaturity>() : await planRepository.CycleMaturityAsync(openRaftIds, cancellationToken);
 
+        // The sheets of every order on the lots of these plans, read once.
+        var sheetsOf = (await orderSheets.ReadAsync(null, [.. plans.Select(p => p.Id)], cancellationToken)).ToLookup(e => e.PlanId);
         var views = new List<HarvestPlanView>(plans.Count);
         foreach (var plan in plans)
         {
-            views.Add(await ViewOfAsync(plan, visibleOf[plan.Id], names, maturity, cancellationToken));
+            var visibleZones = visibleOf[plan.Id].Select(l => l.Raft.ZoneId).ToHashSet();
+            var sheets = sheetsOf[plan.Id].Where(e => visibleZones.Contains(e.View.ZoneId)).ToList();
+            views.Add(await ViewOfAsync(plan, visibleOf[plan.Id], names, maturity, sheets, cancellationToken));
         }
 
         return views;
     }
 
     private async Task<HarvestPlanView> ViewOfAsync(
-        HarvestPlan plan, IReadOnlyList<HarvestPlanLine> visible, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, CycleMaturity> maturity, CancellationToken cancellationToken)
+        HarvestPlan plan, IReadOnlyList<HarvestPlanLine> visible, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, CycleMaturity> maturity, IReadOnlyList<OrderSheetEntry> sheets,
+        CancellationToken cancellationToken)
     {
         var caller = await access.CallerAsync(HarvestPlanAccess.ZoneIdsOf(plan), cancellationToken);
         AccountRef? Ref(Guid? id) => id is { } value ? new AccountRef(value, names.GetValueOrDefault(value) ?? string.Empty) : null;
@@ -86,7 +91,7 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
         return new HarvestPlanView(
             plan.Id, plan.Code, plan.StatusId, statusCatalog.DisplayNameOf(plan.StatusId), plan.Executor, ZonesOf(visible), plan.PlannedAt, plan.Note,
             Ref(plan.CreatedByAccountId), plan.AssignedAt, Ref(plan.AssignedByAccountId), plan.CompletedAt, plan.CancelledAt, Ref(plan.CancelledByAccountId), plan.CancelReason,
-            lineViews, OrderViews(plan), Progress(visible),
+            lineViews, OrderViews(plan), OverviewOf(plan, sheets), Progress(visible),
             HarvestPlanRules.AllowedActions(plan.StatusId, caller, hasLot, canHarvestNow),
             plan.CreatedAt, RowVersionGuard.Encode(plan.RowVersion), StaffingOf(plan));
     }
@@ -139,6 +144,21 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
     public HarvestPlanOrderView OrderView(SalesOrder order) => new(
         order.Id, order.Code, order.StatusId, statusCatalog.DisplayNameOf(order.StatusId),
         order.Customer is { } c ? new HarvestPlanCustomerView(c.Id, c.Code, c.Name) : null);
+
+    /// <summary>One row per order of the plan and per other order with a sheet on a lot of it, by order code: ordered kg, weighed kg over its sheets of this plan, the sheets, the invoices that stand on them.</summary>
+    private IReadOnlyList<HarvestPlanOrderOverview> OverviewOf(HarvestPlan plan, IReadOnlyList<OrderSheetEntry> sheets)
+    {
+        var orders = plan.Orders.Select(o => o.Order).Concat(sheets.Select(e => e.Order)).DistinctBy(o => o.Id).OrderBy(o => o.Code, StringComparer.Ordinal);
+        var linked = plan.Orders.Select(o => o.OrderId).ToHashSet();
+        return [.. orders.Select(order =>
+        {
+            var mine = sheets.Where(e => e.Order.Id == order.Id).Select(e => e.View).ToList();
+            var view = OrderView(order);
+            return new HarvestPlanOrderOverview(
+                order.Id, order.Code, order.StatusId, view.Status, view.Customer, linked.Contains(order.Id), SheetOrderFacts.OrderedKg(order), mine.Sum(s => s.WeighedKg ?? 0m), mine,
+                [.. mine.Select(s => s.InvoiceCode).OfType<string>().Distinct().Order(StringComparer.Ordinal)], mine.Any(s => s.CanInvoice));
+        })];
+    }
 
     private static HarvestPlanZoneView ZoneView(Domain.Entities.Farming.FarmingZone zone) => new(zone.Id, zone.Code, zone.Name);
 

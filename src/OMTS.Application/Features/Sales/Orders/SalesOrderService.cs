@@ -6,6 +6,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
+using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
@@ -47,6 +48,7 @@ public sealed class SalesOrderService(
     CustomerPaymentService payments,
     PurchaseRequestNotifications requestNotifications,
     TraderMessageService traderMessages,
+    HarvestLotSheetService lotSheets,
     ICurrentUser currentUser,
     IStatusCatalog statusCatalog,
     RowVersionGuard rowVersions,
@@ -414,6 +416,8 @@ public sealed class SalesOrderService(
             After = new { Status = statusCatalog.CodeOf(order.StatusId) },
             Reason = reason,
         });
+        // The weighing sheets made for the order that are not invoiced lose it and become free stock.
+        await lotSheets.DetachOrderAsync(order.Id, $"Đơn {order.Code} đã bị hủy.", cancellationToken);
         return await ClosedAsync(order, cancellationToken);
     }
 

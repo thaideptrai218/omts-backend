@@ -3,6 +3,7 @@ using OMTS.Application.Common.Interfaces;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
+using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Application.Features.Sales.PurchaseRequests;
@@ -24,6 +25,7 @@ public sealed class SalesOrderFromRequestService(
     IVatRateRepository vatRates,
     ICooperativeRepository cooperatives,
     ICooperativeOwnerQuery owners,
+    HarvestLotSheetService lotSheets,
     SalesOrderCodeService codes,
     IStatusCatalog statusCatalog,
     AuditLogService audit,
@@ -164,6 +166,8 @@ public sealed class SalesOrderFromRequestService(
             After = new { Status = statusCatalog.CodeOf(order.StatusId) },
             Reason = order.CancelReason,
         });
+        // The weighing sheets made for the order lose it, as when an order is cancelled.
+        await lotSheets.DetachOrderAsync(order.Id, $"Đơn {order.Code} đã bị hủy.", cancellationToken);
         return true;
     }
 

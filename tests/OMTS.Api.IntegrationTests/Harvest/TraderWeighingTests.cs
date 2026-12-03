@@ -35,8 +35,15 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         return (sale, buyer, plan.LineId());
     }
 
-    private static Task<HttpResponseMessage> SellLotAsync(Sales.SaleSetup sale, Guid customerId, Guid lotId) =>
-        sale.Manager.Client.PostInvoiceAsync(Invoice(customerId, [Line(sale.ProductId, lotId, 1m)], Cash(ListPrice), lotId));
+    /// <summary>Sells the lot to the order its plan serves, the only one that may take it while it is open.</summary>
+    private static async Task<HttpResponseMessage> SellLotAsync(Sales.SaleSetup sale, Guid customerId, Guid lotId)
+    {
+        var orderCode = (await SheetAsync(sale.Owner.Client, $"/api/harvest-lots/{lotId}/cages")).GetProperty("orderCodes")[0].GetString();
+        var order = await SheetAsync(sale.Owner.Client, $"/api/sales-orders/by-code/{orderCode}");
+        var invoice = Invoice(customerId, [Line(sale.ProductId, lotId, 1m)], Cash(ListPrice), lotId);
+        invoice["salesOrderId"] = order.Id();
+        return await sale.Manager.Client.PostInvoiceAsync(invoice);
+    }
 
     [Fact]
     public async Task The_trader_weighs_beside_the_cooperative_and_the_lot_is_invoiced_only_once_they_agree()
@@ -154,7 +161,7 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
     }
 
     [Fact]
-    public async Task A_lot_harvested_for_orders_of_two_traders_has_no_trader_and_needs_no_agreement()
+    public async Task A_lot_harvested_for_two_traders_has_a_sheet_for_each_and_each_trader_sees_and_agrees_only_their_own()
     {
         var other = await Sales.PurchaseRequestTestKit.TraderAsync(factory);
         var sale = await factory.SaleSetupAsync();
@@ -169,10 +176,27 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var plan = await owner.AssignedPlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", orders));
         var lotId = (await owner.HarvestLotAsync(sale.RaftId, HarvestFields.OfLanes(3).FromPlanLine(plan.LineId()))).Id();
 
-        var staff = await SheetAsync(owner, $"/api/harvest-lots/{lotId}/cages");
-        Assert.Equal((JsonValueKind.Null, false, 2), (staff.GetProperty("traderName").ValueKind, staff.GetProperty("needsAgreement").GetBoolean(), staff.GetProperty("orderCodes").GetArrayLength()));
-        Assert.Equal(HttpStatusCode.NotFound, (await buyer.Client.GetAsync(Mine(lotId))).StatusCode);
-        await (await SellLotAsync(sale, buyer.Profile.Id, lotId)).ReadAsync(HttpStatusCode.Created);
+        // The lot has one sheet per order; the routes of before the sheets name no sheet, so they refuse.
+        var summary = await SheetAsync(owner, $"/api/harvest-lots/{lotId}/sheets");
+        var sheets = summary.GetProperty("sheets").EnumerateArray().ToList();
+        Assert.Equal(2, sheets.Count);
+        Assert.Equal("SEVERAL_WEIGHING_SHEETS", (await (await owner.GetAsync($"/api/harvest-lots/{lotId}/cages")).ReadAsync(HttpStatusCode.Conflict)).Text("reasonCode"));
+
+        // Each trader lists and opens only their own sheet.
+        var mine = (await buyer.Client.GetFromJsonAsync<JsonElement>("/api/me/weighings")).GetProperty("items").EnumerateArray().Single();
+        var theirs = (await other.Client.GetFromJsonAsync<JsonElement>("/api/me/weighings")).GetProperty("items").EnumerateArray().Single();
+        Assert.NotEqual(mine.GetProperty("sheetId").GetGuid(), theirs.GetProperty("sheetId").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await buyer.Client.GetAsync($"/api/me/weighings/{theirs.GetProperty("sheetId").GetGuid()}")).StatusCode);
+
+        // Weighing and completing the first sheet leaves the second as it was; only the first trader agrees.
+        var first = mine.GetProperty("sheetId").GetGuid();
+        (await owner.PostAsJsonAsync($"/api/harvest-lots/{lotId}/sheets/{first}/cages", new { kg = 41m })).EnsureSuccessStatusCode();
+        var cages = await SheetAsync(owner, $"/api/harvest-lots/{lotId}/sheets/{first}/cages");
+        (await owner.PostAsJsonAsync($"/api/harvest-lots/{lotId}/sheets/{first}/weigh", new { rowVersion = cages.Text("rowVersion") })).EnsureSuccessStatusCode();
+        var asTrader = await SheetAsync(buyer.Client, $"/api/me/weighings/{first}");
+        (await buyer.Client.PostAsJsonAsync($"/api/me/weighings/{first}/agree", new { rowVersion = asTrader.Text("rowVersion") })).EnsureSuccessStatusCode();
+        var second = await SheetAsync(other.Client, $"/api/me/weighings/{theirs.GetProperty("sheetId").GetGuid()}");
+        Assert.Equal((JsonValueKind.Null, true), (second.GetProperty("weighedKg").ValueKind, second.GetProperty("needsAgreement").GetBoolean()));
     }
 
     // Owner decision of 02/12/2026: the harvest of a purchase request is planned and locked, the Owner accepts the request, and only then are its cages weighed.

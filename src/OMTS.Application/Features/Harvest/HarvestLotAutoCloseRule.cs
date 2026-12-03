@@ -20,6 +20,13 @@ public static class HarvestLotAutoCloseRule
     /// <summary>The check of <paramref name="today"/> warns that the next check closes the lot.</summary>
     public static bool WarnsAt(DateOnly since, int days, DateOnly today) => ClosesOn(since, days) == today.AddDays(1);
 
+    /// <summary>A lot with kg reserved for the order of a weighing sheet is not closed by the check, even when its days have passed.</summary>
+    public static bool HoldsBack(decimal reservedKg) => reservedKg > 0m;
+
+    /// <summary>The check of <paramref name="today"/> would close the lot for sale but leaves it open because <paramref name="reservedKg"/> are held for the order of a sheet.</summary>
+    public static bool Held(HarvestLot lot, int days, DateOnly today, decimal reservedKg) =>
+        lot.IsForSale && ClosesAt(ForSaleSince(lot), days, today) && HoldsBack(reservedKg);
+
     /// <summary>The latest day counted from that the check of <paramref name="checkDay"/> closes or warns: the lots it has to look at.</summary>
     public static DateOnly LatestSinceCheckedOn(DateOnly checkDay, int days) => checkDay.AddDays(-days);
 

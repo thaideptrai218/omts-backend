@@ -20,6 +20,9 @@ public sealed record HarvestLotRegisterProduct(Guid ProductId, string Code, stri
 
 /// <summary>A lot of the list, with its figures (BR-HARVEST-07).</summary>
 /// <param name="WeighingStage">Where the weighing sent back and forth with the trader stands, as on the weighing sheet; null for a lot that has no trader, and in the exported file.</param>
+/// <param name="SheetCount">The weighing sheets of the lot; 0 in the exported file.</param>
+/// <param name="CompletedSheetCount">The sheets whose weighing is completed and has not changed since (no cage weighed, corrected, moved or removed after it); 0 in the exported file.</param>
+/// <param name="AutoCloseHeld">The lot has reached its automatic close date but stays open because kg are reserved for the order of a sheet (<see cref="HarvestLotAutoCloseRule.Held"/>); false otherwise, and in the exported file.</param>
 public sealed record HarvestLotRegisterItem(
     Guid Id,
     string LotCode,
@@ -42,7 +45,10 @@ public sealed record HarvestLotRegisterItem(
     DateOnly? CloseDate,
     HarvestLotPlanRef? HarvestPlan,
     string? RecordedByName,
-    LotWeighingStage? WeighingStage = null);
+    LotWeighingStage? WeighingStage = null,
+    int SheetCount = 0,
+    int CompletedSheetCount = 0,
+    bool AutoCloseHeld = false);
 
 /// <summary>The sums of every lot the filters match, not only the page. <paramref name="WeighedKg"/> counts the weighed lots only.</summary>
 public sealed record HarvestLotRegisterTotals(decimal CageCount, decimal EstimatedKg, decimal WeighedKg, decimal SoldKg, decimal RemainingKg, decimal LostKg);

@@ -11,7 +11,11 @@ public class HarvestLotTraderCage : Entity
     public Guid LotId { get; set; }
     public HarvestLot Lot { get; set; } = null!;
 
-    /// <summary>The cage on the scale, 1 … the cages counted at the harvest (owner decision of 30/11/2026); a removed cage frees its number.</summary>
+    /// <summary>The weighing sheet the cage belongs to; its number is a number of that sheet.</summary>
+    public Guid SheetId { get; set; }
+    public HarvestLotWeighingSheet Sheet { get; set; } = null!;
+
+    /// <summary>The cage on the scale of its sheet, as the cooperative numbers its own: 1, 2 …; a removed cage frees its number.</summary>
     public int Number { get; set; }
 
     /// <summary>Above 0, at most 3 decimals.</summary>

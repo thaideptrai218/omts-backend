@@ -12,7 +12,7 @@ internal sealed record ResolvedLine(ResolvedUnit Unit, decimal Quantity, SalesOr
 
 /// <summary>
 /// The unit, the quantity and the order line of each line of an invoice, as pure rules: a line without a unit counts in the kg unit of its product, and the kg weighed are then its quantity; a
-/// line in another unit names its quantity as well. A line that names an order line must name a line of the order, of the same product and the same unit.
+/// line in another unit names its quantity as well, unless it sells the kg of a weighing sheet, whose quantity follows the kg. A line that names an order line must name a line of the order, of the same product and the same unit.
 /// </summary>
 internal static class SalesInvoiceLineResolver
 {
@@ -30,7 +30,9 @@ internal static class SalesInvoiceLineResolver
                 return AppError.Invalid($"Line {entry.LineNumber} unit");
             }
 
-            if (!unit.IsBase && entry.Quantity is null)
+            // The kg of a line from a weighing sheet are fixed, so its quantity in another unit than kg is worked out from them (the quantity sent is ignored); any other line names its quantity.
+            var quantity = unit.IsBase ? entry.Kg : entry.SheetId is not null ? InvoiceMoney.QuantityOfKg(entry.Kg, unit.Factor) : entry.Quantity;
+            if (quantity is null)
             {
                 return AppError.Invalid($"Line {entry.LineNumber} quantity");
             }
@@ -45,7 +47,7 @@ internal static class SalesInvoiceLineResolver
                 }
             }
 
-            resolved[entry.LineNumber] = new ResolvedLine(unit, unit.IsBase ? entry.Kg : entry.Quantity!.Value, orderLine);
+            resolved[entry.LineNumber] = new ResolvedLine(unit, quantity.Value, orderLine);
         }
 
         return Result<IReadOnlyDictionary<int, ResolvedLine>>.Success(resolved);

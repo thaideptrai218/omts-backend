@@ -1,4 +1,5 @@
 using OMTS.Application.Features.Harvest;
+using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Harvest;
 
 namespace OMTS.Application.UnitTests.Features.Harvest;
@@ -52,5 +53,18 @@ public class HarvestLotAutoCloseRuleTests
         Assert.Equal(Harvested, HarvestLotAutoCloseRule.LatestSinceClosedOn(today.AddDays(1), 3));
         Assert.True(HarvestLotAutoCloseRule.WarnsAt(HarvestLotAutoCloseRule.LatestSinceCheckedOn(today, 3), 3, today));
         Assert.True(HarvestLotAutoCloseRule.ClosesAt(HarvestLotAutoCloseRule.LatestSinceClosedOn(today, 3), 3, today));
+    }
+
+    // The list flag: the check would close the lot today, and kg reserved for a sheet's order keep it open.
+    [Theory]
+    [InlineData(StatusIds.HarvestLot.Open, 30, 10, true)]
+    [InlineData(StatusIds.HarvestLot.Open, 30, 0, false)]
+    [InlineData(StatusIds.HarvestLot.Open, 29, 10, false)]
+    [InlineData(StatusIds.HarvestLot.Closed, 30, 10, false)]
+    public void A_lot_is_held_only_when_it_is_for_sale_due_and_has_reserved_kg(int status, int day, int reservedKg, bool held)
+    {
+        var lot = new HarvestLot { HarvestDate = Harvested, StatusId = status };
+
+        Assert.Equal(held, HarvestLotAutoCloseRule.Held(lot, 3, new DateOnly(2026, 10, day), reservedKg));
     }
 }

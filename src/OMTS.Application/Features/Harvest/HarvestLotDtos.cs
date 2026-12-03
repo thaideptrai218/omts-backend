@@ -62,8 +62,8 @@ public sealed record HarvestLotProductBalance(Guid ProductId, string ProductCode
 /// <param name="WeighedKg">The kg of the weighing; null until the lot is weighed.</param>
 public sealed record HarvestLotProductLineView(Guid ProductId, string ProductCode, string ProductName, decimal CageCount, decimal Kg, decimal? WeighedKg = null);
 
-/// <summary>The kg of a product on a lot for sale: what the lot gave and what is left on the ledger (sales and disposals taken off).</summary>
-public sealed record HarvestLotProductStock(Guid ProductId, string ProductCode, string ProductName, decimal HarvestedKg, decimal RemainingKg);
+/// <summary>The kg of a product on a lot for sale: what the lot gave, what is left on the ledger (sales and disposals taken off), and what of that a sale without a weighing sheet may take (<paramref name="FreeKg"/>: the kg left less the kg reserved for the orders of the lot's sheets).</summary>
+public sealed record HarvestLotProductStock(Guid ProductId, string ProductCode, string ProductName, decimal HarvestedKg, decimal RemainingKg, decimal FreeKg = 0m);
 
 /// <summary>A photo of a lot, for staff.</summary>
 /// <param name="Id">The id of the photo row, as on the other steps (<c>photos[{id,url}]</c>).</param>

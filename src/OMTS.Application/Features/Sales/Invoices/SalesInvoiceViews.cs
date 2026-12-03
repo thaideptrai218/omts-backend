@@ -68,7 +68,7 @@ public sealed class SalesInvoiceViews(
         var lines = invoice.Lines.OrderBy(l => l.LineNumber).Select(l => new SalesInvoiceLineView(
             l.Id, l.LineNumber, l.ProductId, l.Product.Name, l.HarvestLotId, l.HarvestLot.LotCode, l.Kg, l.UnitPrice, l.ListPrice, l.PriceSource, l.Amount, l.SoldWholeLot,
             new SalesInvoiceUnitView(l.UnitId, l.UnitCode, l.UnitName, l.Factor), l.Quantity, l.SalesOrderLineId, l.Product.SizeMinCm, l.Product.SizeMaxCm, l.HarvestLot.HarvestDate,
-            l.VatRateId, l.VatRateName, l.VatPercent, l.VatAmount)).ToList();
+            l.VatRateId, l.VatRateName, l.VatPercent, l.VatAmount, l.WeighingSheetId, l.WeighingSheet?.Code)).ToList();
         var payments = invoice.Payments.OrderBy(p => p.CreatedAt).ThenBy(p => p.Code).Select(p => new CustomerPaymentView(
             p.Id, p.Code, p.Kind, p.Method, p.Amount, p.PaymentDate, p.CreatedAt, p.StatusId, statusCatalog.DisplayNameOf(p.StatusId),
             p.CollectedByAccountId is { } collector ? Person(collector, names) : null)).ToList();

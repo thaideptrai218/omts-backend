@@ -51,6 +51,7 @@ internal sealed class SalesInvoiceRepository(OmtsDbContext db) : ISalesInvoiceRe
             .Include(i => i.SalesOrder)
             .Include(i => i.Lines).ThenInclude(l => l.Product)
             .Include(i => i.Lines).ThenInclude(l => l.HarvestLot)
+            .Include(i => i.Lines).ThenInclude(l => l.WeighingSheet)
             .Include(i => i.PriceCuts)
             .Include(i => i.Payments)
             .Include(i => i.Returns)

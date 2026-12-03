@@ -17,6 +17,11 @@ public static class HarvestLotAudit
     public const string Reweighed = "HarvestLot.Reweighed";
     public const string WeighingAgreed = "HarvestLot.WeighingAgreed";
     public const string WeighingDisputed = "HarvestLot.WeighingDisputed";
+    public const string SheetCreated = "HarvestLot.SheetCreated";
+    public const string SheetOrderChanged = "HarvestLot.SheetOrderChanged";
+    public const string SheetOrderDetached = "HarvestLot.SheetOrderDetached";
+    public const string SheetDeleted = "HarvestLot.SheetDeleted";
+    public const string CageMoved = "HarvestLot.CageMoved";
     public const string RecordType = nameof(HarvestLot);
 
     /// <param name="zoneId">The zone of the raft of the lot.</param>
@@ -78,10 +83,13 @@ public static class HarvestLotAudit
         return changedAfter;
     }
 
-    /// <summary>The weighing of the lot, before and after a weighing: the kg of the lot and of each line, and when.</summary>
-    internal static object WeighingFacts(HarvestLot lot, string status) => new
+    /// <summary>The weighing of the lot and of the sheet being completed, before and after a weighing: the kg of the lot, of the sheet and of each line, and when.</summary>
+    internal static object WeighingFacts(HarvestLot lot, HarvestLotWeighingSheet sheet, string status) => new
     {
         Status = status,
+        Sheet = sheet.Code,
+        SheetKg = sheet.WeighedKg,
+        SheetWeighedAt = sheet.WeighedAt,
         lot.WeighedKg,
         lot.WeighedAt,
         lot.WeighedOn,
