@@ -6,6 +6,7 @@ using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Cultivation.Nursery;
 using OMTS.Application.Features.Files;
+using OMTS.Application.Features.Labor;
 using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Application.Features.Workforce;
 using OMTS.Application.UnitTests.Fakes;
@@ -71,7 +72,8 @@ public sealed class NurseryCompletionCrewTests
             var zoneAccess = ZoneAccessKit.Guard(ZoneAccessKit.Owner());
             var crew = new RecordCrewAttendance(
                 Store, Store, StubProxy.Create<IAttendanceSettingsRepository>(h => h["ListAsync"] = _ => (IReadOnlyList<AttendanceSettingsVersion>)new List<AttendanceSettingsVersion>()),
-                StubProxy.Create<IWorkEmployeeReader>(h => h["GetForWorkAsync"] = _ => (IReadOnlyList<Employee>)new List<Employee> { StartHand, FetchHand }), zoneAccess, audit);
+                StubProxy.Create<IWorkEmployeeReader>(h => h["GetForWorkAsync"] = _ => (IReadOnlyList<Employee>)new List<Employee> { StartHand, FetchHand }), zoneAccess, audit,
+                new PayPeriodLock(StubProxy.Create<IPayrollRepository>(h => h["ListEndingOnOrAfterAsync"] = _ => (IReadOnlyList<Payroll>)new List<Payroll>()), new FakeStatusCatalog(), uow), uow, user, clock);
             return new NurseryCompletionService(
                 batches, null!, null!, null!, crew, new WorkDayPlanGates(Options.Create(new WorkPlanOptions()), plans, audit, uow, clock), null!, zoneAccess,
                 new RowVersionGuard(StubProxy.Create<IAccountRepository>(_ => { }), uow), audit, uow, user, clock);
@@ -114,6 +116,33 @@ public sealed class NurseryCompletionCrewTests
         Assert.Equal(RecordCrewAttendance.ReasonCode, Reason(result.Error));
         var names = ((IEnumerable<OpenAttendanceEmployee>)result.Error!.Details!["employees"]!).Select(e => e.Name).ToList();
         Assert.Equal(["Bình"], names);
+    }
+
+    [Fact]
+    public async Task The_completion_checks_out_whoever_is_still_working()
+    {
+        var w = new World();
+        var record = new Attendance { EmployeeId = w.FetchHand.Id, Date = Today, CheckInAt = Now.AddHours(-2) };
+        w.Store.Add(record);
+
+        var result = await w.CompleteAsync(w.Plan.Id);
+
+        AssertPassedTheCrewCheck(result.Error);
+        Assert.Equal((Now, AttendanceMethod.Manual), (record.CheckOutAt!.Value, record.CheckOutMethod!.Value));
+        Assert.Contains("NU000001", record.CheckOutReason);
+    }
+
+    [Fact]
+    public async Task A_shift_forgotten_longer_than_the_longest_shift_still_blocks_and_is_left_open()
+    {
+        var w = new World();
+        var record = new Attendance { EmployeeId = w.FetchHand.Id, Date = Today, CheckInAt = Now.AddHours(-30) };
+        w.Store.Add(record);
+
+        var result = await w.CompleteAsync(w.Plan.Id);
+
+        Assert.Equal(RecordCrewAttendance.ReasonCode, Reason(result.Error));
+        Assert.Null(record.CheckOutAt);
     }
 
     [Fact]
