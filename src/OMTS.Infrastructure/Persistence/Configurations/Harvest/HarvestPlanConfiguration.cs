@@ -14,7 +14,7 @@ internal sealed class HarvestPlanConfiguration : IEntityTypeConfiguration<Harves
         builder.HasIndex(x => x.Code).IsUnique();
         builder.HasOne(x => x.Status).WithMany().HasForeignKey(x => x.StatusId);
         builder.ReferencesAccount(
-            nameof(HarvestPlan.CreatedByAccountId), nameof(HarvestPlan.AssignedByAccountId), nameof(HarvestPlan.CompletedByAccountId), nameof(HarvestPlan.CancelledByAccountId));
+            nameof(HarvestPlan.CreatedByAccountId), nameof(HarvestPlan.ResponsibleAccountId), nameof(HarvestPlan.AssignedByAccountId), nameof(HarvestPlan.CompletedByAccountId), nameof(HarvestPlan.CancelledByAccountId));
         builder.Property(x => x.Note).HasMaxLength(Lengths.Reason);
         builder.Property(x => x.CancelReason).HasMaxLength(Lengths.Reason);
 
@@ -34,6 +34,8 @@ internal sealed class HarvestPlanLineConfiguration : IEntityTypeConfiguration<Ha
         builder.HasOne(x => x.ExpectedProduct).WithMany().HasForeignKey(x => x.ExpectedProductId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(x => x.ExpectedCageCount).HasPrecision(9, 2);
         builder.Property(x => x.Note).HasMaxLength(Lengths.Url);
+        builder.ReferencesAccount(nameof(HarvestPlanLine.ClosedByAccountId));
+        builder.Ignore(x => x.IsClosed);
         builder.ToTable(t => t.HasCheckConstraint("CK_HarvestPlanLine_ExpectedCageCount", "[ExpectedCageCount] IS NULL OR [ExpectedCageCount] > 0"));
 
         // One line makes at most one lot: the lot holds the link, and the unique index on it (filtered by EF, as the link is optional) refuses a second lot on the line.

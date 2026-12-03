@@ -47,6 +47,11 @@ public sealed class HarvestPlanProgress(
             return AppError.Conflict(UserMessages.PlanLineAlreadyHarvested(plan.Code, line.Raft.Code));
         }
 
+        if (line.IsClosed)
+        {
+            return AppError.Conflict(UserMessages.WrongStatus($"Raft {line.Raft.Code} of {HarvestPlanCodeService.ObjectName} {plan.Code}", "closed"));
+        }
+
         var lanes = line.Lanes.Where(l => !l.IsSkipped).Select(l => l.Lane.LaneNumber).Order().ToList();
         // A line planned without lanes (a plan line is a raft) records whatever lanes the form sends; only a line whose every lane was left out records nothing.
         if (lanes.Count == 0 && line.Lanes.Count > 0)

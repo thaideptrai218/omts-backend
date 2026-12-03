@@ -10,7 +10,7 @@ namespace OMTS.Domain.Entities.Harvest;
 /// <summary>
 /// A harvest plan (Kế hoạch thu hoạch, KHT000001) the Owner makes for a planned time. Its lines name a raft (of any zone: the zone of a line is the zone of its raft), the lanes to harvest and the cages expected; the
 /// product is that of the raft's cultivation cycle. It is a Draft until handed to the Zone Managers of every zone of its lines (Assigned), becomes Harvesting with the first lot recorded from one of its lines or the first lane left out, and Completed when every line has its lot or every lane left out, or
-/// when the Owner finishes it. It may serve several orders. A lot recorded from a line carries a link to it; the lot code does not change.
+/// when the Owner finishes it. It serves one order (an older plan may serve several). A lot recorded from a line carries a link to it; the lot code does not change.
 /// </summary>
 public class HarvestPlan : AuditableEntity, IHasStatus
 {
@@ -26,6 +26,12 @@ public class HarvestPlan : AuditableEntity, IHasStatus
     public string? Note { get; set; }
 
     public Guid CreatedByAccountId { get; set; }
+
+    /// <summary>
+    /// The person in charge of the order of the plan: an Owner, or a Zone Manager of a zone of the plan; who made the plan when null (a plan made before the choice existed). Each raft has its own person in charge on its
+    /// work-day plan.
+    /// </summary>
+    public Guid? ResponsibleAccountId { get; set; }
 
     /// <summary>When and by whom the plan was handed to the Zone Managers of its zones; null while it is a Draft (and for a Draft that was cancelled).</summary>
     public DateTimeOffset? AssignedAt { get; set; }
@@ -46,7 +52,7 @@ public class HarvestPlan : AuditableEntity, IHasStatus
 
     public ICollection<HarvestPlanLine> Lines { get; set; } = [];
 
-    /// <summary>The orders the plan serves.</summary>
+    /// <summary>The order the plan serves; an older plan may have several.</summary>
     public ICollection<SalesOrderHarvestPlan> Orders { get; set; } = [];
 }
 
@@ -71,6 +77,12 @@ public class HarvestPlanLine : Entity
     public decimal? ExpectedCageCount { get; set; }
 
     public string? Note { get; set; }
+
+    /// <summary>When the line was closed without a lot because the plan had enough cages ("Đã đủ lồng"); null otherwise.</summary>
+    public DateTimeOffset? ClosedAt { get; set; }
+    public Guid? ClosedByAccountId { get; set; }
+
+    public bool IsClosed => ClosedAt is not null;
 
     public ICollection<HarvestPlanLane> Lanes { get; set; } = [];
 

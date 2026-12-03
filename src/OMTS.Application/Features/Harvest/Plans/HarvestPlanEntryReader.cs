@@ -7,7 +7,7 @@ internal sealed record HarvestPlanLineEntries(int LineNumber, Guid? Id, Guid Raf
 
 /// <summary>The fields of a plan once their shapes are right; what they name is checked against the database after.</summary>
 internal sealed record HarvestPlanEntries(
-    string? Code, DateTimeOffset PlannedAt, string? Note, IReadOnlyList<Guid> SalesOrderIds, IReadOnlyList<HarvestPlanLineEntries> Lines, string? RowVersion);
+    string? Code, DateTimeOffset PlannedAt, string? Note, IReadOnlyList<Guid> SalesOrderIds, IReadOnlyList<HarvestPlanLineEntries> Lines, string? RowVersion, Guid? ResponsibleAccountId = null);
 
 /// <summary>The shape of each entry of a plan (MSG-GEN-01 names every field to fix): at least one line, each with a raft and at least one lane given once, cages above 0.</summary>
 internal static class HarvestPlanEntryReader
@@ -35,6 +35,11 @@ internal static class HarvestPlanEntryReader
         if (orderIds.Contains(Guid.Empty))
         {
             invalid.Add("Sales orders");
+        }
+
+        if (request.ResponsibleAccountId == Guid.Empty)
+        {
+            invalid.Add("Responsible");
         }
 
         var sent = request.Lines ?? [];
@@ -98,6 +103,6 @@ internal static class HarvestPlanEntryReader
         }
 
         return (new HarvestPlanEntries(
-            DocumentCodes.Typed(request.Code), request.PlannedAt!.Value, string.IsNullOrEmpty(note) ? null : note, orderIds, lines, request.RowVersion), invalid);
+            DocumentCodes.Typed(request.Code), request.PlannedAt!.Value, string.IsNullOrEmpty(note) ? null : note, orderIds, lines, request.RowVersion, request.ResponsibleAccountId), invalid);
     }
 }

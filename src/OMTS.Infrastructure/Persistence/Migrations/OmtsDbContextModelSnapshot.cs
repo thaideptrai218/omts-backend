@@ -2274,6 +2274,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("PlannedDate")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("ResponsibleAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2301,6 +2304,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompletedByAccountId");
 
                     b.HasIndex("CreatedByAccountId");
+
+                    b.HasIndex("ResponsibleAccountId");
 
                     b.HasIndex("StatusId", "PlannedDate");
 
@@ -2343,6 +2348,12 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ClosedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal?>("ExpectedCageCount")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
@@ -2364,6 +2375,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClosedByAccountId");
 
                     b.HasIndex("ExpectedProductId");
 
@@ -10569,6 +10582,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ResponsibleAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Platform.Status", "Status")
                         .WithMany()
                         .HasForeignKey("StatusId")
@@ -10604,6 +10622,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestPlanLine", b =>
                 {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Sales.Product", "ExpectedProduct")
                         .WithMany()
                         .HasForeignKey("ExpectedProductId")

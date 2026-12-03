@@ -17,7 +17,7 @@ namespace OMTS.Api.Controllers;
 [Authorize]
 public sealed class HarvestPlansController(
     HarvestPlanService plans, HarvestPlanReadService reads, HarvestPlanLaneSkipService skips,
-    HarvestPlanHandoverService handover) : ControllerBase
+    HarvestPlanHandoverService handover, HarvestPlanEnoughCagesService enoughCages) : ControllerBase
 {
     /// <summary>The plans the caller may see, code descending, with filters and paging. A Zone Manager sees only the plans handed over with a line in its zones (and only those lines).</summary>
     [HttpGet]
@@ -118,6 +118,17 @@ public sealed class HarvestPlansController(
     [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Finish(Guid id, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
         (await plans.FinishAsync(id, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
+    /// "Đã đủ lồng": the person in charge of the plan (<c>responsible</c>) closes the rafts not harvested yet, of every zone of the plan, once the cages of the order are recorded; the work-day plans of those rafts are
+    /// cancelled and the plan is Completed. 403 <c>NOT_IN_CHARGE_OF_PLAN</c> for anyone else; 409 MSG-GEN-09 <c>NOT_ENOUGH_CAGES</c> (<c>orderedCages</c>, <c>harvestedCages</c>), <c>ORDER_CAGES_UNKNOWN</c>, or when
+    /// the plan is not Đã chốt or Đang thu; MSG06 on a stale version. Body <c>{}</c> or <c>{"rowVersion"}</c>.
+    /// </summary>
+    [HttpPost("{id:guid}/enough-cages")]
+    [RequirePermission(PermissionFunctions.HarvestPlans, PermissionAction.View, PermissionScope.AnyZone)]
+    [ProducesResponseType<HarvestPlanSaved>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> EnoughCages(Guid id, HarvestPlanActionRequest request, CancellationToken cancellationToken) =>
+        (await enoughCages.FinishAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>Cancels a plan that is not over and has no lot (Draft, Đã chốt, or Đang thu with only lanes left out), with a reason. 409 MSG-PLAN-04 once a lot exists.</summary>
     [HttpPost("{id:guid}/cancel")]
