@@ -40,13 +40,19 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="CanDispute">On the trader's sheet only: the trader may report wrong cages now (as <c>CanAgree</c>, and no report waits for the cooperative).</param>
 /// <param name="OrderKg">The kg the sheet's order asks for of the products the lot holds (quantity times the kg of the unit); null for a sheet without an order.</param>
 /// <param name="WeighedByName">Who completed the sheet's weighing last; null until it is completed.</param>
+/// <param name="CooperativeKgHidden">On the trader's sheet while the trader has not recorded every cage the cooperative weighed (owner decision of 03/12/2026): <c>Cages[].Kg</c>, <c>CagesKg</c>, <c>WeighedKg</c>, the product totals in kg and the cooperative's kg of the reports are null.</param>
+/// <param name="MismatchedCages">The cage numbers the two sides do not agree on (missing on a side, or another kg); empty for a sheet with no trader. While the kg are hidden, only the cooperative's numbers the trader has no kg for.</param>
+/// <param name="Closure">The Owner closed the sheet: it is locked on both sides, and only then invoiced; null while it is open.</param>
+/// <param name="CanClose">The Owner may close: completed, every cage matches and the trader agreed.</param>
+/// <param name="CanCloseOnBehalf">The Owner may close on the trader's behalf, with a reason: completed.</param>
+/// <param name="CanReopen">The Owner may reopen the closed sheet, with a reason.</param>
 public sealed record WeighingSheetView(
     Guid SheetId, int SheetNumber, string SheetCode, Guid? SalesOrderId, string? OrderCode, string? CustomerCode, string? CustomerName, bool Invoiced, bool Completed, bool CanChangeOrder, bool CanMoveCages,
     Guid LotId, string LotCode, int StatusId, string Status, string RowVersion, decimal HarvestedCages, decimal EstimatedKg, IReadOnlyList<LotCageView> Cages,
-    IReadOnlyList<LotCageProductTotal> Products, decimal CagesKg, decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool CanEdit,
+    IReadOnlyList<LotCageProductTotal> Products, decimal? CagesKg, decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool CanEdit,
     IReadOnlyList<string> OrderCodes, string? TraderName, IReadOnlyList<LotTraderCageView> TraderCages, decimal TraderCagesKg, LotWeighingAgreement? Agreement, bool NeedsAgreement,
     bool CanAgree, int CageSlots, string? AwaitingRequestCode, LotWeighingStage? Stage, int? Round, IReadOnlyList<LotCageDisputeView> Disputes, bool CanDispute,
-    decimal? OrderKg, string? WeighedByName);
+    decimal? OrderKg, string? WeighedByName, bool CooperativeKgHidden, IReadOnlyList<int> MismatchedCages, WeighingSheetClosure? Closure, bool CanClose, bool CanCloseOnBehalf, bool CanReopen);
 
 /// <summary>One sheet in the list of a lot's sheets: who it is for, how many cages and kg, and where it stands.</summary>
 /// <param name="CageCount">The cages weighed on the sheet by the cooperative.</param>
@@ -58,7 +64,7 @@ public sealed record WeighingSheetView(
 /// <param name="WeighedByName">As on <see cref="WeighingSheetView"/>.</param>
 public sealed record WeighingSheetRow(
     Guid SheetId, int Number, string Code, Guid? SalesOrderId, string? OrderCode, string? CustomerCode, string? CustomerName, int CageCount, decimal CagesKg, int TraderCageCount,
-    decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool Completed, bool Agreed, bool NeedsAgreement, bool Invoiced, LotWeighingStage? Stage, string RowVersion, decimal? OrderKg, string? WeighedByName);
+    decimal? WeighedKg, DateTimeOffset? WeighedAt, bool NeedsCompleting, bool Completed, bool Agreed, bool NeedsAgreement, bool Invoiced, LotWeighingStage? Stage, string RowVersion, decimal? OrderKg, string? WeighedByName, bool Closed);
 
 /// <summary>The sheets of a lot with the counts of the lot: harvested cages against cages weighed over every sheet, and the kg of the lot.</summary>
 /// <param name="HarvestedCages">The cages counted at the harvest (whole cages).</param>

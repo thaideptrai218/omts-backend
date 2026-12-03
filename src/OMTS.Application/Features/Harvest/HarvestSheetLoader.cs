@@ -45,7 +45,7 @@ public sealed class HarvestSheetLoader(IHarvestLotRepository lots, HarvestLotVie
     /// The lot tracked with the sheet for changing it: the caller may weigh the lot (HarvestLots Edit on its zone), the lot is not Closed (MSG-GEN-09) and the sheet is not invoiced (409 <see cref="InvoicedReason"/>,
     /// unless <paramref name="allowInvoiced"/>); to weigh or correct a cage (<paramref name="weighing"/>), a purchase request behind the sheet's order is accepted (409 <see cref="HarvestLotRequestGuard.ReasonCode"/>).
     /// </summary>
-    public async Task<Result<LoadedSheet>> ForEditAsync(Guid lotId, Guid? sheetId, bool weighing, CancellationToken cancellationToken, bool allowInvoiced = false)
+    public async Task<Result<LoadedSheet>> ForEditAsync(Guid lotId, Guid? sheetId, bool weighing, CancellationToken cancellationToken, bool allowInvoiced = false, bool allowClosed = false)
     {
         var lot = await EditableLotAsync(lotId, cancellationToken);
         if (!lot.IsSuccess)
@@ -63,6 +63,12 @@ public sealed class HarvestSheetLoader(IHarvestLotRepository lots, HarvestLotVie
         if (!allowInvoiced && await RefusalIfInvoicedAsync(sheet, cancellationToken) is { } invoiced)
         {
             return invoiced;
+        }
+
+        // Nothing changes on a closed sheet until the Owner reopens it (409 WEIGHING_LOCKED).
+        if (!allowClosed && SheetWeighingMatch.Locked(sheet) is { } locked)
+        {
+            return locked;
         }
 
         if (weighing && HarvestLotRequestGuard.EnsureAccepted(lot.Value!, sheet) is { } notAccepted)

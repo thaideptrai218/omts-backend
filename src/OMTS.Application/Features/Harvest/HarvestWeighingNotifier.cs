@@ -21,7 +21,8 @@ public sealed class HarvestWeighingNotifier(IZoneRecipientQuery recipients, INot
     /// </summary>
     public Task SentAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid traderAccountId, IReadOnlyList<HarvestLotCageDispute> answered, CancellationToken cancellationToken)
     {
-        var figure = $"{sheet.Cages.Count} lồng, {Kg(sheet.WeighedKg ?? 0m)} kg{DifferenceText(lot)}";
+        // No kg: the trader is not shown the cooperative's weighing before recording their own (owner decision of 03/12/2026).
+        var figure = $"{sheet.Cages.Count} lồng{DifferenceText(lot)}";
         var text = answered.Count == 0
             ? $"HTX đã gửi số cân phiếu {sheet.Code}: {figure}. Mời bạn xem và đồng ý, hoặc báo lồng cân sai."
             : $"HTX đã trả lời {answered.Count} lồng bạn báo sai ở phiếu {sheet.Code} (cân lại {answered.Count(d => d.Answer == CageDisputeAnswer.Reweighed)}, giữ số "
@@ -44,7 +45,23 @@ public sealed class HarvestWeighingNotifier(IZoneRecipientQuery recipients, INot
     public async Task AgreedAsync(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid zoneId, string traderName, decimal agreedKg, CancellationToken cancellationToken) =>
         await notifications.NotifyAsync(
             await WeighersAsync(zoneId, cancellationToken), NotificationTypes.HarvestWeighingAgreed, "Thương lái đồng ý số cân",
-            $"Thương lái {traderName} đã đồng ý số cân phiếu {sheet.Code}: {Kg(agreedKg)} kg.", RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, lot.Id);
+            $"Thương lái {traderName} đã đồng ý số cân phiếu {sheet.Code}: {Kg(agreedKg)} kg. Mời Chủ HTX chốt phiếu cân.", RelatedRecordTypes.HarvestLot, lot.LotCode, false, cancellationToken, lot.Id);
+
+    /// <summary>To the trader of the sheet: the Owner closed it, with the reason when closed on the trader's behalf. Opens the sheet.</summary>
+    public Task ClosedAsync(HarvestLotWeighingSheet sheet, Guid traderAccountId, decimal weighedKg, CancellationToken cancellationToken)
+    {
+        var closed = sheet.WeighingCloseReason is { } reason
+            ? $"HTX đã chốt hộ phiếu cân {sheet.Code}: {sheet.Cages.Count} lồng, {Kg(weighedKg)} kg. Lý do: {reason}"
+            : $"HTX đã chốt phiếu cân {sheet.Code}: {sheet.Cages.Count} lồng, {Kg(weighedKg)} kg.";
+        return notifications.NotifyAsync(
+            [traderAccountId], NotificationTypes.HarvestWeighingClosed, "HTX chốt phiếu cân", closed, RelatedRecordTypes.HarvestLot, sheet.Lot.LotCode, false, cancellationToken, sheet.Id);
+    }
+
+    /// <summary>To the trader of the sheet: the Owner reopened it. Opens the sheet.</summary>
+    public Task ReopenedAsync(HarvestLotWeighingSheet sheet, Guid traderAccountId, string reason, CancellationToken cancellationToken) =>
+        notifications.NotifyAsync(
+            [traderAccountId], NotificationTypes.HarvestWeighingReopened, "HTX mở lại phiếu cân", $"HTX đã mở lại phiếu cân {sheet.Code} để sửa. Lý do: {reason}",
+            RelatedRecordTypes.HarvestLot, sheet.Lot.LotCode, false, cancellationToken, sheet.Id);
 
     private Task<IReadOnlyList<Guid>> WeighersAsync(Guid zoneId, CancellationToken cancellationToken) =>
         recipients.GetRecipientsAsync(zoneId, PermissionFunctions.HarvestLots, PermissionAction.Edit, cancellationToken);

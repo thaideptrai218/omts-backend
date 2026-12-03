@@ -281,16 +281,7 @@ public sealed class HarvestLotSheetService(
     internal void ReleaseTrader(HarvestLot lot, HarvestLotWeighingSheet sheet, Guid? oldTrader)
     {
         ClearAgreement(sheet);
-        var now = timeProvider.GetUtcNow();
-        foreach (var dispute in LotWeighingRounds.Open(sheet))
-        {
-            var kg = sheet.Cages.FirstOrDefault(c => c.Number == dispute.CageNumber)?.Kg ?? 0m;
-            dispute.Answer = kg != dispute.CooperativeKg ? CageDisputeAnswer.Reweighed : CageDisputeAnswer.Kept;
-            dispute.AnswerKg = kg;
-            dispute.AnswerNote = ClosedNote;
-            dispute.AnsweredAt = now;
-            dispute.AnsweredByAccountId = currentUser.AccountId;
-        }
+        AnswerOpenReports(sheet, ClosedNote);
 
         if (oldTrader is not null && oldTrader != SheetOrderFacts.TraderAccountOf(sheet))
         {
@@ -302,9 +293,27 @@ public sealed class HarvestLotSheetService(
         }
     }
 
-    /// <summary>The agreement of the sheet is cleared: the trader of its order agrees again, once the weighing is sent.</summary>
+    /// <summary>The reports of the trader that wait are closed with <paramref name="note"/>, at the cooperative's kg as they are.</summary>
+    internal void AnswerOpenReports(HarvestLotWeighingSheet sheet, string note)
+    {
+        var now = timeProvider.GetUtcNow();
+        foreach (var dispute in LotWeighingRounds.Open(sheet))
+        {
+            var kg = sheet.Cages.FirstOrDefault(c => c.Number == dispute.CageNumber)?.Kg ?? 0m;
+            dispute.Answer = kg != dispute.CooperativeKg ? CageDisputeAnswer.Reweighed : CageDisputeAnswer.Kept;
+            dispute.AnswerKg = kg;
+            dispute.AnswerNote = note;
+            dispute.AnsweredAt = now;
+            dispute.AnsweredByAccountId = currentUser.AccountId;
+        }
+    }
+
+    /// <summary>The agreement of the sheet, and its closing if it has one, are cleared: the trader of its order agrees again, once the weighing is sent.</summary>
     internal static void ClearAgreement(HarvestLotWeighingSheet sheet)
     {
+        sheet.WeighingClosedAt = null;
+        sheet.WeighingClosedByAccountId = null;
+        sheet.WeighingCloseReason = null;
         sheet.WeighingAgreedAt = null;
         sheet.WeighingAgreedByAccountId = null;
         sheet.WeighingAgreedKg = null;
@@ -324,7 +333,7 @@ public sealed class HarvestLotSheetService(
         return open || (await lots.OrdersOfAsync([lot.Id], cancellationToken))[lot.Id].OrderCodes.Contains(order.Code) ? order : AppError.Invalid(OrderField);
     }
 
-    private static AppError OwnerOnly() => new(
+    internal static AppError OwnerOnly() => new(
         ErrorKind.Forbidden, UserMessages.NoPermission, new Dictionary<string, object?> { ["reasonCode"] = NotOwnerReason });
 
     private static AppError SeveralLines(HarvestLot lot) => new(

@@ -50,7 +50,12 @@ public sealed class HarvestLotWeighingService(
     /// <param name="sheetId">The sheet; null for the lot-level route, which completes the only sheet of the lot.</param>
     public async Task<Result<WeighingSheetWeighed>> WeighAsync(Guid lotId, Guid? sheetId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
     {
-        request = await stamp.ForCallerAsync(request, cancellationToken);
+        var stamped = await stamp.ForCallerAsync(request, cancellationToken);
+        return await SheetWeighingMatch.AloneAsync(unitOfWork, lotId, () => WeighCoreAsync(lotId, sheetId, stamped, cancellationToken), cancellationToken);
+    }
+
+    private async Task<Result<WeighingSheetWeighed>> WeighCoreAsync(Guid lotId, Guid? sheetId, WeighHarvestLotRequest request, CancellationToken cancellationToken)
+    {
         var editable = await loader.ForEditAsync(lotId, sheetId, weighing: true, cancellationToken);
         if (!editable.IsSuccess)
         {

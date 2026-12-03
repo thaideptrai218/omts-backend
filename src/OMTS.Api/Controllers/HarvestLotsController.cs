@@ -17,7 +17,7 @@ namespace OMTS.Api.Controllers;
 public sealed class HarvestLotsController(
     HarvestLotReadService reads, HarvestLotRecordingService recording, HarvestLotCorrectionService corrections, HarvestLotRemovalService removals, HarvestLotClosingService closing,
     HarvestLotForSaleService forSale, HarvestLaneFinishService laneFinish, HarvestLanesFinishService lanesFinish, HarvestCrewService crews, HarvestLotWeighingService weighing, HarvestLotCageService cages,
-    HarvestLotSheetService sheets,
+    HarvestLotSheetService sheets, HarvestSheetClosingService sheetClosing,
     HarvestLotReopeningService reopening, HarvestLotRegisterService register, HarvestLotRegisterFileService registerFiles) : ControllerBase
 {
     private const string PhotosField = "Photos";
@@ -262,6 +262,18 @@ public sealed class HarvestLotsController(
     [ProducesResponseType<WeighingSheetWeighed>(StatusCodes.Status200OK)]
     public async Task<IActionResult> WeighSheet(Guid lotId, Guid sheetId, WeighHarvestLotRequest request, CancellationToken cancellationToken) =>
         (await weighing.WeighAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>"Chốt phiếu cân" (the Cooperative Owner only, 403 <c>OWNER_ONLY</c>): <c>rowVersion</c> of the sheet, <c>onBehalf</c> with a <c>reason</c> for a trader who cannot weigh or agree. 409 <c>NO_TRADER</c>, <c>WEIGHING_NOT_COMPLETED</c>, <c>CAGES_NOT_MATCHING</c> (<c>cageNumbers</c>), <c>WEIGHING_NOT_AGREED</c>, <c>SHEET_INVOICED</c>. A closed sheet changes no more (409 <c>WEIGHING_LOCKED</c>) and may be invoiced.</summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/weighing/close")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CloseSheet(Guid lotId, Guid sheetId, CloseWeighingSheetRequest request, CancellationToken cancellationToken) =>
+        (await sheetClosing.CloseAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>"Mở lại phiếu cân" (the Cooperative Owner only): <c>rowVersion</c> and <c>reason</c>; the agreement is withdrawn and the trader told. 409 <c>WEIGHING_NOT_CLOSED</c>, <c>SHEET_INVOICED</c>.</summary>
+    [HttpPost("api/harvest-lots/{lotId:guid}/sheets/{sheetId:guid}/weighing/reopen")]
+    [ProducesResponseType<WeighingSheetView>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ReopenSheet(Guid lotId, Guid sheetId, ReopenWeighingSheetRequest request, CancellationToken cancellationToken) =>
+        (await sheetClosing.ReopenAsync(lotId, sheetId, request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
     /// The weighing sheet of a lot that has a single sheet (the route of before the sheets; the sheet routes are preferred): as <c>sheets/{sheetId}/cages</c>. A lot with several sheets answers 409 MSG-GEN-09 with

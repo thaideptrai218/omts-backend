@@ -26,6 +26,7 @@ public sealed class SalesInvoiceSheetGuard(IHarvestLotRepository lots, IProductS
 
     public const string NotCompletedReason = "WEIGHING_NOT_COMPLETED";
     public const string NotAgreedReason = "WEIGHING_NOT_AGREED";
+    public const string NotClosedReason = "WEIGHING_NOT_CLOSED";
 
     /// <summary>The first refusal of the lines, or null when the invoice may be saved; sheets are checked before the weighing of the lots and the kg left.</summary>
     internal async Task<AppError?> EnsureAsync(InvoiceLotCheck check, CancellationToken cancellationToken)
@@ -76,7 +77,7 @@ public sealed class SalesInvoiceSheetGuard(IHarvestLotRepository lots, IProductS
 
     /// <summary>
     /// The rules of the lines that name a sheet, line by line: 400 on <c>Line n weighing sheet</c> for a sheet that is not one of the lot, not for the order of the invoice or already on another line; 409 <see cref="HarvestSheetLoader.InvoicedReason"/> for
-    /// a sheet on another invoice that stands; 409 <see cref="NotCompletedReason"/> for a sheet never completed or with cages changed since; 409 <see cref="NotAgreedReason"/> for a trader who has not agreed; 400 on <c>Line n kg</c>
+    /// a sheet on another invoice that stands; 409 <see cref="NotCompletedReason"/> for a sheet never completed or with cages changed since; for a sheet of a trader that is not closed, 409 <see cref="NotAgreedReason"/> when the trader has not agreed, else <see cref="NotClosedReason"/>; 400 on <c>Line n kg</c>
     /// for kg other than the sheet's. A line that names none is refused while a sheet of its lot without an order has cages changed since it was completed, as the free stock is about to change.
     /// </summary>
     internal static AppError? CheckSheets(InvoiceLotCheck check, IReadOnlyList<HarvestLotWeighingSheet> sheets, IReadOnlyList<SheetInvoiceLine> onInvoices)
@@ -127,12 +128,13 @@ public sealed class SalesInvoiceSheetGuard(IHarvestLotRepository lots, IProductS
                 return NotCompleted(lot, sheet);
             }
 
-            if (kept is null && SheetOrderFacts.TraderAccountOf(sheet) is not null && !sheet.IsWeighingAgreed)
+            if (kept is null && SheetOrderFacts.TraderAccountOf(sheet) is not null && !sheet.IsWeighingClosed)
             {
+                var (state, reason) = sheet.IsWeighingAgreed ? ("awaiting the closing of its weighing", NotClosedReason) : ("awaiting the trader's agreement on its weighing", NotAgreedReason);
                 return new AppError(
                     ErrorKind.Conflict,
-                    UserMessages.WrongStatus($"Harvest lot {lot.LotCode}", "awaiting the trader's agreement on its weighing"),
-                    new Dictionary<string, object?> { ["reasonCode"] = NotAgreedReason, ["lotCode"] = lot.LotCode, ["sheetCode"] = sheet.Code });
+                    UserMessages.WrongStatus($"Harvest lot {lot.LotCode}", state),
+                    new Dictionary<string, object?> { ["reasonCode"] = reason, ["lotCode"] = lot.LotCode, ["sheetCode"] = sheet.Code });
             }
 
             var sheetKg = HarvestLotReserve.SheetKgOf(lot, sheet, HarvestLotReserve.StockProduct(lot, line.ProductId));

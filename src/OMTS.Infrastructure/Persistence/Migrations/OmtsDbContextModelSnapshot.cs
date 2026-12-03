@@ -2281,6 +2281,16 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<string>("WeighingCloseReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("WeighingClosedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("WeighingClosedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Code")
@@ -2291,6 +2301,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("WeighedByAccountId");
 
                     b.HasIndex("WeighingAgreedByAccountId");
+
+                    b.HasIndex("WeighingClosedByAccountId");
 
                     b.HasIndex("LotId", "Number")
                         .IsUnique();
@@ -10677,6 +10689,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
                         .WithMany()
                         .HasForeignKey("WeighingAgreedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WeighingClosedByAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Lot");

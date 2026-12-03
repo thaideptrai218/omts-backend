@@ -10,7 +10,8 @@ internal sealed class HarvestLotWeighingSheetConfiguration : IEntityTypeConfigur
     {
         builder.HasOne(x => x.Lot).WithMany(l => l.Sheets).HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.SalesOrder).WithMany().HasForeignKey(x => x.SalesOrderId).OnDelete(DeleteBehavior.Restrict);
-        builder.ReferencesAccount(nameof(HarvestLotWeighingSheet.WeighedByAccountId), nameof(HarvestLotWeighingSheet.WeighingAgreedByAccountId));
+        builder.ReferencesAccount(nameof(HarvestLotWeighingSheet.WeighedByAccountId), nameof(HarvestLotWeighingSheet.WeighingAgreedByAccountId), nameof(HarvestLotWeighingSheet.WeighingClosedByAccountId));
+        builder.Property(x => x.WeighingCloseReason).HasMaxLength(1000);
         builder.Property(x => x.Code).HasMaxLength(Lengths.LotCode + HarvestLotWeighingSheet.CodeSuffixLength);
         builder.Property(x => x.WeighedKg).HasPrecision(18, 3);
         builder.Property(x => x.WeighingAgreedKg).HasPrecision(18, 3);

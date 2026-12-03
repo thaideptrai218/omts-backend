@@ -76,7 +76,7 @@ public class SalesInvoiceSheetGuardTests
     }
 
     [Fact]
-    public void A_sheet_of_a_trader_who_has_not_agreed_is_refused_and_one_that_agreed_is_sold()
+    public void A_sheet_of_a_trader_is_refused_until_it_is_agreed_and_closed()
     {
         var sheet = Sheet(order, 60m);
         GiveTrader(sheet);
@@ -85,6 +85,8 @@ public class SalesInvoiceSheetGuardTests
 
         Assert.Equal(("WEIGHING_NOT_AGREED", "TH-1", "TH-1-P1"), (Reason(refused), refused!.Details!["lotCode"], refused.Details["sheetCode"]));
         TraderAgreed(sheet);
+        Assert.Equal("WEIGHING_NOT_CLOSED", Reason(SalesInvoiceSheetGuard.CheckSheets(Check(sheet.Id, 60m), lot.Sheets.ToList(), [])));
+        sheet.WeighingClosedAt = DateTimeOffset.UtcNow;
         Assert.Null(SalesInvoiceSheetGuard.CheckSheets(Check(sheet.Id, 60m), lot.Sheets.ToList(), []));
     }
 

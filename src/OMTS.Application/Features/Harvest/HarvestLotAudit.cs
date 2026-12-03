@@ -17,6 +17,9 @@ public static class HarvestLotAudit
     public const string Reweighed = "HarvestLot.Reweighed";
     public const string WeighingAgreed = "HarvestLot.WeighingAgreed";
     public const string WeighingDisputed = "HarvestLot.WeighingDisputed";
+    public const string WeighingClosed = "HarvestLot.WeighingClosed";
+    public const string WeighingClosedOnBehalf = "HarvestLot.WeighingClosedOnBehalf";
+    public const string WeighingReopened = "HarvestLot.WeighingReopened";
     public const string SheetCreated = "HarvestLot.SheetCreated";
     public const string SheetOrderChanged = "HarvestLot.SheetOrderChanged";
     public const string SheetOrderDetached = "HarvestLot.SheetOrderDetached";

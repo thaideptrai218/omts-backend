@@ -4,4 +4,4 @@ namespace OMTS.Application.Features.Harvest;
 /// <param name="Number">The cage on the scale of its sheet.</param>
 /// <param name="ProductId">The product of the cage; null for a lot with no product lines.</param>
 /// <param name="WeighedAt">When the cage was weighed, or last corrected.</param>
-public sealed record LotCageView(Guid Id, int Number, Guid? ProductId, decimal Kg, DateTimeOffset WeighedAt);
+public sealed record LotCageView(Guid Id, int Number, Guid? ProductId, decimal? Kg, DateTimeOffset WeighedAt);

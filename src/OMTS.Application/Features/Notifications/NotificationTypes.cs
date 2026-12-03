@@ -185,6 +185,12 @@ public static class NotificationTypes
     /// <summary>The trader agreed to the weighing: to the Owners and the staff who weigh in the lot's zone. Opens the weighing sheet.</summary>
     public const string HarvestWeighingAgreed = "HARVEST_WEIGHING_AGREED";
 
+    /// <summary>The Owner closed a weighing sheet, on the trader's behalf with the reason: to its trader. Opens the weighing sheet.</summary>
+    public const string HarvestWeighingClosed = "HARVEST_WEIGHING_CLOSED";
+
+    /// <summary>The Owner reopened a closed weighing sheet, with the reason: to its trader. Opens the weighing sheet.</summary>
+    public const string HarvestWeighingReopened = "HARVEST_WEIGHING_REOPENED";
+
     public static readonly IReadOnlyList<NotificationTypeDefinition> All =
     [
         new("WORK_ASSIGNMENT", "work assignment", Default, [Employee], NotificationOpenAccess.EmployeeOfTheRecord),
@@ -308,6 +314,8 @@ public static class NotificationTypes
         new(HarvestWeighingSent, "Weighing sent to the trader", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
         new(HarvestWeighingDisputed, "Trader reported wrong cages", Default, [CooperativeOwner, ZoneManager],
             NotificationOpenAccess.InZone(PermissionFunctions.Harvests, PermissionAction.View)),
+        new(HarvestWeighingClosed, "Weighing closed", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
+        new(HarvestWeighingReopened, "Weighing reopened", Default, [Trader], NotificationOpenAccess.TraderOfTheRecord),
         new(HarvestWeighingAgreed, "Trader agreed to the weighing", Default, [CooperativeOwner, ZoneManager],
             NotificationOpenAccess.InZone(PermissionFunctions.Harvests, PermissionAction.View)),
     ];
