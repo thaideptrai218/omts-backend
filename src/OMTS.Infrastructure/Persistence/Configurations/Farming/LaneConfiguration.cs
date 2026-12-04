@@ -45,15 +45,3 @@ internal sealed class LaneIncidentPhotoConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(x => new { x.IncidentId, x.SortOrder }).IsUnique();
     }
 }
-
-internal sealed class LaneIncidentMaterialConfiguration : IEntityTypeConfiguration<LaneIncidentMaterial>
-{
-    public void Configure(EntityTypeBuilder<LaneIncidentMaterial> builder)
-    {
-        builder.HasOne(x => x.Incident).WithMany(i => i.Materials).HasForeignKey(x => x.IncidentId);
-        builder.HasOne<OMTS.Domain.Entities.Cultivation.MaterialUsage>().WithMany().HasForeignKey(x => x.MaterialUsageId).OnDelete(DeleteBehavior.NoAction);
-        builder.HasOne<OMTS.Domain.Entities.Purchasing.FarmingInputItem>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.NoAction);
-        builder.HasOne<OMTS.Domain.Entities.Purchasing.InputIssue>().WithMany().HasForeignKey(x => x.IssueId).OnDelete(DeleteBehavior.NoAction);
-        builder.Property(x => x.Quantity).HasPrecision(18, 3);
-    }
-}

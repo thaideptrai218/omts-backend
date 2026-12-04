@@ -37,4 +37,7 @@ public class MaterialUsage : AuditableEntity
     /// <summary>The stock issue (Xuất dùng) this record posted; null on a record made before stock was checked (legacy: it never left the stock).</summary>
     public Guid? IssueId { get; set; }
     public InputIssue? Issue { get; set; }
+
+    /// <summary>The lane repair that posted this record (<see cref="LaneIncident.Materials"/>); null for a record entered on the raft directly.</summary>
+    public Guid? LaneIncidentId { get; set; }
 }

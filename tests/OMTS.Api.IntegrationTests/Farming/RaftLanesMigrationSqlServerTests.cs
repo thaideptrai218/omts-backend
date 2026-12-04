@@ -59,7 +59,8 @@ public class RaftLanesMigrationSqlServerTests
         Assert.Equal(("decimal", 7, 2), await DecimalOfAsync(db, "Rafts", "LengthM"));
         Assert.Equal(1, await CountColumnsAsync(db, "Lanes", "LineLengthM"));
         Assert.Equal(2, await CountColumnsAsync(db, "Lanes", "IsDamaged", "OutOfServiceOn"));
-        Assert.Equal(1, await CountTablesAsync(db, "LaneIncidents", "Photos", "LaneIncidentMaterials", "HarvestRecordEmployees") / 4);
+        Assert.Equal(1, await CountTablesAsync(db, "LaneIncidents", "Photos", "HarvestRecordEmployees") / 3);
+        Assert.Equal(1, await CountColumnsAsync(db, "MaterialUsages", "LaneIncidentId"));
         Assert.Equal(1, await ScalarAsync(db, "SELECT COUNT(*) AS [Value] FROM sys.check_constraints WHERE name = 'CK_Raft_Geometry'"));
         Assert.Equal(1, await ScalarAsync(db, "SELECT COUNT(*) AS [Value] FROM sys.check_constraints WHERE name = 'CK_Lane_LineLength'"));
         Assert.Equal(1, await ScalarAsync(db, "SELECT COUNT(*) AS [Value] FROM sys.check_constraints WHERE name = 'CK_Photos_SortOrder'"));
