@@ -233,6 +233,8 @@ A CI run that is no longer the tip of `develop` (a newer push, or a re-run of an
   An image older than the `OnePhotosTable` migration **cannot run after it**: it starts and passes the health check, but every page that
   reads a photo fails, because the eleven old photo tables are gone. This also applies to the automatic rollback of a failed deploy. Back up the database right before that
   deploy, run it at a quiet hour, and to go back past it revert the migration first (`dotnet ef database update HarvestSheetWeighingClosing`, which copies the photos back) or restore the backup.
+  The same holds for `OneCategoriesTable`: an older image fails on the product and supply item groups, because `ProductCategories` and `InputItemGroups` are gone. To go back
+  past it, first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which copies the item groups back, or restore the backup.
 - **Configuration:** edit `deploy/staging/compose.yml` here, through a pull request. Each deploy overwrites the copy on
   the server. Secrets stay in the server's `.env` (never in the repository); the API listens on `127.0.0.1:8080` only,
   behind nginx.

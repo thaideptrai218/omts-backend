@@ -93,18 +93,6 @@ internal sealed class InputItemUnitConfiguration : IEntityTypeConfiguration<Inpu
     }
 }
 
-internal sealed class InputItemCategoryConfiguration : IEntityTypeConfiguration<InputItemCategory>
-{
-    public void Configure(EntityTypeBuilder<InputItemCategory> builder)
-    {
-        builder.ToTable("InputItemGroups");
-        builder.Property(x => x.Name).HasMaxLength(100);
-        builder.HasIndex(x => x.Name).IsUnique();
-        builder.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => x.ParentId);
-    }
-}
-
 internal sealed class InputItemPhotoConfiguration : IEntityTypeConfiguration<InputItemPhoto>
 {
     public void Configure(EntityTypeBuilder<InputItemPhoto> builder)

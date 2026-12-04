@@ -48,17 +48,6 @@ internal sealed class ProductUnitConfiguration : IEntityTypeConfiguration<Produc
     }
 }
 
-internal sealed class ProductCategoryConfiguration : IEntityTypeConfiguration<ProductCategory>
-{
-    public void Configure(EntityTypeBuilder<ProductCategory> builder)
-    {
-        builder.Property(x => x.Name).HasMaxLength(100);
-        builder.HasIndex(x => x.Name).IsUnique();
-        builder.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => x.ParentId);
-    }
-}
-
 internal sealed class ProductPhotoConfiguration : IEntityTypeConfiguration<ProductPhoto>
 {
     public void Configure(EntityTypeBuilder<ProductPhoto> builder)

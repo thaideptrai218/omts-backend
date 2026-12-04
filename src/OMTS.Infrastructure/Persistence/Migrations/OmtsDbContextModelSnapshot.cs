@@ -4776,6 +4776,61 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditEvents");
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Platform.Category", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Categories", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_Kind", "[Kind] IN (N'Product', N'InputItem')");
+                        });
+
+                    b.HasDiscriminator<string>("Kind").HasValue("Category");
+
+                    b.UseTphMappingStrategy();
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Platform.DocumentSequence", b =>
                 {
                     b.Property<string>("Key")
@@ -6202,51 +6257,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             Name = "Ươm giống",
                             RowVersion = new byte[0]
                         });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemCategory", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<Guid?>("ParentId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.HasIndex("ParentId");
-
-                    b.ToTable("InputItemGroups", (string)null);
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemUnit", b =>
@@ -7832,51 +7842,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Product_UnitPrice_Positive", "[UnitPrice] > 0 OR ([Code] <> N'' AND [UnitPrice] = 0)");
                         });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductCategory", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<Guid?>("ParentId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.HasIndex("ParentId");
-
-                    b.ToTable("ProductCategories");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductDisposal", b =>
@@ -9487,6 +9452,34 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_TraderCheckout_Amount", "[Amount] > 0 AND [ZaloReportAttempts] >= 0");
                         });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemCategory", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Category");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_Kind", "[Kind] IN (N'Product', N'InputItem')");
+                        });
+
+                    b.HasDiscriminator().HasValue("InputItem");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductCategory", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Category");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_Kind", "[Kind] IN (N'Product', N'InputItem')");
+                        });
+
+                    b.HasDiscriminator().HasValue("Product");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
@@ -11438,16 +11431,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("SeedLotLine");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemCategory", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Purchasing.InputItemCategory", "Parent")
-                        .WithMany()
-                        .HasForeignKey("ParentId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("Parent");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemUnit", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Purchasing.FarmingInputItem", "Item")
@@ -11926,16 +11909,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("SalesVatRate");
 
                     b.Navigation("Status");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductCategory", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Sales.ProductCategory", "Parent")
-                        .WithMany()
-                        .HasForeignKey("ParentId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("Parent");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductDisposal", b =>
@@ -12489,6 +12462,26 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Invoice");
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemCategory", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Purchasing.InputItemCategory", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductCategory", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Sales.ProductCategory", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Parent");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>

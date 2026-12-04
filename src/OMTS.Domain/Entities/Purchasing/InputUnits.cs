@@ -28,11 +28,8 @@ public class InputItemUnit : Entity
 /// A user group of items ("Nhóm hàng"), ordered by <see cref="SortOrder"/>. A group may sit under a parent group (two levels at most: a parent is never itself a child).
 /// Deleted only when it has no child group and no item belongs to it.
 /// </summary>
-public class InputItemCategory : AuditableEntity
+public class InputItemCategory : Category
 {
-    public string Name { get; set; } = string.Empty;
-    public int SortOrder { get; set; }
-    public Guid? ParentId { get; set; }
     public InputItemCategory? Parent { get; set; }
 }
 
