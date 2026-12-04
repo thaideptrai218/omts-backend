@@ -323,7 +323,11 @@ public sealed class LaneIncidentService(
 
             usages.Add(usage);
             audit.Record(MaterialUsageValues.Entry(MaterialUsageValues.Created, usage, raft) with { After = MaterialUsageValues.Snapshot(usage, raft, item) });
-            incident.Materials.Add(usage);
+            // EF may already have put the usage in the tracked incident's list when it was added (LaneIncidentId is set): add it once, for the answer.
+            if (!incident.Materials.Contains(usage))
+            {
+                incident.Materials.Add(usage);
+            }
         }
 
         return null;

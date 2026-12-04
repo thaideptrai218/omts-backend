@@ -172,7 +172,7 @@ public class LaneIncidentTests(AuthApiFactory factory) : IClassFixture<AuthApiFa
         var usageId = await factory.QueryAsync(db => db.MaterialUsages.Where(u => u.IssueId == issueId).Select(u => u.Id).SingleAsync());
         var usage = await owner.GetFromJsonAsync<JsonElement>($"/api/material-usages/{usageId}");
 
-        await (await owner.PostAsJsonAsync($"/api/material-usages/{usageId}/remove", new { reason = "Entered twice", rowVersion = usage.Text("rowVersion") })).ReadAsync(HttpStatusCode.OK);
+        await (await owner.PostAsJsonAsync($"/api/material-usages/{usageId}/remove", new { reason = "Entered twice", rowVersion = usage.Text("rowVersion") })).ReadAsync(HttpStatusCode.NoContent);
 
         var repair = (await owner.GetFromJsonAsync<JsonElement>($"/api/rafts/{raft.RaftId}/lane-history?laneNumber=5")).GetProperty("incidents").EnumerateArray()
             .Single(i => i.Text("kind") == "Repaired");
