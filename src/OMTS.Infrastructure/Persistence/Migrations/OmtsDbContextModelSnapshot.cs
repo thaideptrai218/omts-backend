@@ -3696,7 +3696,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.JobTypeRate", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -3714,12 +3714,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EnteredByAccountId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("HourlyRate")
-                        .HasPrecision(18)
-                        .HasColumnType("decimal(18,0)");
-
                     b.Property<Guid>("JobTypeId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -3737,13 +3738,19 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EnteredByAccountId");
 
-                    b.HasIndex("JobTypeId", "EffectiveFrom")
+                    b.HasIndex("JobTypeId", "Kind", "EffectiveFrom")
                         .IsUnique();
 
-                    b.ToTable("PayRates", t =>
+                    b.ToTable("JobTypeRates", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PayRates_HourlyRate", "[HourlyRate] > 0");
+                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
                         });
+
+                    b.HasDiscriminator<string>("Kind").HasValue("JobTypeRate");
+
+                    b.UseTphMappingStrategy();
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.Payroll", b =>
@@ -4132,56 +4139,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_PlanOutsiderHire_People", "[People] BETWEEN 1 AND 500");
 
                             t.HasCheckConstraint("CK_PlanOutsiderHire_Rate", "[RatePerSession] >= 0");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("Amount")
-                        .HasPrecision(18)
-                        .HasColumnType("decimal(18,0)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateOnly>("EffectiveFrom")
-                        .HasColumnType("date");
-
-                    b.Property<Guid>("EnteredByAccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("JobTypeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EnteredByAccountId");
-
-                    b.HasIndex("JobTypeId", "EffectiveFrom")
-                        .IsUnique();
-
-                    b.ToTable("ShiftRates", t =>
-                        {
-                            t.HasCheckConstraint("CK_ShiftRates_Amount", "[Amount] > 0");
                         });
                 });
 
@@ -9489,6 +9446,46 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Labor.JobTypeRate");
+
+                    b.Property<decimal>("HourlyRate")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasColumnName("Amount");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
+                        });
+
+                    b.HasDiscriminator().HasValue("Hour");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Labor.JobTypeRate");
+
+                    b.Property<decimal>("Amount")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasColumnName("Amount");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
+                        });
+
+                    b.HasDiscriminator().HasValue("Shift");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
                 {
                     b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
@@ -10927,21 +10924,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Status");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.JobTypeRate", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
                         .WithMany()
                         .HasForeignKey("EnteredByAccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
-                        .WithMany("Rates")
-                        .HasForeignKey("JobTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("JobType");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.Payroll", b =>
@@ -11061,23 +11050,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Plan");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
-                        .WithMany()
-                        .HasForeignKey("EnteredByAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
-                        .WithMany("ShiftRates")
-                        .HasForeignKey("JobTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("JobType");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.WagePayment", b =>
@@ -12489,6 +12461,28 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Invoice");
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
+                        .WithMany("Rates")
+                        .HasForeignKey("JobTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("JobType");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
+                        .WithMany("ShiftRates")
+                        .HasForeignKey("JobTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("JobType");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
