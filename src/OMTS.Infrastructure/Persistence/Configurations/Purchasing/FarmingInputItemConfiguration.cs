@@ -110,7 +110,7 @@ internal sealed class InputItemPhotoConfiguration : IEntityTypeConfiguration<Inp
     public void Configure(EntityTypeBuilder<InputItemPhoto> builder)
     {
         builder.HasOne(x => x.Item).WithMany(i => i.Photos).HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
-        builder.Property(x => x.StorageKey).HasMaxLength(Lengths.Url);
+        builder.Property(x => x.ItemId).HasColumnName("InputItemId");
     }
 }
 

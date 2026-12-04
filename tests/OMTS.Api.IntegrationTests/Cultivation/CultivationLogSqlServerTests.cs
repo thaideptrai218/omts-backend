@@ -96,9 +96,9 @@ public class CultivationLogSqlServerTests
 
         CultivationLogPhoto Photo(int slot) => new() { LogId = log.Id(), SortOrder = slot, FileKey = "x" };
         var outOfRange = await Assert.ThrowsAsync<DbUpdateException>(() => host.UseDbAsync(db => db.CultivationLogPhotos.Add(Photo(11))));
-        Assert.Contains("CK_CultivationLogPhoto_SortOrder", outOfRange.InnerException!.Message);
+        Assert.Contains("CK_Photos_SortOrder", outOfRange.InnerException!.Message);
         var taken = await Assert.ThrowsAsync<DbUpdateException>(() => host.UseDbAsync(db => db.CultivationLogPhotos.Add(Photo(1))));
-        Assert.Contains("IX_CultivationLogPhotos_LogId_SortOrder", taken.InnerException!.Message);
+        Assert.Contains("IX_Photos_CultivationLogId_SortOrder", taken.InnerException!.Message);
         var inUse = await Assert.ThrowsAsync<SqlException>(() => host.QueryAsync(db => db.CultivationCycles.Where(c => c.Id == cycle.Id()).ExecuteDeleteAsync()));
         // The cycle is referenced by its logs and by other records of the cycle: the database refuses the delete whichever foreign key it names first.
         Assert.Contains("REFERENCE constraint", inUse.Message);

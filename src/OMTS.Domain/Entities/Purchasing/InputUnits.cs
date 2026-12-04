@@ -1,4 +1,5 @@
 using OMTS.Domain.Common;
+using OMTS.Domain.Entities.Platform;
 
 namespace OMTS.Domain.Entities.Purchasing;
 
@@ -35,11 +36,9 @@ public class InputItemCategory : AuditableEntity
     public InputItemCategory? Parent { get; set; }
 }
 
-/// <summary>A photo of an item (at most five), kept in file storage under <see cref="StorageKey"/>.</summary>
-public class InputItemPhoto : Entity
+/// <summary>A photo of an item (at most five), kept in file storage under <see cref="Photo.FileKey"/>.</summary>
+public class InputItemPhoto() : Photo(PhotoTypeIds.InputItem)
 {
     public Guid ItemId { get; set; }
     public FarmingInputItem Item { get; set; } = null!;
-    public string StorageKey { get; set; } = string.Empty;
-    public int SortOrder { get; set; }
 }

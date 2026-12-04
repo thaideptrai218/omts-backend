@@ -59,13 +59,8 @@ public class QualityClaim : AuditableEntity, IHasStatus
 }
 
 /// <summary>One photo of a claim (at least one, at most <see cref="QualityClaim.MaxPhotos"/>), seen only by the trader who sent it and the staff (BR-CLAIM-01).</summary>
-public class QualityClaimPhoto : Entity
+public class QualityClaimPhoto() : Photo(PhotoTypeIds.QualityClaim)
 {
     public Guid ClaimId { get; set; }
     public QualityClaim Claim { get; set; } = null!;
-
-    /// <summary>1, 2, … in the order sent.</summary>
-    public int SortOrder { get; set; }
-
-    public string FileKey { get; set; } = string.Empty;
 }

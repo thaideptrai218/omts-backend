@@ -71,8 +71,8 @@ internal sealed class NurseryBatchRepository(OmtsDbContext db) : INurseryBatchRe
     }
 
     public async Task<IReadOnlyList<NurseryBatchPhoto>> CompletionPhotosAsync(Guid batchId, CancellationToken cancellationToken) =>
-        await db.NurseryBatchPhotos.AsNoTracking()
-            .Where(p => p.NurseryBatchId == batchId && p.Phase == NurseryPhotoPhase.Completion)
+        await db.NurseryCompletionPhotos.AsNoTracking()
+            .Where(p => p.NurseryBatchId == batchId)
             .OrderBy(p => p.SortOrder)
             .ToListAsync(cancellationToken);
 

@@ -64,7 +64,6 @@ internal sealed class ProductPhotoConfiguration : IEntityTypeConfiguration<Produ
     public void Configure(EntityTypeBuilder<ProductPhoto> builder)
     {
         builder.HasOne(x => x.Product).WithMany(p => p.Photos).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
-        builder.Property(x => x.StorageKey).HasMaxLength(Lengths.Url);
     }
 }
 

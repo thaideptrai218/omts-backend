@@ -91,13 +91,13 @@ public sealed class LandingService(
         var photo = new LandingPhoto
         {
             Section = section,
-            Caption = text,
-            StorageKey = uploaded.Key!,
+            Name = text,
+            FileKey = uploaded.Key!,
             SortOrder = inSection.Count == 0 ? 0 : inSection.Max(p => p.SortOrder) + 1,
         };
         landing.Add(photo);
-        audit.Record(new AuditEntry("Landing.PhotoAdded", nameof(LandingPhoto)) { RecordId = photo.Id, After = new { photo.Section, photo.Caption, photo.StorageKey } });
-        await fileSaver.SaveAsync(photo.StorageKey, replaced?.StorageKey, cancellationToken);
+        audit.Record(new AuditEntry("Landing.PhotoAdded", nameof(LandingPhoto)) { RecordId = photo.Id, After = new { photo.Section, Caption = photo.Name, StorageKey = photo.FileKey } });
+        await fileSaver.SaveAsync(photo.FileKey, replaced?.FileKey, cancellationToken);
         return await ViewAsync(cooperative, cancellationToken);
     }
 
@@ -114,8 +114,8 @@ public sealed class LandingService(
         }
 
         landing.Remove(photo);
-        audit.Record(new AuditEntry("Landing.PhotoRemoved", nameof(LandingPhoto)) { RecordId = photo.Id, Before = new { photo.Section, photo.Caption, photo.StorageKey } });
-        await fileSaver.SaveAsync(null, photo.StorageKey, cancellationToken);
+        audit.Record(new AuditEntry("Landing.PhotoRemoved", nameof(LandingPhoto)) { RecordId = photo.Id, Before = new { photo.Section, Caption = photo.Name, StorageKey = photo.FileKey } });
+        await fileSaver.SaveAsync(null, photo.FileKey, cancellationToken);
         return await ViewAsync(cooperative, cancellationToken);
     }
 
@@ -159,7 +159,7 @@ public sealed class LandingService(
         var photos = new List<LandingPublicPhoto>();
         foreach (var photo in await landing.PhotosAsync(cancellationToken))
         {
-            photos.Add(new LandingPublicPhoto(photo.Section, photo.Caption, await storage.GetReadUrlAsync(photo.StorageKey, LinkLifetime, cancellationToken)));
+            photos.Add(new LandingPublicPhoto(photo.Section, photo.Name, await storage.GetReadUrlAsync(photo.FileKey, LinkLifetime, cancellationToken)));
         }
 
         var today = BusinessClock.ToBusinessDate(timeProvider.GetUtcNow());
@@ -182,7 +182,7 @@ public sealed class LandingService(
         var views = new List<LandingPhotoView>();
         foreach (var photo in await landing.PhotosAsync(cancellationToken))
         {
-            views.Add(new LandingPhotoView(photo.Id, photo.Section, photo.Caption, await storage.GetReadUrlAsync(photo.StorageKey, LinkLifetime, cancellationToken)));
+            views.Add(new LandingPhotoView(photo.Id, photo.Section, photo.Name, await storage.GetReadUrlAsync(photo.FileKey, LinkLifetime, cancellationToken)));
         }
 
         return new LandingSettingsView(views, cooperative.FeaturedInvoiceCode);

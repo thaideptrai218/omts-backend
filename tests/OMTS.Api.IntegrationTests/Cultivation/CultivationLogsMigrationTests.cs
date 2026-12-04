@@ -14,7 +14,7 @@ namespace OMTS.Api.IntegrationTests.Cultivation;
 /// <summary>The CultivationLogs migration (PR C4) on SQL Server: Up adds the two tables, Down gives back the schema it found, and Up runs again.</summary>
 public class CultivationLogsMigrationTests
 {
-    private const string TablesOfLogs = "SELECT COUNT(*) AS [Value] FROM sys.tables WHERE name IN ('CultivationLogs', 'CultivationLogPhotos')";
+    private const string TablesOfLogs = "SELECT COUNT(*) AS [Value] FROM sys.tables WHERE name IN ('CultivationLogs', 'Photos')";
 
     private const string SchemaQuery = """
         SELECT CONCAT('table ', t.name) AS [Value] FROM sys.tables t
@@ -54,9 +54,9 @@ public class CultivationLogsMigrationTests
         var upSchema = await SchemaAsync(db);
         Assert.Contains("fk FK_CultivationLogs_CultivationCycles_CycleId 0", upSchema);
         Assert.Contains("fk FK_CultivationLogs_Accounts_RecordedByAccountId 0", upSchema);
-        Assert.Contains("fk FK_CultivationLogPhotos_CultivationLogs_LogId 0", upSchema);
-        Assert.Contains("check CK_CultivationLogPhoto_SortOrder", upSchema);
-        Assert.Contains("index CultivationLogPhotos IX_CultivationLogPhotos_LogId_SortOrder", upSchema);
+        Assert.Contains("fk FK_Photos_CultivationLogs_CultivationLogId 0", upSchema);
+        Assert.Contains("check CK_Photos_SortOrder", upSchema);
+        Assert.Contains("index Photos IX_Photos_CultivationLogId_SortOrder", upSchema);
         Assert.Contains("index CultivationLogs IX_CultivationLogs_CycleId_VisitDate", upSchema);
 
         var log = new CultivationLog

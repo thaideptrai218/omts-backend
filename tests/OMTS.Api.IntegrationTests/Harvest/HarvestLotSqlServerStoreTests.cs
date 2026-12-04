@@ -67,8 +67,8 @@ public class HarvestLotSqlServerStoreTests
         await RefusedAsync(Row("A-2", kgPerCage: "0"));
         await RefusedAsync(Row("A-3", estimated: "0"));
         await RefusedAsync($"UPDATE HarvestLots SET LeftoverKg = -1 WHERE Id = '{saved.Id}'");
-        await RefusedAsync($"INSERT INTO HarvestLotPhotos (Id, LotId, SortOrder, FileKey, CreatedAt) VALUES (NEWID(), '{saved.Id}', 11, N'k', SYSDATETIMEOFFSET())");
-        await RefusedAsync($"INSERT INTO HarvestLotPhotos (Id, LotId, SortOrder, FileKey, CreatedAt) VALUES (NEWID(), '{saved.Id}', 1, N'k', SYSDATETIMEOFFSET())");
+        await RefusedAsync($"INSERT INTO Photos (Id, TypeId, HarvestLotId, SortOrder, Link, CreatedAt) VALUES (NEWID(), 8, '{saved.Id}', 11, N'k', SYSDATETIMEOFFSET())");
+        await RefusedAsync($"INSERT INTO Photos (Id, TypeId, HarvestLotId, SortOrder, Link, CreatedAt) VALUES (NEWID(), 8, '{saved.Id}', 1, N'k', SYSDATETIMEOFFSET())");
         await RefusedAsync("UPDATE Cooperatives SET AverageKgPerCage = 0");
         await RefusedAsync("UPDATE Cooperatives SET DaysBeforeAutoClose = 0");
         await RefusedAsync($"DELETE FROM CultivationCycles WHERE Id = '{saved.CycleId}'");

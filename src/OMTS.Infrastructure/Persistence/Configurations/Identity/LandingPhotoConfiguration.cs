@@ -8,8 +8,6 @@ internal sealed class LandingPhotoConfiguration : IEntityTypeConfiguration<Landi
 {
     public void Configure(EntityTypeBuilder<LandingPhoto> builder)
     {
-        builder.Property(x => x.StorageKey).HasMaxLength(Lengths.Url);
-        builder.Property(x => x.Caption).HasMaxLength(Lengths.Name);
         builder.HasIndex(x => new { x.Section, x.SortOrder });
     }
 }

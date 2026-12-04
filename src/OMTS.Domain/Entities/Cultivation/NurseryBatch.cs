@@ -81,14 +81,22 @@ public enum NurseryPhotoPhase
 }
 
 /// <summary>A photo of the start or of the completion of a batch, 1 to <see cref="NurseryBatch.MaxPhotos"/> of each, one file per slot.</summary>
-public class NurseryBatchPhoto : AuditableEntity
+public abstract class NurseryBatchPhoto(int typeId) : Photo(typeId)
 {
     public Guid NurseryBatchId { get; set; }
     public NurseryBatch NurseryBatch { get; set; } = null!;
 
-    public NurseryPhotoPhase Phase { get; set; }
-    public int SortOrder { get; set; }
+    /// <summary>Which step the photo shows, from its kind; not a column, so a query filters on <see cref="Photo.TypeId"/>.</summary>
+    public NurseryPhotoPhase Phase => TypeId == PhotoTypeIds.NurseryStart ? NurseryPhotoPhase.Start : NurseryPhotoPhase.Completion;
 
-    /// <summary>Storage key; reads use signed links.</summary>
-    public string FileKey { get; set; } = string.Empty;
+    /// <summary>A photo of the phase in the slot of the batch.</summary>
+    public static NurseryBatchPhoto Of(Guid batchId, NurseryPhotoPhase phase, int slot, string fileKey) => phase == NurseryPhotoPhase.Start
+        ? new NurseryStartPhoto { NurseryBatchId = batchId, SortOrder = slot, FileKey = fileKey }
+        : new NurseryCompletionPhoto { NurseryBatchId = batchId, SortOrder = slot, FileKey = fileKey };
 }
+
+/// <summary>A photo of the start of a nursery batch.</summary>
+public class NurseryStartPhoto() : NurseryBatchPhoto(PhotoTypeIds.NurseryStart);
+
+/// <summary>A photo of the completion of a nursery batch.</summary>
+public class NurseryCompletionPhoto() : NurseryBatchPhoto(PhotoTypeIds.NurseryCompletion);

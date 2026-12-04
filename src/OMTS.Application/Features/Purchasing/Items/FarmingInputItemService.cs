@@ -325,7 +325,7 @@ public sealed class FarmingInputItemService(
             return new AppError(ErrorKind.ServiceUnavailable, UserMessages.UploadFailed with { LegacyCode = MessageCodes.Legacy.Msg04 });
         }
 
-        var photo = new InputItemPhoto { ItemId = item.Id, StorageKey = uploaded.Key!, SortOrder = item.Photos.Select(p => p.SortOrder).DefaultIfEmpty(-1).Max() + 1 };
+        var photo = new InputItemPhoto { ItemId = item.Id, FileKey = uploaded.Key!, SortOrder = item.Photos.Select(p => p.SortOrder).DefaultIfEmpty(-1).Max() + 1 };
         items.AddPhoto(photo);
         // Adding the photo to the context already attaches it to the tracked item (the foreign key is set), so adding it again would list it twice in the answer and in the count of the audit.
         if (!item.Photos.Contains(photo))
@@ -365,7 +365,7 @@ public sealed class FarmingInputItemService(
             RecordId = item.Id, RecordCode = item.Code, Before = new { Photos = item.Photos.Count + 1 }, After = new { Photos = item.Photos.Count },
         });
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        await storage.DeleteAsync(photo.StorageKey, cancellationToken);
+        await storage.DeleteAsync(photo.FileKey, cancellationToken);
         return await ViewAsync(item, cancellationToken);
     }
 
@@ -806,7 +806,7 @@ public sealed class FarmingInputItemService(
         var photos = new List<ItemPhotoView>();
         foreach (var photo in item.Photos.OrderBy(p => p.SortOrder))
         {
-            photos.Add(new ItemPhotoView(photo.Id, await storage.GetReadUrlAsync(photo.StorageKey, cancellationToken: cancellationToken)));
+            photos.Add(new ItemPhotoView(photo.Id, await storage.GetReadUrlAsync(photo.FileKey, cancellationToken: cancellationToken)));
         }
 
         return FarmingInputItemView.Of(
@@ -826,7 +826,7 @@ public sealed class FarmingInputItemService(
         foreach (var (i, onHand) in rows)
         {
             var photo = withPhotos && i.Photos.OrderBy(p => p.SortOrder).FirstOrDefault() is { } first
-                ? await storage.GetReadUrlAsync(first.StorageKey, cancellationToken: cancellationToken)
+                ? await storage.GetReadUrlAsync(first.FileKey, cancellationToken: cancellationToken)
                 : null;
             result.Add(new FarmingInputItemListItem(
                 i.Id, i.Code, i.Name, i.Group, i.ItemGroupId, i.ItemGroup?.Name, i.Unit,

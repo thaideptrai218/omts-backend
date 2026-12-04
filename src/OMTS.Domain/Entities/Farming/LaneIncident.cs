@@ -1,5 +1,6 @@
 using OMTS.Domain.Common;
 using OMTS.Domain.Enums;
+using OMTS.Domain.Entities.Platform;
 
 namespace OMTS.Domain.Entities.Farming;
 
@@ -48,15 +49,10 @@ public class LaneIncident : AuditableEntity
 }
 
 /// <summary>An optional photo of an incident, at most <see cref="LaneIncident.MaxPhotos"/> per incident, one per slot.</summary>
-public class LaneIncidentPhoto : AuditableEntity
+public class LaneIncidentPhoto() : Photo(PhotoTypeIds.LaneIncident)
 {
     public Guid IncidentId { get; set; }
     public LaneIncident Incident { get; set; } = null!;
-
-    public int SortOrder { get; set; }
-
-    /// <summary>Storage key; reads use signed links.</summary>
-    public string FileKey { get; set; } = string.Empty;
 }
 
 /// <summary>A material a repair took from the stock: the usage record of the raft (which carries its cost) and the use issue (Xuất dùng) it posted.</summary>

@@ -59,10 +59,10 @@ public class RaftLanesMigrationSqlServerTests
         Assert.Equal(("decimal", 7, 2), await DecimalOfAsync(db, "Rafts", "LengthM"));
         Assert.Equal(1, await CountColumnsAsync(db, "Lanes", "LineLengthM"));
         Assert.Equal(2, await CountColumnsAsync(db, "Lanes", "IsDamaged", "OutOfServiceOn"));
-        Assert.Equal(1, await CountTablesAsync(db, "LaneIncidents", "LaneIncidentPhotos", "LaneIncidentMaterials", "HarvestRecordEmployees") / 4);
+        Assert.Equal(1, await CountTablesAsync(db, "LaneIncidents", "Photos", "LaneIncidentMaterials", "HarvestRecordEmployees") / 4);
         Assert.Equal(1, await ScalarAsync(db, "SELECT COUNT(*) AS [Value] FROM sys.check_constraints WHERE name = 'CK_Raft_Geometry'"));
         Assert.Equal(1, await ScalarAsync(db, "SELECT COUNT(*) AS [Value] FROM sys.check_constraints WHERE name = 'CK_Lane_LineLength'"));
-        Assert.Equal(1, await ScalarAsync(db, "SELECT COUNT(*) AS [Value] FROM sys.check_constraints WHERE name = 'CK_LaneIncidentPhoto_SortOrder'"));
+        Assert.Equal(1, await ScalarAsync(db, "SELECT COUNT(*) AS [Value] FROM sys.check_constraints WHERE name = 'CK_Photos_SortOrder'"));
         Assert.Equal(0, await ScalarAsync(db, "SELECT COUNT(*) AS [Value] FROM Lanes WHERE IsDamaged = 1 OR OutOfServiceOn IS NOT NULL"));
 
         await migrator.MigrateAsync(Before);

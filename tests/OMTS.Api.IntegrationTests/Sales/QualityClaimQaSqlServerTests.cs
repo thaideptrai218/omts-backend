@@ -168,7 +168,7 @@ public class QualityClaimQaSqlServerTests
         Assert.True(index.IsUnique && index.HasFilter);
         Assert.Contains("3701", index.FilterDefinition);
         Assert.Contains("3704", index.FilterDefinition);
-        var cascades = await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.foreign_keys WHERE parent_object_id IN (OBJECT_ID('QualityClaims'), OBJECT_ID('QualityClaimPhotos')) AND delete_referential_action <> 0").SingleAsync();
+        var cascades = await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.foreign_keys WHERE parent_object_id IN (OBJECT_ID('QualityClaims'), OBJECT_ID('Photos')) AND delete_referential_action <> 0").SingleAsync();
         Assert.Equal(0, cascades);
 
         var migrator = db.GetService<IMigrator>();
@@ -208,7 +208,7 @@ public class QualityClaimQaSqlServerTests
         Assert.Contains("InvoiceId", current);
         Assert.Contains("RowVersion", current);
         Assert.DoesNotContain("DecidedByAccountId", current);
-        Assert.Contains("QualityClaimPhotos", await TablesAsync(db));
+        Assert.Contains("Photos", await TablesAsync(db));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 

@@ -48,11 +48,9 @@ internal sealed class SeedingRecordPhotoConfiguration : IEntityTypeConfiguration
     public void Configure(EntityTypeBuilder<SeedingRecordPhoto> builder)
     {
         builder.HasOne(x => x.SeedingRecord).WithMany(r => r.Photos).HasForeignKey(x => x.SeedingRecordId);
-        builder.Property(x => x.FileKey).HasMaxLength(Lengths.Url);
 
-        // One file per slot and only the allowed slots: no save can leave more than the maximum on a session.
+        // One file per slot (the allowed slots are checked on the table): no save can leave more than the maximum on a session.
         builder.HasIndex(x => new { x.SeedingRecordId, x.SortOrder }).IsUnique();
-        builder.ToTable(t => t.HasCheckConstraint("CK_SeedingRecordPhoto_SortOrder", $"[SortOrder] BETWEEN 1 AND {SeedingRecord.MaxPhotos}"));
     }
 }
 
@@ -61,9 +59,8 @@ internal sealed class CyclePlanPhotoConfiguration : IEntityTypeConfiguration<Cyc
     public void Configure(EntityTypeBuilder<CyclePlanPhoto> builder)
     {
         builder.HasOne(x => x.Cycle).WithMany(c => c.PlanPhotos).HasForeignKey(x => x.CycleId);
-        builder.Property(x => x.FileKey).HasMaxLength(Lengths.Url);
+        builder.Property(x => x.CycleId).HasColumnName("CultivationCycleId");
         builder.HasIndex(x => new { x.CycleId, x.SortOrder }).IsUnique();
-        builder.ToTable(t => t.HasCheckConstraint("CK_CyclePlanPhoto_SortOrder", $"[SortOrder] BETWEEN 1 AND {CultivationCycle.MaxPlanPhotos}"));
     }
 }
 

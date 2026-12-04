@@ -230,6 +230,9 @@ A CI run that is no longer the tip of `develop` (a newer push, or a re-run of an
 - **Roll back or redeploy:** Actions → "CD staging" → Run workflow on `develop` with `tag` = an earlier
   `sha-xxxxxxx` (a commit of `develop`). An empty `tag` builds and deploys `develop` as it is. A rollback restores the
   image only: **migrations are forward-only**, so a migration the newer image applied stays.
+  An image older than the `OnePhotosTable` migration **cannot run after it**: it starts and passes the health check, but every page that
+  reads a photo fails, because the eleven old photo tables are gone. This also applies to the automatic rollback of a failed deploy. Back up the database right before that
+  deploy, run it at a quiet hour, and to go back past it revert the migration first (`dotnet ef database update HarvestSheetWeighingClosing`, which copies the photos back) or restore the backup.
 - **Configuration:** edit `deploy/staging/compose.yml` here, through a pull request. Each deploy overwrites the copy on
   the server. Secrets stay in the server's `.env` (never in the repository); the API listens on `127.0.0.1:8080` only,
   behind nginx.
