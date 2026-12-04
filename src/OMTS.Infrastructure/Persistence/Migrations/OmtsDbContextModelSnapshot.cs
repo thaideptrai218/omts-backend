@@ -817,21 +817,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryRecordEmployee", b =>
-                {
-                    b.Property<Guid>("NurseryBatchId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("EmployeeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("NurseryBatchId", "EmployeeId");
-
-                    b.HasIndex("EmployeeId");
-
-                    b.ToTable("NurseryRecordEmployees");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -908,21 +893,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_SeedingRecord_Quantity", "[Quantity] > 0");
                         });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordEmployee", b =>
-                {
-                    b.Property<Guid>("SeedingRecordId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("EmployeeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("SeedingRecordId", "EmployeeId");
-
-                    b.HasIndex("EmployeeId");
-
-                    b.ToTable("SeedingRecordEmployees");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordLane", b =>
@@ -2146,21 +2116,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_HarvestPlanLine_ExpectedCageCount", "[ExpectedCageCount] IS NULL OR [ExpectedCageCount] > 0");
                         });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestRecordEmployee", b =>
-                {
-                    b.Property<Guid>("LotId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("EmployeeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("LotId", "EmployeeId");
-
-                    b.HasIndex("EmployeeId");
-
-                    b.ToTable("HarvestRecordEmployees");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.AccessGrant", b =>
@@ -5025,6 +4980,34 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             Id = 12,
                             Name = "Trang giới thiệu"
                         });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Platform.RecordEmployee", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RecordType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.ToTable("RecordEmployees", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordEmployees_Record", "([RecordType] = N'Seeding' AND [SeedingRecordId] IS NOT NULL AND [NurseryBatchId] IS NULL AND [HarvestLotId] IS NULL) OR ([RecordType] = N'Nursery' AND [NurseryBatchId] IS NOT NULL AND [SeedingRecordId] IS NULL AND [HarvestLotId] IS NULL) OR ([RecordType] = N'Harvest' AND [HarvestLotId] IS NOT NULL AND [SeedingRecordId] IS NULL AND [NurseryBatchId] IS NULL)");
+                        });
+
+                    b.HasDiscriminator<string>("RecordType").HasValue("RecordEmployee");
+
+                    b.UseTphMappingStrategy();
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Platform.Status", b =>
@@ -9720,6 +9703,64 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasDiscriminator().HasValue(9);
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryRecordEmployee", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.RecordEmployee");
+
+                    b.Property<Guid>("NurseryBatchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasIndex("NurseryBatchId", "EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[NurseryBatchId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordEmployees_Record", "([RecordType] = N'Seeding' AND [SeedingRecordId] IS NOT NULL AND [NurseryBatchId] IS NULL AND [HarvestLotId] IS NULL) OR ([RecordType] = N'Nursery' AND [NurseryBatchId] IS NOT NULL AND [SeedingRecordId] IS NULL AND [HarvestLotId] IS NULL) OR ([RecordType] = N'Harvest' AND [HarvestLotId] IS NOT NULL AND [SeedingRecordId] IS NULL AND [NurseryBatchId] IS NULL)");
+                        });
+
+                    b.HasDiscriminator().HasValue("Nursery");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordEmployee", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.RecordEmployee");
+
+                    b.Property<Guid>("SeedingRecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasIndex("SeedingRecordId", "EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[SeedingRecordId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordEmployees_Record", "([RecordType] = N'Seeding' AND [SeedingRecordId] IS NOT NULL AND [NurseryBatchId] IS NULL AND [HarvestLotId] IS NULL) OR ([RecordType] = N'Nursery' AND [NurseryBatchId] IS NOT NULL AND [SeedingRecordId] IS NULL AND [HarvestLotId] IS NULL) OR ([RecordType] = N'Harvest' AND [HarvestLotId] IS NOT NULL AND [SeedingRecordId] IS NULL AND [NurseryBatchId] IS NULL)");
+                        });
+
+                    b.HasDiscriminator().HasValue("Seeding");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestRecordEmployee", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.RecordEmployee");
+
+                    b.Property<Guid>("LotId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("HarvestLotId");
+
+                    b.HasIndex("LotId", "EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[HarvestLotId] IS NOT NULL");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordEmployees_Record", "([RecordType] = N'Seeding' AND [SeedingRecordId] IS NOT NULL AND [NurseryBatchId] IS NULL AND [HarvestLotId] IS NULL) OR ([RecordType] = N'Nursery' AND [NurseryBatchId] IS NOT NULL AND [SeedingRecordId] IS NULL AND [HarvestLotId] IS NULL) OR ([RecordType] = N'Harvest' AND [HarvestLotId] IS NOT NULL AND [SeedingRecordId] IS NULL AND [NurseryBatchId] IS NULL)");
+                        });
+
+                    b.HasDiscriminator().HasValue("Harvest");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryCompletionPhoto", b =>
                 {
                     b.HasBaseType("OMTS.Domain.Entities.Cultivation.NurseryBatchPhoto");
@@ -9933,25 +9974,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Zone");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryRecordEmployee", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
-                        .WithMany()
-                        .HasForeignKey("EmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Cultivation.NurseryBatch", "NurseryBatch")
-                        .WithMany("Crew")
-                        .HasForeignKey("NurseryBatchId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Employee");
-
-                    b.Navigation("NurseryBatch");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecord", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Cultivation.CultivationCycle", "Cycle")
@@ -9997,25 +10019,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Issue");
 
                     b.Navigation("SeedLotLine");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordEmployee", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
-                        .WithMany()
-                        .HasForeignKey("EmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Cultivation.SeedingRecord", "SeedingRecord")
-                        .WithMany("Crew")
-                        .HasForeignKey("SeedingRecordId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Employee");
-
-                    b.Navigation("SeedingRecord");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordLane", b =>
@@ -10487,25 +10490,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Plan");
 
                     b.Navigation("Raft");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestRecordEmployee", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
-                        .WithMany()
-                        .HasForeignKey("EmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
-                        .WithMany("Crew")
-                        .HasForeignKey("LotId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Employee");
-
-                    b.Navigation("Lot");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.AccessGrant", b =>
@@ -11331,6 +11315,17 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TypeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Platform.RecordEmployee", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.FarmingInputItem", b =>
@@ -12599,6 +12594,39 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Claim");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.NurseryRecordEmployee", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Cultivation.NurseryBatch", "NurseryBatch")
+                        .WithMany("Crew")
+                        .HasForeignKey("NurseryBatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("NurseryBatch");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.SeedingRecordEmployee", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Cultivation.SeedingRecord", "SeedingRecord")
+                        .WithMany("Crew")
+                        .HasForeignKey("SeedingRecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SeedingRecord");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestRecordEmployee", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
+                        .WithMany("Crew")
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lot");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationCycle", b =>
