@@ -1,7 +1,7 @@
 namespace OMTS.Application.Common.Interfaces.Identity;
 
 /// <summary>The attendance QR code of an employee, valid for <see cref="IAttendanceQrCodes.Lifetime"/> (BR-LABOR-06).</summary>
-/// <param name="Code">The text the employee app draws as a QR code.</param>
+/// <param name="Code">The text the app draws as a QR code.</param>
 public sealed record AttendanceQrCode(string Code, DateTimeOffset ExpiresAt);
 
 /// <summary>

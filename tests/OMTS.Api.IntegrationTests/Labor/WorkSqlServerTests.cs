@@ -79,8 +79,18 @@ public class WorkSqlServerTests
 
     private static async Task<HttpClient> LinkedClientAsync(Setup s, Guid employeeId)
     {
-        var phone = await QueryAsync(s.Api, db => db.Employees.Where(e => e.Id == employeeId).Select(e => e.PhoneNumber!).SingleAsync());
-        return await EmployeeAppKit.EmployeeClientAsync(s.Owner, s.Api.CreateClient, employeeId, phone);
+        var account = await s.Api.AddAccountAsync(NewCode(), Password, SubjectType.Staff);
+        await ChangeAsync(s.Api, db =>
+        {
+            // As Zalo leaves it: the number verified, no grant, the profile of a working employee behind it.
+            var stored = db.Accounts.Single(a => a.Id == account.Id);
+            (stored.ZaloAccountId, stored.PhoneNumber, stored.PhoneVerifiedAt) = ("z" + NewCode(), NewPhone(), DateTimeOffset.UtcNow);
+            db.Employees.Single(e => e.Id == employeeId).AccountId = account.Id;
+        });
+        var client = s.Api.CreateClient();
+        var tokens = await LoginTokensAsync(client, account.Username);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokens.GetProperty("accessToken").GetString());
+        return client;
     }
 
     [SqlServerFact]

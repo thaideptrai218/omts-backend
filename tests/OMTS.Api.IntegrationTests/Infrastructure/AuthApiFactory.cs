@@ -51,8 +51,6 @@ public class AuthApiFactory : WebApplicationFactory<Program>
         // Every test client shares one IP; RateLimitTests lowers these to check the limiter itself.
         builder.UseSetting("RateLimits:CodeRequestsPerMinute", "100000");
         builder.UseSetting("RateLimits:LoginsPerMinute", "100000");
-        builder.UseSetting("RateLimits:EmployeeAppLoginsPerMinute", "100000");
-        builder.UseSetting("RateLimits:EmployeeLoginCodesPerMinute", "100000");
         builder.UseSetting("RateLimits:ProvenancePagesPerMinute", "100000");
         builder.UseSetting("RateLimits:WaterRecognitionsPerHour", "100000");
         builder.UseSetting("RateLimits:ZoneMapScansPerHour", "100000");

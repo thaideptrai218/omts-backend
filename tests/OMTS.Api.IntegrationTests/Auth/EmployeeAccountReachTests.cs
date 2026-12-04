@@ -21,7 +21,7 @@ public class EmployeeAccountReachTests(AuthApiFactory factory) : IClassFixture<A
     private static readonly string[] Open =
     [
         "api/administrative-units/provinces", "api/me", "api/me/permissions", "api/me/profile", "api/me/notifications", "api/me/notification-preferences",
-        "api/me/work-day-invitations", "api/me/devices", "api/banks",
+        "api/me/work-day-invitations", "api/me/attendance-qr", "api/me/devices", "api/banks",
         // The zones are filtered by the zones the account holds: with no grant they answer with an empty list.
         "api/zones", "api/zones/lookup", "api/zones/map",
     ];

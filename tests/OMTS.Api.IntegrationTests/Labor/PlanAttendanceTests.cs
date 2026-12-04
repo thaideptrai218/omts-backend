@@ -16,7 +16,7 @@ namespace OMTS.Api.IntegrationTests.Labor;
 
 /// <summary>
 /// Điểm danh theo kế hoạch ngày làm (owner decision of 29/11/2026): the person in charge of the plan shows a QR code for the check-in or for the check-out, the confirmed
-/// people of the plan scan it in the employee app, and the person in charge records the time by hand for one who cannot scan.
+/// people of the plan scan it in the Mini App, and the person in charge records the time by hand for one who cannot scan.
 /// </summary>
 public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
@@ -87,8 +87,8 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
 
     private static Task<List<string>> Fields(HttpResponseMessage response) => Sales.PurchaseRequestTestKit.InvalidFieldsAsync(response);
 
-    private static Task<HttpResponseMessage> ScanAsync(HttpClient employee, string? code, double metersNorth = 0, string? deviceId = null, string route = Me) =>
-        employee.PostAsJsonAsync($"{route}/attendance-scans", new { code, zaloAccessToken = ZaloTokens.TryGetValue(employee, out var token) ? token : "fake:zalo-user", locationToken = Where(metersNorth), deviceId = deviceId ?? Guid.NewGuid().ToString() });
+    private static Task<HttpResponseMessage> ScanAsync(HttpClient employee, string? code, double metersNorth = 0, string? deviceId = null) =>
+        employee.PostAsJsonAsync($"{Plans}/attendance-scans", new { code, zaloAccessToken = ZaloTokens.TryGetValue(employee, out var token) ? token : "fake:zalo-user", locationToken = Where(metersNorth), deviceId = deviceId ?? Guid.NewGuid().ToString() });
 
     private Task<Attendance> AttendanceOfAsync(Guid employeeId) => factory.QueryAsync(db => db.Attendances.AsNoTracking().SingleAsync(a => a.EmployeeId == employeeId && a.Date == Today()));
 
@@ -104,7 +104,8 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal(("CheckIn", p.PlanId), (scanned.Str("action"), scanned.GetProperty("planId").GetGuid()));
         Assert.Equal(0, scanned.GetProperty("distanceMeters").GetInt32());
         var record = await AttendanceOfAsync(p.Mine);
-        Assert.Equal((AttendanceMethod.PlanCode, (Guid?)null), (record.CheckInMethod, record.CheckInRecordedByAccountId));
+        Assert.Equal(AttendanceMethod.PlanCode, record.CheckInMethod);
+        Assert.NotNull(record.CheckInRecordedByAccountId);
         // The same code again does not record a second check-in.
         Assert.Equal(HttpStatusCode.Conflict, (await ScanAsync(p.MineClient, checkIn.Str("code"))).StatusCode);
 
@@ -130,9 +131,9 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         Assert.Equal(HttpStatusCode.Forbidden, (await otherManager.GetAsync($"{Plans}/{p.PlanId}/attendance-code?action=CheckIn")).StatusCode);
         await CodeAsync(p.S.Owner, p.PlanId, "CheckIn");
         Assert.Equal(["Action"], await Fields(await p.S.Manager.GetAsync($"{Plans}/{p.PlanId}/attendance-code?action=Later")));
-        // The employee app token does not show codes, nor does an account token scan them.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await p.MineClient.GetAsync($"{Plans}/{p.PlanId}/attendance-code?action=CheckIn")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await ScanAsync(p.S.Manager, "OMTS-PLAN")).StatusCode);
+        // The plan is not there for a person who only works on it, and an account with no employee profile scans none.
+        Assert.Equal(HttpStatusCode.NotFound, (await p.MineClient.GetAsync($"{Plans}/{p.PlanId}/attendance-code?action=CheckIn")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ScanAsync(p.S.Manager, "OMTS-PLAN")).StatusCode);
 
         // A plan whose team is not locked yet shows no code, short of people or full.
         foreach (var notLocked in new[] { WorkDayPlanStatus.Staffing, WorkDayPlanStatus.Ready })
@@ -232,13 +233,13 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         ZaloTokens.AddOrUpdate(miniApp, "fake:" + zaloId);
         var code = (await CodeAsync(p.S.Manager, p.PlanId, "CheckIn")).Str("code");
 
-        var scanned = await (await ScanAsync(miniApp, code, route: Plans)).BodyAsync(HttpStatusCode.OK);
+        var scanned = await (await ScanAsync(miniApp, code)).BodyAsync(HttpStatusCode.OK);
 
         Assert.Equal("CheckIn", scanned.Str("action"));
         var record = await AttendanceOfAsync(employeeId);
         Assert.Equal((AttendanceMethod.PlanCode, (Guid?)account.Id), (record.CheckInMethod, record.CheckInRecordedByAccountId));
         // An account with no employee profile has nothing to record.
-        Assert.Equal(HttpStatusCode.Forbidden, (await ScanAsync(p.S.Manager, code, route: Plans)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ScanAsync(p.S.Manager, code)).StatusCode);
     }
 
     [Fact]
@@ -398,6 +399,37 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
     }
 
     [Fact]
+    public async Task A_seasonal_worker_links_zalo_by_the_phone_of_the_profile_then_scans_and_reads_their_own_work_with_no_grant()
+    {
+        var p = await PlannedAsync();
+        var seasonal = await AddEmployeeAsync(p.S);
+        var phone = await factory.QueryAsync(db => db.Employees.Where(e => e.Id == seasonal).Select(e => e.PhoneNumber!).SingleAsync());
+        var row = RowId(await AssignTodayAsync(p.S, p.S.Raft, p.S.Harvest, seasonal), seasonal);
+        await factory.UseDbAsync(db => db.Add(new WorkDayPlanMember
+        {
+            PlanId = p.PlanId, EmployeeId = seasonal, State = WorkDayMemberState.Accepted, InvitedAt = DateTimeOffset.UtcNow, RespondedAt = DateTimeOffset.UtcNow, WorkAssignmentId = row,
+        }));
+        await factory.UpdateAsync<WorkAssignment>(row, a => a.WorkDayPlanId = p.PlanId);
+
+        // The Mini App, opened for the first time: no account yet, only the phone number on the profile.
+        var zaloToken = "fake:z" + Guid.NewGuid().ToString("N")[..12];
+        var client = factory.CreateClient();
+        var linked = await (await client.PostAsJsonAsync("/api/auth/zalo/link", new { zaloAccessToken = zaloToken, phoneToken = "fake:" + phone, clientType = "Mobile", deviceName = "test" })).BodyAsync(HttpStatusCode.OK);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", linked.Str("accessToken"));
+        ZaloTokens.AddOrUpdate(client, zaloToken);
+        var code = (await CodeAsync(p.S.Manager, p.PlanId, "CheckIn")).Str("code");
+
+        var scanned = await (await ScanAsync(client, code)).BodyAsync(HttpStatusCode.OK);
+
+        Assert.Equal("CheckIn", scanned.Str("action"));
+        Assert.Equal(AttendanceMethod.PlanCode, (await AttendanceOfAsync(seasonal)).CheckInMethod);
+        var work = await (await client.GetAsync($"{Me}/workforce?from={Day(Today())}&to={Day(Today())}")).BodyAsync(HttpStatusCode.OK);
+        Assert.Equal(seasonal, work.GetProperty("employeeId").GetGuid());
+        Assert.Equal(1, work.GetProperty("attendance").GetArrayLength());
+        Assert.False(await factory.QueryAsync(db => db.AccessGrants.AnyAsync(g => g.Account.ZaloAccountId == zaloToken.Substring(5))));
+    }
+
+    [Fact]
     public async Task An_employee_whose_account_is_not_linked_to_zalo_gets_location_required_with_a_request_to_send()
     {
         var p = await PlannedAsync();
@@ -443,7 +475,7 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
     }
 
     [Fact]
-    public async Task A_scan_without_a_position_is_location_required_with_a_request_to_send_and_the_mini_app_account_sends_it_without_an_employee_app_token()
+    public async Task A_scan_without_a_position_is_location_required_with_a_request_to_send_and_the_mini_app_account_sends_it()
     {
         var p = await PlannedAsync();
         var employeeId = await AddEmployeeAsync(p.S);
@@ -472,9 +504,8 @@ public class PlanAttendanceTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var attempt = await factory.QueryAsync(db => db.Set<AttendanceScanAttempt>().AsNoTracking().SingleAsync(a => a.EmployeeId == employeeId));
         Assert.Equal(("LOCATION_REQUIRED", (int?)null), (attempt.ReasonCode, attempt.DistanceMeters));
 
-        // The account of the Mini App sends the request (the employee app routes take only the employee app token).
+        // The account of the Mini App sends the request.
         var request = new { type = draft.Str("type"), day = draft.Str("day"), requestedTime = draft.Str("requestedTime"), reason = "Điện thoại không bắt được định vị", clientOperationId = Guid.NewGuid(), scanAttemptId = attempt.Id };
-        Assert.Equal(HttpStatusCode.Unauthorized, (await miniApp.PostAsJsonAsync($"{Me}/leave-requests", request)).StatusCode);
         var sent = await (await miniApp.PostAsJsonAsync($"{Plans}/attendance-requests", request)).BodyAsync(HttpStatusCode.Created);
         Assert.Equal((attempt.Id, employeeId), (sent.GetProperty("scanAttemptId").GetGuid(), sent.GetProperty("employeeId").GetGuid()));
         // An account with no employee profile has nobody to send for.

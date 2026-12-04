@@ -32,7 +32,7 @@ public sealed record AuditEntry(string Action, string RecordType)
     public Guid? ActorAccountId { get; init; }
 
     /// <summary>
-    /// The employee who acted in the employee app (GBR-02). When set, the actor account is only
+    /// The employee who acted without an account (GBR-02). When set, the actor account is only
     /// <see cref="ActorAccountId"/>, never the current user.
     /// </summary>
     public Guid? ActorEmployeeId { get; init; }

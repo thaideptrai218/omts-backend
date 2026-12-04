@@ -18,12 +18,13 @@ public class MyWorkTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
     private static string Range(DateOnly from, DateOnly to) => $"{Me}/workforce?from={Day(from)}&to={Day(to)}";
 
     [Fact]
-    public async Task Only_the_employee_app_token_of_an_employee_reads_their_work()
+    public async Task An_account_with_no_employee_profile_reads_nothing_and_no_token_is_refused()
     {
         var s = await SetupWorkAsync(factory);
 
-        // A staff account's token is not an employee's (LABOR-03), and neither is no token.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await s.Manager.GetAsync(Range(Today(), Today()))).StatusCode);
+        var work = await (await s.Manager.GetAsync(Range(Today(), Today()))).BodyAsync(HttpStatusCode.OK);
+        Assert.Equal(JsonValueKind.Null, work.GetProperty("employeeId").ValueKind);
+        Assert.All(new[] { "assignments", "attendance", "requests" }, list => Assert.Equal(0, work.GetProperty(list).GetArrayLength()));
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync(Range(Today(), Today()))).StatusCode);
     }
 

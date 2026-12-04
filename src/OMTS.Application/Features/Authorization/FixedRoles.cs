@@ -85,7 +85,7 @@ public static class FixedRoles
 
     /// <summary>
     /// The field employee (owner decision of 25/11/2026): every seasonal worker gets a login account holding this role at All zones. It opens no
-    /// business function of the matrix (an employee is not zone-bound and sees only the own work, which is read with the employee app token);
+    /// business function of the matrix (an employee is not zone-bound and sees only the own work, the one of the employee profile linked to the account);
     /// the pair exists so that the account may sign in (a staff account without an Effective pair cannot, MSG-ACCOUNT-07).
     /// </summary>
     public static readonly FixedRole Employee = new(

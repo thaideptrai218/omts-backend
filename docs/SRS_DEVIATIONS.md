@@ -13,8 +13,8 @@
 | AC-04 | Không có actor System Administrator trong `develop` (Q14) | Chờ xác nhận |
 | AC-06 | Phiên theo thiết bị, refresh xoay vòng với ân hạn 30 giây, thu hồi phiên qua Redis tùy chọn; không có trong SRS | Đã làm |
 | HR-03, HR-04 | Lọc, sắp xếp, xuất và nhập .xlsx nhân viên (chỉ Chủ HTX nhập và xuất); nhập bỏ qua dòng lỗi; mã nhân viên IN HOA, duy nhất cả người đã nghỉ; CCCD không xuất file; cột Mã, Giới tính, CCCD, Ngày bắt đầu | Đã làm trên nhánh `feature/web-hr-api-gaps`, chưa push |
-| CL-01 | Chưa có đăng nhập app nhân viên; nhân viên dùng tài khoản liên kết; mã QR `OMTS-ATT` ký HMAC, 60 giây; endpoint `crew-start`, `staff/*`, sửa chấm công (LABOR-04.4, .7, .8) | Đã làm trên nhánh, chưa push |
-| CL-02 | Không đẩy thông báo cho nhân viên (MSG-LABOR-05, -15) | Chờ backend (app nhân viên) |
+| CL-01 | Không có đăng nhập app nhân viên bằng mã 6 số (LABOR-03, LABOR-06; chốt 03/12/2026, đã gỡ API và ba bảng); nhân viên chính thức và thời vụ vào Zalo Mini App bằng tài khoản liên kết hồ sơ để quét điểm danh; mã QR `OMTS-ATT` ký HMAC, 60 giây; endpoint `crew-start`, `staff/*`, sửa chấm công (LABOR-04.4, .7, .8) | Đã làm trên nhánh, chưa push |
+| CL-02 | Không đẩy thông báo cho nhân viên (MSG-LABOR-05, -15) | Chưa làm |
 | CL-04 | Khóa kỳ lương bảo thủ (`PayPeriodLock`): mọi ngày trước ngày cuối của bảng lương Chờ chốt hoặc Đã chốt | Đã làm; chờ quyết định Q9 |
 | PAY-01 | Bảng lương và thanh toán lương chỉ Chủ HTX (`[RequireCooperativeOwner]`) | Đã làm trên nhánh |
 | PAY-03 | Trạng thái Đang tạo (3405), Đã hủy (3406); Tạm tính là Nháp (3401); tạo đồng bộ | Đã làm trên nhánh |

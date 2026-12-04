@@ -60,7 +60,7 @@ public sealed class WorkDayPlanManagementController(
 
     /// <summary>
     /// Điểm danh from the Mini App: the caller, whose account is linked to an employee profile, scanned the QR code the person in charge of a plan showed; the check-in or check-out it stands for is
-    /// recorded for the caller. Body: <c>code</c>, <c>zaloAccessToken</c>, <c>locationToken</c>, <c>deviceId</c>. The employee app sends the same to <c>POST api/me/attendance-scans</c>.
+    /// recorded for the caller. Body: <c>code</c>, <c>zaloAccessToken</c>, <c>locationToken</c>, <c>deviceId</c>.
     /// </summary>
     [HttpPost("attendance-scans")]
     [ProducesResponseType<PlanAttendanceScanned>(StatusCodes.Status200OK)]
@@ -68,7 +68,7 @@ public sealed class WorkDayPlanManagementController(
         (await attendance.ScanAsync(request, cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
-    /// The request for a missed check-in or check-out the Mini App sends from a refused scan when it signed in with an account linked to an employee profile (no employee app token): the same body and answer as
+    /// The request for a missed check-in or check-out the Mini App sends from a refused scan when it signed in with an account linked to an employee profile: the same body and answer as
     /// <c>POST api/me/leave-requests</c> (<c>type</c>, <c>day</c>, <c>requestedTime</c>, <c>reason</c>, <c>clientOperationId</c>, <c>scanAttemptId</c> of the refusal). 403 for an account with no profile.
     /// </summary>
     [HttpPost("attendance-requests")]

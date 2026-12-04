@@ -30,7 +30,6 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddJwtAuthentication();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
-builder.Services.AddScoped<ICurrentEmployee, CurrentEmployee>();
 
 builder.Services.AddOmtsForwardedHeaders(builder.Configuration);
 builder.Services.AddOmtsBffClientHeaders(builder.Configuration);
@@ -79,7 +78,7 @@ app.UseOmtsSwagger();
 
 // Before authentication, so browser preflight requests are answered without a token.
 app.UseOmtsCors();
-// The rate limiter follows authentication: the employee login code limit is per signed-in account (see RateLimitingExtensions).
+// The rate limiter follows authentication: some limits are per signed-in account (see RateLimitingExtensions).
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();

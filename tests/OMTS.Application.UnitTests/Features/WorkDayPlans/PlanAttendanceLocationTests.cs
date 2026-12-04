@@ -270,7 +270,7 @@ public sealed partial class PlanAttendanceSessionTests
         var session = w.SessionFor(w.Morning, true);
         w.Codes["code"] = new PlanAttendanceCodeContent(w.Morning.Id, true, session.Id);
 
-        var result = await service.ScanAsync(new ScanPlanAttendance("code", "fake:z-bao", NorthOfOrigin(0), "d"), default);
+        var result = await ScanAs(service, w, new ScanPlanAttendance("code", "fake:z-bao", NorthOfOrigin(0), "d"));
 
         Assert.Equal(AttendanceScanReasons.LocationRequired, Reason(result.Error));
         Assert.Equal(0, w.ZaloLocationCalls);
@@ -287,11 +287,11 @@ public sealed partial class PlanAttendanceSessionTests
         w.Codes["late"] = new PlanAttendanceCodeContent(w.Morning.Id, true, session.Id, Expired: true);
         w.Codes["live"] = new PlanAttendanceCodeContent(w.Morning.Id, true, session.Id);
 
-        await service.ScanAsync(new ScanPlanAttendance("late", w.CallerToken, NorthOfOrigin(300), "d1"), default);
+        await ScanAs(service, w, new ScanPlanAttendance("late", w.CallerToken, NorthOfOrigin(300), "d1"));
         session.ClosedAt = w.Clock.GetUtcNow();
-        await service.ScanAsync(new ScanPlanAttendance("live", w.CallerToken, NorthOfOrigin(400), "d2"), default);
+        await ScanAs(service, w, new ScanPlanAttendance("live", w.CallerToken, NorthOfOrigin(400), "d2"));
         w.Caller = w.Bao;
-        await service.ScanAsync(new ScanPlanAttendance("live", w.CallerToken, NorthOfOrigin(500), "d3"), default);
+        await ScanAs(service, w, new ScanPlanAttendance("live", w.CallerToken, NorthOfOrigin(500), "d3"));
 
         var kept = w.Sessions.Attempts.OrderBy(a => a.At).ThenBy(a => a.DeviceHash).ToList();
         Assert.Equal(3, kept.Count);
@@ -388,10 +388,10 @@ public sealed partial class PlanAttendanceSessionTests
         w.Codes["old"] = new PlanAttendanceCodeContent(w.Morning.Id, true, session.Id);
         w.Clock.Advance(TimeSpan.FromMinutes(16));
 
-        var ended = await service.ScanAsync(new ScanPlanAttendance("old", "fake:z-lan", NorthOfOrigin(0), "d"), default);
+        var ended = await ScanAs(service, w, new ScanPlanAttendance("old", "fake:z-lan", NorthOfOrigin(0), "d"));
         session.ExpiresAt = w.Clock.GetUtcNow().AddMinutes(5);
         session.ClosedAt = w.Clock.GetUtcNow();
-        var closed = await service.ScanAsync(new ScanPlanAttendance("old", "fake:z-lan", NorthOfOrigin(0), "d"), default);
+        var closed = await ScanAs(service, w, new ScanPlanAttendance("old", "fake:z-lan", NorthOfOrigin(0), "d"));
 
         Assert.All(new[] { ended, closed }, r => Assert.Equal(AttendanceScanReasons.SessionClosed, Reason(r.Error)));
         Assert.Equal(2, w.Sessions.Attempts.Count(a => a.ReasonCode == AttendanceScanReasons.SessionClosed));
@@ -407,8 +407,8 @@ public sealed partial class PlanAttendanceSessionTests
         var session = w.SessionFor(w.Morning, true);
         w.Codes["late"] = new PlanAttendanceCodeContent(w.Morning.Id, true, session.Id, Expired: true);
 
-        var late = await service.ScanAsync(new ScanPlanAttendance("late", "fake:z-lan", NorthOfOrigin(0), "d"), default);
-        var madeUp = await service.ScanAsync(new ScanPlanAttendance("nonsense", "fake:z-lan", NorthOfOrigin(0), "d"), default);
+        var late = await ScanAs(service, w, new ScanPlanAttendance("late", "fake:z-lan", NorthOfOrigin(0), "d"));
+        var madeUp = await ScanAs(service, w, new ScanPlanAttendance("nonsense", "fake:z-lan", NorthOfOrigin(0), "d"));
 
         Assert.Equal((ErrorKind.Validation, AttendanceScanReasons.CodeExpired), (late.Error!.Kind, Reason(late.Error)));
         Assert.Equal("QR code", late.Error.Details!["field"]);
@@ -616,7 +616,7 @@ public sealed partial class PlanAttendanceSessionTests
         w.Clock.Advance(TimeSpan.FromMinutes(1));
         var twice = await service.CloseSessionAsync(w.Morning.Id, opened.Session.Id, default);
         var code = await service.IssueCodeAsync(w.Morning.Id, "CheckIn", default);
-        var scan = await service.ScanAsync(new ScanPlanAttendance("shown", "fake:z-lan", NorthOfOrigin(0), "d"), default);
+        var scan = await ScanAs(service, w, new ScanPlanAttendance("shown", "fake:z-lan", NorthOfOrigin(0), "d"));
 
         Assert.False(closed.Value!.IsOpen);
         Assert.Equal(closedAt, w.Sessions.Sessions.Single().ClosedAt);

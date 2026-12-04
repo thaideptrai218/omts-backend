@@ -189,6 +189,7 @@ public sealed partial class PlanAttendanceSessionTests
         public Employee Lan { get; }
         public Employee Bao { get; }
         public Employee Caller { get; set; }
+        public Guid SignedInAccountId { get; set; }
         public IReadOnlyList<Employee> Everyone { get; }
         public JobType Job { get; } = new() { Name = "Việc thả giống", StatusId = StatusIds.Usage.InUse, PlanKind = WorkDayPlanKind.Seeding };
         public AssignmentStore Store { get; }
@@ -220,6 +221,7 @@ public sealed partial class PlanAttendanceSessionTests
             Raft = new Raft { Code = "B01", ZoneId = Zone.Id, Zone = Zone, StatusId = StatusIds.Usage.InUse };
             Everyone = [Lan, Bao];
             Caller = Lan;
+            SignedInAccountId = Owner.Id;
             Store = new(Everyone, [Raft], Job);
             Sessions = new(this);
             Morning = Plan("KNL000001", 6, 10);
@@ -285,7 +287,8 @@ public sealed partial class PlanAttendanceSessionTests
             h["VoucherCodesAsync"] = _ => (IReadOnlyDictionary<Guid, string>)new Dictionary<Guid, string>();
             h["RecordsOfAsync"] = _ => (IReadOnlyDictionary<Guid, WorkDayPlanRecordRow>)new Dictionary<Guid, WorkDayPlanRecordRow>();
         });
-        var user = new FakeCurrentUser(w.Owner.Id);
+        // The Owner signs in and opens the sessions; while a scan runs, the account of the scanning employee is the one signed in.
+        var user = StubProxy.Create<ICurrentUser>(h => h["get_AccountId"] = _ => (Guid?)w.SignedInAccountId);
         var uow = w.Uow();
         var catalog = new Catalog();
         var audit = new AuditLogService(w.Audit, user, catalog, w.Clock);
@@ -304,7 +307,6 @@ public sealed partial class PlanAttendanceSessionTests
             h["GetByAccountIdAsync"] = a => w.Everyone.FirstOrDefault(e => e.AccountId == (Guid)a[0]!);
             h["GetByIdAsync"] = a => w.Everyone.FirstOrDefault(e => e.Id == (Guid)a[0]!);
         });
-        var currentEmployee = StubProxy.Create<ICurrentEmployee>(h => h["get_EmployeeId"] = _ => (Guid?)w.Caller.Id);
         var accounts = StubProxy.Create<IAccountRepository>(h =>
         {
             h["GetByIdAsync"] = a => new[] { w.Owner, w.LanAccount, w.BaoAccount }.FirstOrDefault(x => x.Id == (Guid)a[0]!);
@@ -327,7 +329,7 @@ public sealed partial class PlanAttendanceSessionTests
         var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accounts, StubProxy.Create<IZoneRecipientQuery>(_ => { }));
         var views = new WorkDayPlanViews(accounts, plansStub, access, w.Clock, w.Store, w.Sessions);
         return new WorkDayPlanAttendanceService(
-            plansStub, w.Store, access, views, recording, codes, employees, currentEmployee, user, w.Clock, w.Sessions, cooperatives, new AttendanceLocationResolver(zalo, accounts), accounts, audit, uow, w.Hasher, w.Throttle);
+            plansStub, w.Store, access, views, recording, codes, employees, user, w.Clock, w.Sessions, cooperatives, new AttendanceLocationResolver(zalo, accounts), accounts, audit, uow, w.Hasher, w.Throttle);
     }
 
     /// <summary>The Zalo stand-in: the location token is "lat,lng", "down" is Zalo not answering, anything else a token Zalo does not accept.</summary>
@@ -356,7 +358,21 @@ public sealed partial class PlanAttendanceSessionTests
         var session = w.SessionFor(plan, checkIn);
         var code = $"{plan.Code}-{(checkIn ? "in" : "out")}";
         w.Codes[code] = new PlanAttendanceCodeContent(plan.Id, checkIn, session.Id);
-        return service.ScanAsync(new ScanPlanAttendance(code, locationToken is null ? null : w.CallerToken, locationToken, deviceId), default);
+        return ScanAs(service, w, new ScanPlanAttendance(code, locationToken is null ? null : w.CallerToken, locationToken, deviceId));
+    }
+
+    /// <summary>The scan of a code by the caller, signed in with the account linked to their employee profile.</summary>
+    private static async Task<Result<PlanAttendanceScanned>> ScanAs(WorkDayPlanAttendanceService service, World w, ScanPlanAttendance entry)
+    {
+        w.SignedInAccountId = w.Caller.AccountId!.Value;
+        try
+        {
+            return await service.ScanAsync(entry, default);
+        }
+        finally
+        {
+            w.SignedInAccountId = w.Owner.Id;
+        }
     }
 
     private static string? Reason(AppError? error) => error?.Details is { } details && details.TryGetValue("reasonCode", out var code) ? code as string : null;

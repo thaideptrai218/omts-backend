@@ -26,7 +26,7 @@ public class EmployeeMessageCodeQaTests(AuthApiFactory factory) : IClassFixture<
 
         Assert.Equal(("Employee profile saved.", "MSG-GEN-05"), (saved.Str("message"), saved.Str("messageCode")));
         Assert.Equal(
-            $"This phone number belongs to {name}. Each employee needs their own phone number for the employee app: enter another number, or leave it empty.",
+            $"This phone number belongs to {name}. Each employee needs their own phone number for the Mini App: enter another number, or leave it empty.",
             same.Detail());
         Assert.Equal(IdOf(saved), same.GetProperty("existingEmployeeId").GetGuid());
     }
