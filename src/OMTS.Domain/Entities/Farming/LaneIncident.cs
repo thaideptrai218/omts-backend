@@ -1,4 +1,5 @@
 using OMTS.Domain.Common;
+using OMTS.Domain.Entities.Cultivation;
 using OMTS.Domain.Enums;
 using OMTS.Domain.Entities.Platform;
 
@@ -45,7 +46,9 @@ public class LaneIncident : AuditableEntity
     public Guid? ResolvesIncidentId { get; set; }
 
     public ICollection<LaneIncidentPhoto> Photos { get; set; } = [];
-    public ICollection<LaneIncidentMaterial> Materials { get; set; } = [];
+
+    /// <summary>The materials a repair took from the stock: the usage records of the raft it posted, each with its use issue (Xuất dùng).</summary>
+    public ICollection<MaterialUsage> Materials { get; set; } = [];
 }
 
 /// <summary>An optional photo of an incident, at most <see cref="LaneIncident.MaxPhotos"/> per incident, one per slot.</summary>
@@ -53,18 +56,4 @@ public class LaneIncidentPhoto() : Photo(PhotoTypeIds.LaneIncident)
 {
     public Guid IncidentId { get; set; }
     public LaneIncident Incident { get; set; } = null!;
-}
-
-/// <summary>A material a repair took from the stock: the usage record of the raft (which carries its cost) and the use issue (Xuất dùng) it posted.</summary>
-public class LaneIncidentMaterial : Entity
-{
-    public Guid IncidentId { get; set; }
-    public LaneIncident Incident { get; set; } = null!;
-
-    public Guid MaterialUsageId { get; set; }
-    public Guid ItemId { get; set; }
-    public decimal Quantity { get; set; }
-
-    /// <summary>The use issue the usage posted.</summary>
-    public Guid? IssueId { get; set; }
 }

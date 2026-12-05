@@ -31,6 +31,4 @@ internal sealed class LaneIncidentRepository(OmtsDbContext db) : ILaneIncidentRe
     public void Add(LaneIncident incident) => db.LaneIncidents.Add(incident);
 
     public void AddPhoto(LaneIncidentPhoto photo) => db.LaneIncidentPhotos.Add(photo);
-
-    public void AddMaterial(LaneIncidentMaterial material) => db.LaneIncidentMaterials.Add(material);
 }

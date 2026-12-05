@@ -8,13 +8,13 @@ internal sealed class ZoneComplianceDocumentConfiguration : IEntityTypeConfigura
 {
     public void Configure(EntityTypeBuilder<ZoneComplianceDocument> builder)
     {
+        // A row of LegalDocuments; the number, the issuing authority and the file share their columns with the certifications of the cooperative.
         builder.Property(x => x.DocumentType).HasMaxLength(Lengths.ShortText);
-        builder.Property(x => x.DocumentNumber).HasMaxLength(Lengths.ShortText);
+        builder.Property(x => x.DocumentNumber).HasColumnName("Number").HasMaxLength(Lengths.ShortText);
         builder.Property(x => x.Holder).HasMaxLength(Lengths.Name);
-        builder.Property(x => x.IssuingAuthority).HasMaxLength(Lengths.Name);
+        builder.Property(x => x.IssuingAuthority).HasColumnName("Issuer").HasMaxLength(Lengths.Name);
         builder.Property(x => x.LegalScope).HasMaxLength(Lengths.Reason);
-        builder.Property(x => x.EvidenceFileUrl).HasMaxLength(Lengths.Url);
-        builder.HasIndex(x => x.ExpiryDate);
+        builder.Property(x => x.EvidenceFileUrl).HasColumnName("FileUrl").HasMaxLength(Lengths.Url);
 
         // One zone per license (§I ZoneLicense); a zone is never deleted (GBR-01).
         builder.HasOne(x => x.Zone).WithMany(z => z.Licenses).HasForeignKey(x => x.ZoneId).OnDelete(DeleteBehavior.Restrict);

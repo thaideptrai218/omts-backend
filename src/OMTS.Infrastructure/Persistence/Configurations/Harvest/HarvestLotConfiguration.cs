@@ -66,15 +66,3 @@ internal sealed class HarvestLotPhotoConfiguration : IEntityTypeConfiguration<Ha
         builder.HasIndex(x => new { x.LotId, x.SortOrder }).IsUnique();
     }
 }
-
-internal sealed class HarvestRecordEmployeeConfiguration : IEntityTypeConfiguration<HarvestRecordEmployee>
-{
-    public void Configure(EntityTypeBuilder<HarvestRecordEmployee> builder)
-    {
-        // One row per employee on the lot; the same employee may be on lots of other rafts the same day (decision of 12/11/2026).
-        builder.HasKey(x => new { x.LotId, x.EmployeeId });
-        builder.HasOne(x => x.Lot).WithMany(l => l.Crew).HasForeignKey(x => x.LotId);
-        builder.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => x.EmployeeId);
-    }
-}
