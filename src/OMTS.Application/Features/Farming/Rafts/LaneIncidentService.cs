@@ -314,6 +314,7 @@ public sealed class LaneIncidentService(
             var usage = new MaterialUsage
             {
                 RaftId = raft.Id, UsageDate = today, RepairReason = usageReason, ItemId = item.Id, Quantity = line.Quantity!.Value, RecordedByAccountId = actor,
+                LaneIncidentId = incident.Id,
             };
             if (await stockSync.PostAsync(usage, item, raft, cancellationToken) is { } stockRefused)
             {
@@ -322,9 +323,11 @@ public sealed class LaneIncidentService(
 
             usages.Add(usage);
             audit.Record(MaterialUsageValues.Entry(MaterialUsageValues.Created, usage, raft) with { After = MaterialUsageValues.Snapshot(usage, raft, item) });
-            var material = new LaneIncidentMaterial { IncidentId = incident.Id, MaterialUsageId = usage.Id, ItemId = item.Id, Quantity = usage.Quantity, IssueId = usage.IssueId };
-            incident.Materials.Add(material);
-            incidents.AddMaterial(material);
+            // EF may already have put the usage in the tracked incident's list when it was added (LaneIncidentId is set): add it once, for the answer.
+            if (!incident.Materials.Contains(usage))
+            {
+                incident.Materials.Add(usage);
+            }
         }
 
         return null;
