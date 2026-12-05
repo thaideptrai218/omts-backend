@@ -24,11 +24,8 @@ public class ProductUnit : Entity
 }
 
 /// <summary>A user group of products ("Nhóm hàng"), ordered by <see cref="SortOrder"/>; two levels at most (a parent is never itself a child). Deleted only when it has no child group and no product.</summary>
-public class ProductCategory : AuditableEntity
+public class ProductCategory : Category
 {
-    public string Name { get; set; } = string.Empty;
-    public int SortOrder { get; set; }
-    public Guid? ParentId { get; set; }
     public ProductCategory? Parent { get; set; }
 }
 
