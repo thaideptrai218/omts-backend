@@ -240,6 +240,8 @@ A CI run that is no longer the tip of `develop` (a newer push, or a re-run of an
   (`dotnet ef migrations list`), which writes the repair materials back, or restore the backup.
   The same holds for `OneJobTypeRatesTable`: an older image fails on the job types, the rate screens and the payroll, because `PayRates` and `ShiftRates` are gone. To go back past it,
   first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which copies the hourly rates back, or restore the backup.
+  The same holds for `OneRecordEmployeesTable`: an older image fails on the crew lists of seeding, nursery and harvest records, because `SeedingRecordEmployees`, `NurseryRecordEmployees` and `HarvestRecordEmployees` are gone. To go back past it,
+  first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which writes the crews back, or restore the backup.
 - **Configuration:** edit `deploy/staging/compose.yml` here, through a pull request. Each deploy overwrites the copy on
   the server. Secrets stay in the server's `.env` (never in the repository); the API listens on `127.0.0.1:8080` only,
   behind nginx.
