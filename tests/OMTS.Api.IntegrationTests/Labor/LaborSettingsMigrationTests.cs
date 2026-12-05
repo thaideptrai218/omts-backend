@@ -71,7 +71,8 @@ public class LaborSettingsMigrationTests
 
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.False(db.Database.HasPendingModelChanges());
-        Assert.Empty(Added.Except(await TablesAsync(db)));
+        // PayRates joins the shift rates in JobTypeRates later (OneJobTypeRatesTable).
+        Assert.Empty(new[] { "JobTypeRates", "AttendanceSettingsVersions", "Payrolls" }.Except(await TablesAsync(db)));
         Assert.Equal(1, await db.Cooperatives.CountAsync());
     }
 
