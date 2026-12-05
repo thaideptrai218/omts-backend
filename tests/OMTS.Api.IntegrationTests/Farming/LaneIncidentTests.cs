@@ -180,6 +180,27 @@ public class LaneIncidentTests(AuthApiFactory factory) : IClassFixture<AuthApiFa
     }
 
     [Fact]
+    public async Task The_usage_record_of_a_repair_cannot_move_to_another_raft_but_its_other_values_can_change()
+    {
+        var raft = await factory.SeededRaftAsync();
+        var owner = raft.Owner.Client;
+        var item = await MaterialWithStockAsync(owner, 10m);
+        var other = (await owner.CreateRaftAsync(raft.ZoneId)).Id();
+        await (await ReportAsync(owner, raft.RaftId, 5)).ReadAsync(HttpStatusCode.OK);
+        var repaired = await (await RepairAsync(owner, raft.RaftId, 5, "Tied a new line", [new { itemId = item, quantity = 4m, unit = "m" }])).ReadAsync(HttpStatusCode.OK);
+        var issueId = Assert.Single(repaired.GetProperty("incident").GetProperty("materials").EnumerateArray()).GetProperty("issueId").GetGuid();
+        var usageId = await factory.QueryAsync(db => db.MaterialUsages.Where(u => u.IssueId == issueId).Select(u => u.Id).SingleAsync());
+        var usage = await owner.GetUsageAsync(usageId);
+
+        Assert.Equal(["Raft"], await (await owner.PutUsageAsync(usageId, usage.AsEdit("wrong raft") with { RaftId = other })).InvalidFieldsAsync());
+        await (await owner.PutUsageAsync(usageId, usage.AsEdit("counted again") with { Quantity = 3m })).ReadAsync(HttpStatusCode.OK);
+
+        var saved = await factory.QueryAsync(db => db.MaterialUsages.Where(u => u.Id == usageId).Select(u => new { u.RaftId, u.LaneIncidentId, u.Quantity }).SingleAsync());
+        Assert.Equal((raft.RaftId, 3m), (saved.RaftId, saved.Quantity));
+        Assert.NotNull(saved.LaneIncidentId);
+    }
+
+    [Fact]
     public async Task A_repair_with_more_material_than_is_on_hand_is_refused_with_msg_input_01_and_saves_nothing()
     {
         var raft = await factory.SeededRaftAsync();
