@@ -653,6 +653,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("LaneIncidentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -688,6 +691,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("IssueId");
 
                     b.HasIndex("ItemId");
+
+                    b.HasIndex("LaneIncidentId");
 
                     b.HasIndex("RecordedByAccountId");
 
@@ -1274,41 +1279,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.LaneIncidentMaterial", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("IncidentId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("IssueId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ItemId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("MaterialUsageId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("Quantity")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("IncidentId");
-
-                    b.HasIndex("IssueId");
-
-                    b.HasIndex("ItemId");
-
-                    b.HasIndex("MaterialUsageId");
-
-                    b.ToTable("LaneIncidentMaterials");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Farming.Raft", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1385,86 +1355,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Raft_Geometry", "([LengthM] IS NULL OR [LengthM] BETWEEN 1 AND 500) AND ([WidthM] IS NULL OR [WidthM] BETWEEN 1 AND 200)");
                         });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("DocumentNumber")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<string>("DocumentType")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<DateOnly?>("EffectiveDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("EvidenceFileUrl")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<DateTimeOffset?>("ExpiredReminderSentAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateTimeOffset?>("ExpiringReminderSentAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateOnly?>("ExpiryDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("Holder")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("IssuingAuthority")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("LegalScope")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<Guid?>("ReplacesDocumentId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ZoneId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ExpiryDate");
-
-                    b.HasIndex("ReplacesDocumentId")
-                        .IsUnique()
-                        .HasFilter("[ReplacesDocumentId] IS NOT NULL");
-
-                    b.HasIndex("ZoneId");
-
-                    b.ToTable("ZoneComplianceDocuments");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLot", b =>
@@ -2496,66 +2386,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Cooperative_DaysBeforeAutoClose", "[DaysBeforeAutoClose] >= 1");
                         });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Identity.CooperativeCertification", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("CooperativeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset?>("ExpiredReminderSentAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateTimeOffset?>("ExpiringReminderSentAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateOnly?>("ExpiryDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("FileUrl")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<string>("Issuer")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("Number")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CooperativeId");
-
-                    b.ToTable("CooperativeCertifications");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.Employee", b =>
@@ -3651,7 +3481,7 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.JobTypeRate", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -3669,12 +3499,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EnteredByAccountId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("HourlyRate")
-                        .HasPrecision(18)
-                        .HasColumnType("decimal(18,0)");
-
                     b.Property<Guid>("JobTypeId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -3692,13 +3523,19 @@ namespace OMTS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EnteredByAccountId");
 
-                    b.HasIndex("JobTypeId", "EffectiveFrom")
+                    b.HasIndex("JobTypeId", "Kind", "EffectiveFrom")
                         .IsUnique();
 
-                    b.ToTable("PayRates", t =>
+                    b.ToTable("JobTypeRates", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PayRates_HourlyRate", "[HourlyRate] > 0");
+                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
                         });
+
+                    b.HasDiscriminator<string>("Kind").HasValue("JobTypeRate");
+
+                    b.UseTphMappingStrategy();
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.Payroll", b =>
@@ -4087,56 +3924,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_PlanOutsiderHire_People", "[People] BETWEEN 1 AND 500");
 
                             t.HasCheckConstraint("CK_PlanOutsiderHire_Rate", "[RatePerSession] >= 0");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("Amount")
-                        .HasPrecision(18)
-                        .HasColumnType("decimal(18,0)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("CreatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateOnly>("EffectiveFrom")
-                        .HasColumnType("date");
-
-                    b.Property<Guid>("EnteredByAccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("JobTypeId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<DateTimeOffset?>("UpdatedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("UpdatedBy")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("EnteredByAccountId");
-
-                    b.HasIndex("JobTypeId", "EffectiveFrom")
-                        .IsUnique();
-
-                    b.ToTable("ShiftRates", t =>
-                        {
-                            t.HasCheckConstraint("CK_ShiftRates_Amount", "[Amount] > 0");
                         });
                 });
 
@@ -4749,6 +4536,58 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasKey("Key");
 
                     b.ToTable("DocumentSequences");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Platform.LegalDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ExpiredReminderSentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ExpiringReminderSentAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OwnerType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiryDate");
+
+                    b.ToTable("LegalDocuments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LegalDocuments_Owner", "([OwnerType] = N'Cooperative' AND [CooperativeId] IS NOT NULL AND [ZoneId] IS NULL AND [Name] IS NOT NULL AND [DocumentType] IS NULL AND [Holder] IS NULL AND [LegalScope] IS NULL AND [EffectiveDate] IS NULL AND [ReplacesDocumentId] IS NULL) OR ([OwnerType] = N'Zone' AND [ZoneId] IS NOT NULL AND [CooperativeId] IS NULL AND [Name] IS NULL AND [Number] IS NOT NULL)");
+                        });
+
+                    b.HasDiscriminator<string>("OwnerType").HasValue("LegalDocument");
+
+                    b.UseTphMappingStrategy();
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Platform.Notification", b =>
@@ -9472,6 +9311,144 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.LegalDocument");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("Number");
+
+                    b.Property<string>("DocumentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly?>("EffectiveDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("EvidenceFileUrl")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("FileUrl");
+
+                    b.Property<string>("Holder")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("IssuingAuthority")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("Issuer");
+
+                    b.Property<string>("LegalScope")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("ReplacesDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ZoneId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasIndex("ReplacesDocumentId")
+                        .IsUnique()
+                        .HasFilter("[ReplacesDocumentId] IS NOT NULL");
+
+                    b.HasIndex("ZoneId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_LegalDocuments_Owner", "([OwnerType] = N'Cooperative' AND [CooperativeId] IS NOT NULL AND [ZoneId] IS NULL AND [Name] IS NOT NULL AND [DocumentType] IS NULL AND [Holder] IS NULL AND [LegalScope] IS NULL AND [EffectiveDate] IS NULL AND [ReplacesDocumentId] IS NULL) OR ([OwnerType] = N'Zone' AND [ZoneId] IS NOT NULL AND [CooperativeId] IS NULL AND [Name] IS NULL AND [Number] IS NOT NULL)");
+                        });
+
+                    b.HasDiscriminator().HasValue("Zone");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Identity.CooperativeCertification", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.LegalDocument");
+
+                    b.Property<Guid>("CooperativeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FileUrl")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("FileUrl");
+
+                    b.Property<string>("Issuer")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("Issuer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Number")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("Number");
+
+                    b.HasIndex("CooperativeId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_LegalDocuments_Owner", "([OwnerType] = N'Cooperative' AND [CooperativeId] IS NOT NULL AND [ZoneId] IS NULL AND [Name] IS NOT NULL AND [DocumentType] IS NULL AND [Holder] IS NULL AND [LegalScope] IS NULL AND [EffectiveDate] IS NULL AND [ReplacesDocumentId] IS NULL) OR ([OwnerType] = N'Zone' AND [ZoneId] IS NOT NULL AND [CooperativeId] IS NULL AND [Name] IS NULL AND [Number] IS NOT NULL)");
+                        });
+
+                    b.HasDiscriminator().HasValue("Cooperative");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Labor.JobTypeRate");
+
+                    b.Property<decimal>("HourlyRate")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasColumnName("Amount");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
+                        });
+
+                    b.HasDiscriminator().HasValue("Hour");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Labor.JobTypeRate");
+
+                    b.Property<decimal>("Amount")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasColumnName("Amount");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
+                        });
+
+                    b.HasDiscriminator().HasValue("Shift");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
                 {
                     b.HasBaseType("OMTS.Domain.Entities.Platform.Photo");
@@ -9901,6 +9878,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OMTS.Domain.Entities.Farming.LaneIncident", null)
+                        .WithMany("Materials")
+                        .HasForeignKey("LaneIncidentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Farming.Raft", "Raft")
                         .WithMany()
                         .HasForeignKey("RaftId")
@@ -10137,34 +10119,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Lane");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.LaneIncidentMaterial", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Farming.LaneIncident", "Incident")
-                        .WithMany("Materials")
-                        .HasForeignKey("IncidentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Purchasing.InputIssue", null)
-                        .WithMany()
-                        .HasForeignKey("IssueId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("OMTS.Domain.Entities.Purchasing.FarmingInputItem", null)
-                        .WithMany()
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Cultivation.MaterialUsage", null)
-                        .WithMany()
-                        .HasForeignKey("MaterialUsageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Incident");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Farming.Raft", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Platform.Status", "Status")
@@ -10180,24 +10134,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Status");
-
-                    b.Navigation("Zone");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", "ReplacesDocument")
-                        .WithMany()
-                        .HasForeignKey("ReplacesDocumentId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
-                        .WithMany("Licenses")
-                        .HasForeignKey("ZoneId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("ReplacesDocument");
 
                     b.Navigation("Zone");
                 });
@@ -10587,17 +10523,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("ReceivingCashAccount");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Identity.CooperativeCertification", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Cooperative", "Cooperative")
-                        .WithMany("Certifications")
-                        .HasForeignKey("CooperativeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Cooperative");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.Employee", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", "Account")
@@ -10911,21 +10836,13 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Status");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.JobTypeRate", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
                         .WithMany()
                         .HasForeignKey("EnteredByAccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
-                        .WithMany("Rates")
-                        .HasForeignKey("JobTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("JobType");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.Payroll", b =>
@@ -11045,23 +10962,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Plan");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
-                        .WithMany()
-                        .HasForeignKey("EnteredByAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
-                        .WithMany("ShiftRates")
-                        .HasForeignKey("JobTypeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("JobType");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.WagePayment", b =>
@@ -12484,6 +12384,57 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Invoice");
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", "ReplacesDocument")
+                        .WithMany()
+                        .HasForeignKey("ReplacesDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
+                        .WithMany("Licenses")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ReplacesDocument");
+
+                    b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Identity.CooperativeCertification", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Cooperative", "Cooperative")
+                        .WithMany("Certifications")
+                        .HasForeignKey("CooperativeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cooperative");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
+                        .WithMany("Rates")
+                        .HasForeignKey("JobTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("JobType");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Labor.JobType", "JobType")
+                        .WithMany("ShiftRates")
+                        .HasForeignKey("JobTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("JobType");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>

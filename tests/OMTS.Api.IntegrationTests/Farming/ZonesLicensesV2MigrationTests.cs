@@ -49,7 +49,7 @@ public class ZonesLicensesV2MigrationTests
         // The type is optional now.
         var untyped = Guid.NewGuid();
         await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO ZoneComplianceDocuments (Id, ZoneId, DocumentNumber, EffectiveDate, ExpiryDate, CreatedAt) VALUES ({untyped}, {zoneA.Id}, N'GP-3', '2025-01-01', '2027-01-01', SYSDATETIMEOFFSET())");
+            $"INSERT INTO LegalDocuments (Id, OwnerType, ZoneId, Number, EffectiveDate, ExpiryDate, CreatedAt) VALUES ({untyped}, N'Zone', {zoneA.Id}, N'GP-3', '2025-01-01', '2027-01-01', SYSDATETIMEOFFSET())");
 
         await migrator.MigrateAsync(MigrationBefore(db));
 
