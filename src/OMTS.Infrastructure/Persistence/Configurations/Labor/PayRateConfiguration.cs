@@ -4,14 +4,12 @@ using OMTS.Domain.Entities.Labor;
 
 namespace OMTS.Infrastructure.Persistence.Configurations.Labor;
 
+/// <summary>The hourly rates, in <c>JobTypeRates</c> next to the shift rates (<see cref="JobTypeRateConfiguration"/>).</summary>
 internal sealed class PayRateConfiguration : IEntityTypeConfiguration<PayRate>
 {
     public void Configure(EntityTypeBuilder<PayRate> builder)
     {
-        builder.Property(x => x.HourlyRate).HasPrecision(18, 0);
+        builder.Property(x => x.HourlyRate).HasColumnName("Amount").HasPrecision(18, 0);
         builder.HasOne(x => x.JobType).WithMany(j => j.Rates).HasForeignKey(x => x.JobTypeId);
-        builder.HasIndex(x => new { x.JobTypeId, x.EffectiveFrom }).IsUnique();
-        builder.ReferencesAccount(nameof(PayRate.EnteredByAccountId));
-        builder.ToTable(t => t.HasCheckConstraint("CK_PayRates_HourlyRate", "[HourlyRate] > 0"));
     }
 }
