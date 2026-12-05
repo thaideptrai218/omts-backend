@@ -20,6 +20,4 @@ public interface ILaneIncidentRepository
     void Add(LaneIncident incident);
 
     void AddPhoto(LaneIncidentPhoto photo);
-
-    void AddMaterial(LaneIncidentMaterial material);
 }

@@ -35,7 +35,6 @@ public sealed class OmtsDbContext(DbContextOptions<OmtsDbContext> options) : DbC
     public DbSet<Lane> Lanes => Set<Lane>();
     public DbSet<LaneIncident> LaneIncidents => Set<LaneIncident>();
     public DbSet<LaneIncidentPhoto> LaneIncidentPhotos => Set<LaneIncidentPhoto>();
-    public DbSet<LaneIncidentMaterial> LaneIncidentMaterials => Set<LaneIncidentMaterial>();
 
     // Seed, cultivation and water measurements
     public DbSet<FarmingInputItem> FarmingInputItems => Set<FarmingInputItem>();
