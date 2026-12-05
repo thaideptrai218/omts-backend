@@ -16,7 +16,7 @@ namespace OMTS.Application.Features.Cultivation.MaterialUsages;
 
 /// <summary>
 /// CYCLE-03.1 edit a usage record with a reason. Any Zone Manager of the raft's zone and the Cooperative Owner, not only who recorded it: BR-CYCLE-03 has no own-record rule. The
-/// raft must be In Use or Discontinued, in a zone In Use (GBR-01), and no closed cycle may lock the record (BR-CYCLE-04). The edit may move the record to another such raft, in a zone the caller also has access to.
+/// raft must be In Use or Discontinued, in a zone In Use (GBR-01), and no closed cycle may lock the record (BR-CYCLE-04). The edit may move the record to another such raft, in a zone the caller also has access to, unless the record was made by the repair of a lane.
 /// A record carries a version (NFR-09 excepts only logs and water measurements).
 /// </summary>
 public sealed class MaterialUsageEditService(
@@ -62,7 +62,8 @@ public sealed class MaterialUsageEditService(
         var item = !itemChanges ? usage.Item : request.ItemId is { } itemId ? await items.GetForEditAsync(itemId, cancellationToken) : null;
 
         var check = new FieldCheck();
-        check.Check(target is not null, MaterialUsageValues.RaftField);
+        // A record made by the repair of a lane stays on the raft of that lane: on another raft, the lane history would list a material the lane never got.
+        check.Check(target is not null && (usage.LaneIncidentId is null || target.Id == usage.RaftId), MaterialUsageValues.RaftField);
         MaterialUsageValues.CheckDate(check, request.UsageDate, timeProvider.Today());
         // The item stays as it is without a new check: only a new choice must be an item of the group In Use (GBR-01).
         check.Check(!itemChanges || MaterialUsageValues.IsMaterial(item), MaterialUsageValues.ItemField);

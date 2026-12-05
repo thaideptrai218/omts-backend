@@ -235,6 +235,9 @@ A CI run that is no longer the tip of `develop` (a newer push, or a re-run of an
   deploy, run it at a quiet hour, and to go back past it revert the migration first (`dotnet ef database update HarvestSheetWeighingClosing`, which copies the photos back) or restore the backup.
   The same holds for `OneLegalDocumentsTable` (the certifications of the cooperative and the zone licenses in one table, `LegalDocuments`): an older image fails on the cooperative profile, the zone licenses and the daily expiry reminders.
   To go back past it run `dotnet ef database update OnePhotosTable` first (it copies the certifications back) or restore the backup.
+  The same holds for `LaneIncidentMaterialsIntoUsages`: an older image fails on the lane history and on recording a repair, because
+  `LaneIncidentMaterials` is gone. To go back past it, first run `dotnet ef database update <the migration listed just before it>`
+  (`dotnet ef migrations list`), which writes the repair materials back, or restore the backup.
 - **Configuration:** edit `deploy/staging/compose.yml` here, through a pull request. Each deploy overwrites the copy on
   the server. Secrets stay in the server's `.env` (never in the repository); the API listens on `127.0.0.1:8080` only,
   behind nginx.

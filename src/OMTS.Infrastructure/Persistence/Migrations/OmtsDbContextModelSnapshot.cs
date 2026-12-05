@@ -653,6 +653,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("LaneIncidentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -688,6 +691,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.HasIndex("IssueId");
 
                     b.HasIndex("ItemId");
+
+                    b.HasIndex("LaneIncidentId");
 
                     b.HasIndex("RecordedByAccountId");
 
@@ -1302,41 +1307,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_LaneIncident_Reason", "LEN([Reason]) > 0");
                         });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.LaneIncidentMaterial", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("IncidentId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("IssueId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ItemId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("MaterialUsageId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("Quantity")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("IncidentId");
-
-                    b.HasIndex("IssueId");
-
-                    b.HasIndex("ItemId");
-
-                    b.HasIndex("MaterialUsageId");
-
-                    b.ToTable("LaneIncidentMaterials");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Farming.Raft", b =>
@@ -9870,6 +9840,11 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("OMTS.Domain.Entities.Farming.LaneIncident", null)
+                        .WithMany("Materials")
+                        .HasForeignKey("LaneIncidentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OMTS.Domain.Entities.Farming.Raft", "Raft")
                         .WithMany()
                         .HasForeignKey("RaftId")
@@ -10142,34 +10117,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Lane");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.LaneIncidentMaterial", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Farming.LaneIncident", "Incident")
-                        .WithMany("Materials")
-                        .HasForeignKey("IncidentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Purchasing.InputIssue", null)
-                        .WithMany()
-                        .HasForeignKey("IssueId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("OMTS.Domain.Entities.Purchasing.FarmingInputItem", null)
-                        .WithMany()
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Cultivation.MaterialUsage", null)
-                        .WithMany()
-                        .HasForeignKey("MaterialUsageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Incident");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Farming.Raft", b =>
