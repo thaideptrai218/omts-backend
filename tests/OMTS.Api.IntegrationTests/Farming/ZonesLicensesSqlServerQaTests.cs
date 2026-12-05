@@ -280,7 +280,7 @@ public class ZonesLicensesSqlServerQaTests
 
     // Creation stamps never change through the context, so the recorded time is set directly.
     private static Task RecordedAtAsync(FarmingSqlServerHost host, Guid licenseId, DateTimeOffset recorded) => host.QueryAsync(db =>
-        db.Database.ExecuteSqlAsync($"UPDATE ZoneComplianceDocuments SET CreatedAt = {recorded} WHERE Id = {licenseId}"));
+        db.Database.ExecuteSqlAsync($"UPDATE LegalDocuments SET CreatedAt = {recorded} WHERE Id = {licenseId}"));
 
     private static async Task<string> NextCodeAsync(HttpClient owner) =>
         (await (await owner.GetAsync("/api/zones/next-code")).ReadAsync(HttpStatusCode.OK)).Text("code");
