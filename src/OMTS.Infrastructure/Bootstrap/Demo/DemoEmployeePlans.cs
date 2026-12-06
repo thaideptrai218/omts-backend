@@ -11,7 +11,7 @@ internal enum DemoLoginKind
     /// <summary>Temporary password that never expires in the demo: must change it at first login.</summary>
     MustChangePassword,
 
-    /// <summary>Phone not verified yet: the phone verification step comes first.</summary>
+    /// <summary>Phone not verified yet: goes straight in too since 06/12/2026 (no phone step on sign-in); verifying it stays optional.</summary>
     PhoneUnverified,
 
     /// <summary>

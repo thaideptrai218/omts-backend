@@ -13,7 +13,6 @@ public sealed class AccountAccess(
     Guid accountId,
     SubjectType subjectType,
     bool mustChangePassword,
-    bool phoneVerified,
     IReadOnlyList<ZoneGrant> grants)
 {
     public Guid AccountId { get; } = accountId;
@@ -25,9 +24,6 @@ public sealed class AccountAccess(
 
     /// <summary>Temporary password still in use: only ACCOUNT-04 is open (ACCOUNT-02.2).</summary>
     public bool RequiresPasswordChange { get; } = mustChangePassword;
-
-    /// <summary>Every account needs a verified phone number before other functions (BR-ACCOUNT-03, MSG-ACCOUNT-04).</summary>
-    public bool RequiresPhoneVerification { get; } = !phoneVerified;
 
     public bool Allows(string function, PermissionAction action, PermissionScope scope, Guid? zoneId)
     {

@@ -104,11 +104,10 @@ internal static class DemoOnSharedServerKit
 
         var unverified = await LoginAsync("nhanvien.chuaxacthuc");
         Assert.Equal(HttpStatusCode.OK, unverified.Status);
-        Assert.True(unverified.Body.GetProperty("phoneVerificationRequired").GetBoolean());
+        // No phone step since 06/12/2026: the unverified phone works at once; verifying it is optional and needs a code this server cannot send.
+        Assert.False(unverified.Body.GetProperty("phoneVerificationRequired").GetBoolean());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", unverified.Body.GetProperty("accessToken").GetString());
-        var gated = await client.GetAsync("/api/me/permissions");
-        Assert.Equal(HttpStatusCode.Forbidden, gated.StatusCode);
-        Assert.Equal("MSG-ACCOUNT-04", (await gated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/me/permissions")).StatusCode);
         var codeRequest = await client.PostAsJsonAsync("/api/me/phone-verification", new { });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, codeRequest.StatusCode);
         Assert.Equal("MSG-ACCOUNT-13", (await codeRequest.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());

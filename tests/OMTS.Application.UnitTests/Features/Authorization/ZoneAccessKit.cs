@@ -18,10 +18,10 @@ internal static class ZoneAccessKit
         return new ZoneAccessGuard(new Fakes.FakeCurrentUser(access.AccountId), permissions);
     }
 
-    public static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
+    public static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, []);
 
     /// <summary>A staff caller who may view <paramref name="function"/> in the zones given and in no other.</summary>
     public static AccountAccess Viewer(string function, params Guid[] zones) => new(
-        Guid.NewGuid(), SubjectType.Staff, false, true,
+        Guid.NewGuid(), SubjectType.Staff, false,
         zones.Select(z => new ZoneGrant(z, Guid.NewGuid(), "CUSTOM", "Viewer", [GrantedPermission.Of(function, [PermissionAction.View])])).ToList());
 }

@@ -25,7 +25,7 @@ public class StaffAccountTests(AuthApiFactory factory) : IClassFixture<AuthApiFa
 
         Assert.Equal(10, temporaryPassword.Length);
         Assert.True(tokens.GetProperty("mustChangePassword").GetBoolean());
-        Assert.True(tokens.GetProperty("phoneVerificationRequired").GetBoolean());
+        Assert.False(tokens.GetProperty("phoneVerificationRequired").GetBoolean()); // no phone step since 06/12/2026
         var audit = await factory.QueryAsync(db => db.AuditEvents.Where(e => e.RecordCode == username).ToListAsync());
         Assert.Contains(audit, e => e.Action == "Account.Created");
         Assert.All(audit, e => Assert.DoesNotContain(temporaryPassword, (e.Before ?? "") + (e.After ?? "")));

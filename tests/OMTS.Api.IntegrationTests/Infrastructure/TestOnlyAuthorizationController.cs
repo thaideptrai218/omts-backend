@@ -27,9 +27,4 @@ public sealed class TestOnlyAuthorizationController : ControllerBase
     [Authorize]
     [AllowWhenPasswordChangeRequired]
     public IActionResult ChangePassword() => Ok();
-
-    [HttpPost("verify-phone")]
-    [Authorize]
-    [AllowWhenPhoneUnverified]
-    public IActionResult VerifyPhone() => Ok();
 }

@@ -49,7 +49,7 @@ public sealed class PermissionService(
             access.SubjectType.ToString(),
             access.IsCooperativeOwner,
             access.RequiresPasswordChange,
-            access.RequiresPhoneVerification,
+            RequiresPhoneVerification: false,
             access.DescribeFunctions(),
             grantViews);
     }
@@ -64,6 +64,6 @@ public sealed class PermissionService(
 
         // Each Effective pair carries the permissions of its fixed role (FixedRoles).
         var zoneGrants = await grants.GetEffectiveGrantsAsync(accountId, cancellationToken);
-        return new AccountAccess(accountId, account.SubjectType, account.MustChangePassword, account.PhoneVerifiedAt is not null, zoneGrants);
+        return new AccountAccess(accountId, account.SubjectType, account.MustChangePassword, zoneGrants);
     }
 }

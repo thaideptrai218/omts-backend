@@ -13,9 +13,9 @@ using OMTS.Application.Features.Verification.Dtos;
 namespace OMTS.Api.Controllers;
 
 /// <summary>
-/// The caller's password (ACCOUNT-04), the phone verification after login (ACCOUNT-02.1) and the Zalo link of the Mini
-/// App. Reachable while a temporary password must be changed; while the phone is unverified, only the phone
-/// verification is (MSG-ACCOUNT-04).
+/// The caller's password (ACCOUNT-04), the optional phone verification (ACCOUNT-02.1: no longer asked on sign-in since
+/// 06/12/2026; a verified number is still what password recovery and mandatory SMS use) and the Zalo link of the Mini App.
+/// Reachable while a temporary password must be changed.
 /// </summary>
 [ApiController]
 [Route("api/me")]
@@ -34,14 +34,12 @@ public sealed class MeSecurityController(
         (await passwords.ChangeAsync(currentUser.AccountId!.Value, currentUser.SessionId, request, HttpContext.ClientInfo(), cancellationToken)).ToActionResult(Ok);
 
     [HttpPost("phone-verification")]
-    [AllowWhenPhoneUnverified]
     [EnableRateLimiting(RateLimitingExtensions.CodeRequests)]
     [ProducesResponseType<VerificationStarted>(StatusCodes.Status201Created)]
     public async Task<IActionResult> StartPhoneVerification(StartPhoneVerificationRequest request, CancellationToken cancellationToken) =>
         (await phones.StartAsync(currentUser.AccountId!.Value, request, cancellationToken)).ToActionResult(v => StatusCode(StatusCodes.Status201Created, v));
 
     [HttpPost("phone-verification/confirm")]
-    [AllowWhenPhoneUnverified]
     [ProducesResponseType<ContactConfirmed>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ConfirmPhoneVerification(ConfirmContactRequest request, CancellationToken cancellationToken) =>
         (await phones.ConfirmAsync(currentUser.AccountId!.Value, request, cancellationToken)).ToActionResult(Ok);

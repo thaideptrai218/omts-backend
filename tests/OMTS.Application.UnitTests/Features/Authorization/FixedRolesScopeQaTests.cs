@@ -201,7 +201,7 @@ public class FixedRolesScopeQaTests
     public void A_zone_manager_edits_work_assignments_and_attendance_in_its_own_zone_only_and_the_owner_anywhere()
     {
         var manager = Staff(Pair(ZoneA, FixedRoles.ZoneManager));
-        var owner = new AccountAccess(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
+        var owner = new AccountAccess(Guid.NewGuid(), SubjectType.CooperativeOwner, false, []);
 
         foreach (var function in new[] { WorkAssignments, Attendance })
         {
@@ -245,6 +245,6 @@ public class FixedRolesScopeQaTests
 
     private static ZoneGrant Pair(Guid? zoneId, FixedRole role) => new(zoneId, Guid.NewGuid(), role.Code, role.Name, role.GrantedPermissions);
 
-    private static AccountAccess Staff(params ZoneGrant[] grants) => new(Guid.NewGuid(), SubjectType.Staff, false, true, grants);
+    private static AccountAccess Staff(params ZoneGrant[] grants) => new(Guid.NewGuid(), SubjectType.Staff, false, grants);
 }
 

@@ -111,8 +111,9 @@ public class PurchaseRequestAccessTests(AuthApiFactory factory) : IClassFixture<
         }
     }
 
+    // No phone step since 06/12/2026: a trader without a verified number is not stopped by it (MSG-ACCOUNT-04 is never answered).
     [Fact]
-    public async Task A_trader_without_a_verified_number_is_stopped_first()
+    public async Task A_trader_without_a_verified_number_is_not_stopped_by_a_phone_step()
     {
         var (_, _, request) = await RequestAsync();
         var unverified = await factory.AddAccountAsync(NewCode(), Password, SubjectType.Trader, a => { a.PhoneNumber = null; a.PhoneVerifiedAt = null; });
@@ -120,7 +121,7 @@ public class PurchaseRequestAccessTests(AuthApiFactory factory) : IClassFixture<
 
         foreach (var call in TraderRoutes(client, request))
         {
-            await (await call).ProblemAsync(HttpStatusCode.Forbidden, "MSG-ACCOUNT-04");
+            Assert.DoesNotContain("MSG-ACCOUNT-04", await (await call).Content.ReadAsStringAsync());
         }
     }
 

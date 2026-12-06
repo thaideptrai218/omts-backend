@@ -101,7 +101,6 @@ public sealed class AuthController(AuthService authService, ZaloLinkService zalo
     [HttpPost("logout")]
     [Authorize]
     [AllowWhenPasswordChangeRequired]
-    [AllowWhenPhoneUnverified]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {

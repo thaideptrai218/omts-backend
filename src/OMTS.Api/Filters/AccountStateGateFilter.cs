@@ -8,9 +8,10 @@ using OMTS.Application.Features.Authorization;
 namespace OMTS.Api.Filters;
 
 /// <summary>
-/// Global gate for authenticated requests, in the order of ACCOUNT-02: first a verified phone number (step 5,
-/// MSG-ACCOUNT-04, for every account), then the change of a temporary password (step 6). Only endpoints marked with the
-/// attribute of the current step stay reachable meanwhile. Runs before <see cref="RequirePermissionAttribute"/>.
+/// Global gate for authenticated requests: while a temporary password is in use (ACCOUNT-02 step 6), only endpoints marked
+/// <see cref="AllowWhenPasswordChangeRequiredAttribute"/> stay reachable. Signing in no longer asks for a verified phone number
+/// (owner decision of 06/12/2026: the Mini App identifies people by their Zalo link, the web needs none). Runs before
+/// <see cref="RequirePermissionAttribute"/>.
 /// </summary>
 public sealed class AccountStateGateFilter(ICurrentUser currentUser, PermissionService permissionService) : IAsyncAuthorizationFilter
 {
@@ -30,14 +31,7 @@ public sealed class AccountStateGateFilter(ICurrentUser currentUser, PermissionS
             return;
         }
 
-        if (access.RequiresPhoneVerification)
-        {
-            if (!metadata.OfType<AllowWhenPhoneUnverifiedAttribute>().Any())
-            {
-                context.Result = ProblemResults.Create(StatusCodes.Status403Forbidden, UserMessages.PhoneVerificationRequired);
-            }
-        }
-        else if (access.RequiresPasswordChange && !metadata.OfType<AllowWhenPasswordChangeRequiredAttribute>().Any())
+        if (access.RequiresPasswordChange && !metadata.OfType<AllowWhenPasswordChangeRequiredAttribute>().Any())
         {
             context.Result = ProblemResults.Create(StatusCodes.Status403Forbidden, UserMessages.PasswordChangeRequired);
         }

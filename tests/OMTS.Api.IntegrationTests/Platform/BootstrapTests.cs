@@ -84,7 +84,7 @@ public class BootstrapTests
 
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.True(tokens.GetProperty("mustChangePassword").GetBoolean());
-        Assert.True(tokens.GetProperty("phoneVerificationRequired").GetBoolean());
+        Assert.False(tokens.GetProperty("phoneVerificationRequired").GetBoolean()); // no phone step since 06/12/2026
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
 
         // Once the phone is verified (ACCOUNT-02.1) and the password changed (ACCOUNT-04), the Owner holds every catalog

@@ -29,9 +29,9 @@ public sealed class LotTraceBuilderTests
     }
 
     private static AccountAccess Staff(FixedRole role, Guid? zone) =>
-        new(Guid.NewGuid(), SubjectType.Staff, false, true, [new ZoneGrant(zone, Guid.NewGuid(), role.Code, role.Name, role.GrantedPermissions)]);
+        new(Guid.NewGuid(), SubjectType.Staff, false, [new ZoneGrant(zone, Guid.NewGuid(), role.Code, role.Name, role.GrantedPermissions)]);
 
-    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
+    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, []);
 
     /// <summary>A lot of lanes 1 to 3 of raft KV01-B01; lane 2 was hung twice, lane 3 never.</summary>
     private static (HarvestLot Lot, List<SeedingRecord> Sessions) Scenario(int secondReceiptStatus = StatusIds.PurchaseReceipt.Completed)

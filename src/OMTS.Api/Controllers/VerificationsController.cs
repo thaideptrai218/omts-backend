@@ -23,7 +23,6 @@ public sealed class VerificationsController(VerificationService verification, IC
 {
     [HttpPost("{id:guid}/resend")]
     [AllowWhenPasswordChangeRequired]
-    [AllowWhenPhoneUnverified]
     [ProducesResponseType<VerificationStarted>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Resend(Guid id, CancellationToken cancellationToken) =>
         (await verification.ResendAsync(id, currentUser.AccountId, cancellationToken)).ToActionResult(Ok);
@@ -31,7 +30,6 @@ public sealed class VerificationsController(VerificationService verification, IC
     /// <summary>A correct code returns a single-use verification token (10 minutes) for the next step.</summary>
     [HttpPost("{id:guid}/verify")]
     [AllowWhenPasswordChangeRequired]
-    [AllowWhenPhoneUnverified]
     [ProducesResponseType<VerificationTokenIssued>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Verify(Guid id, VerifyCodeRequest request, CancellationToken cancellationToken) =>
         (await verification.VerifyAsync(id, request.Code, currentUser.AccountId, cancellationToken)).ToActionResult(Ok);

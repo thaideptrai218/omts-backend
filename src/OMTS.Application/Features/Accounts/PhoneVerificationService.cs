@@ -14,8 +14,9 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.Accounts;
 
 /// <summary>
-/// ACCOUNT-02.1: every account needs a verified phone number before other functions (BR-ACCOUNT-03, MSG-ACCOUNT-04).
-/// A trader enters a number; staff and the Cooperative Owner confirm the number on the account or enter another one.
+/// ACCOUNT-02.1: verifying the phone number of the account. No longer asked on sign-in (owner decision of 06/12/2026); a verified
+/// number is what password recovery by SMS and the mandatory SMS use. A trader enters a number; staff and the Cooperative Owner
+/// confirm the number on the account or enter another one.
 /// </summary>
 public sealed class PhoneVerificationService(
     IAccountRepository accounts,

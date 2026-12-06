@@ -21,9 +21,7 @@ public sealed class MeProfileController(
 {
     private Guid AccountId => currentUser.AccountId!.Value;
 
-    /// <summary>Open before the phone is verified, so staff can see the number the Owner entered.</summary>
     [HttpGet("profile")]
-    [AllowWhenPhoneUnverified]
     [ProducesResponseType<ProfileView>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetProfile(CancellationToken cancellationToken) =>
         (await profiles.GetAsync(AccountId, cancellationToken)).ToActionResult(Ok);

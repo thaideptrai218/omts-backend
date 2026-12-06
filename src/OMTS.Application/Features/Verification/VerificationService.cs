@@ -5,14 +5,16 @@ using OMTS.Application.Common.Interfaces.Messaging;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Models;
 using OMTS.Application.Common.Results;
+using Microsoft.Extensions.Options;
 using OMTS.Application.Features.Verification.Dtos;
+using OMTS.Application.Features.WorkDayPlans;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Verification;
 
 /// <summary>
-/// ACS-06 – verify contact information: one-time 6-digit codes by SMS or email, shared by recovery,
+/// ACS-06 – verify contact information: one-time 6-digit codes to a phone (Zalo ZNS when its OTP template is set, else SMS) or by email, shared by recovery,
 /// password change, profile changes and phone verification after login. Codes and tokens are
 /// stored hashed and never returned, logged or audited. It never creates accounts or grants permissions.
 /// </summary>
@@ -21,6 +23,8 @@ public sealed class VerificationService(
     VerificationThrottle throttle,
     IVerificationCodeHasher codeHasher,
     ISmsSender smsSender,
+    IZnsSender znsSender,
+    IOptions<VerificationCodeZnsOptions> znsOptions,
     IEmailSender emailSender,
     IUnitOfWork unitOfWork,
     VerificationStartGate startGate,
@@ -268,10 +272,28 @@ public sealed class VerificationService(
     private static bool MayUse(VerificationCode request, Guid? callerAccountId) =>
         request.Purpose == VerificationPurpose.AccountRecovery || (request.Purpose != VerificationPurpose.Registration && request.AccountId == callerAccountId);
 
-    private Task<DeliveryResult> SendAsync(VerificationChannel channel, string target, string code, CancellationToken cancellationToken) =>
-        channel == VerificationChannel.Sms
-            ? smsSender.SendAsync(target, VerificationTexts.Sms(code), cancellationToken)
-            : emailSender.SendAsync(target, VerificationTexts.EmailSubject, VerificationTexts.EmailHtml(code), VerificationTexts.EmailText(code), cancellationToken: cancellationToken);
+    private async Task<DeliveryResult> SendAsync(VerificationChannel channel, string target, string code, CancellationToken cancellationToken)
+    {
+        if (channel != VerificationChannel.Sms)
+        {
+            return await emailSender.SendAsync(target, VerificationTexts.EmailSubject, VerificationTexts.EmailHtml(code), VerificationTexts.EmailText(code), cancellationToken: cancellationToken);
+        }
+
+        // A phone code goes through the ZNS OTP template when one is set (it reaches the Zalo of that number); SMS stays the fallback when
+        // no template is set or Zalo did not take the message (no Zalo on the number, OA not ready).
+        var settings = znsOptions.Value;
+        if (settings.VerificationCodeTemplateId is { Length: > 0 } template && WorkInvitationZns.ZnsPhone(target) is { } phone)
+        {
+            var data = new Dictionary<string, string> { [settings.VerificationCodeParameter.Trim()] = code };
+            var zalo = await znsSender.SendAsync(new ZnsMessage(phone, template.Trim(), data, $"verification-{Guid.NewGuid():N}"), cancellationToken);
+            if (zalo.Succeeded)
+            {
+                return zalo;
+            }
+        }
+
+        return await smsSender.SendAsync(target, VerificationTexts.Sms(code), cancellationToken);
+    }
 
     /// <summary>The replaced requests stop working; a parallel change of one of them is re-applied on its newest version.</summary>
     private async Task CancelAsync(IReadOnlyList<VerificationCode> replaced, DateTimeOffset now, CancellationToken cancellationToken)

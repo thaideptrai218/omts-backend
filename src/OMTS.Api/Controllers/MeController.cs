@@ -14,13 +14,12 @@ namespace OMTS.Api.Controllers;
 public sealed class MeController(ICurrentUser currentUser, PermissionService permissionService) : ControllerBase
 {
     /// <summary>
-    /// Identity of the caller, read from the access token, and the onboarding steps the account still owes
-    /// (<c>phoneVerificationRequired</c>, <c>mustChangePassword</c>), taken from the same access state as the account gate.
-    /// Reachable while either step is pending.
+    /// Identity of the caller, read from the access token, and the onboarding step the account still owes
+    /// (<c>mustChangePassword</c>), taken from the same access state as the account gate. Reachable while it is pending.
+    /// <c>phoneVerificationRequired</c> is always false since 06/12/2026 (no phone verification on sign-in) and kept for older clients.
     /// </summary>
     [HttpGet]
     [AllowWhenPasswordChangeRequired]
-    [AllowWhenPhoneUnverified]
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
         var access = await permissionService.GetAccessAsync(currentUser.AccountId!.Value, cancellationToken);
@@ -36,7 +35,7 @@ public sealed class MeController(ICurrentUser currentUser, PermissionService per
             username = User.Identity?.Name,
             subjectType = User.FindFirst(OmtsClaimTypes.SubjectType)?.Value,
             mustChangePassword = access.RequiresPasswordChange,
-            phoneVerificationRequired = access.RequiresPhoneVerification,
+            phoneVerificationRequired = false,
         });
     }
 

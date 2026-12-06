@@ -108,10 +108,10 @@ public sealed class WorkDayPlanOutsiderServiceTests
         }
     }
 
-    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
+    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, []);
 
     private static AccountAccess Manager(Guid zoneId) => new(
-        Guid.NewGuid(), SubjectType.Staff, false, true,
+        Guid.NewGuid(), SubjectType.Staff, false,
         [new ZoneGrant(zoneId, Guid.NewGuid(), FixedRoles.ZoneManager.Code, FixedRoles.ZoneManager.Name, FixedRoles.ZoneManager.GrantedPermissions)]);
 
     [Fact]

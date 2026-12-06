@@ -18,46 +18,31 @@ using static OMTS.Api.IntegrationTests.Infrastructure.AcsTestKit;
 namespace OMTS.Api.IntegrationTests.Accounts;
 
 /// <summary>
-/// Independent QA of the account rules (OMTS-216): the phone gate, the forced change, staff without a pair and a Locked account.
+/// Independent QA of the account rules (OMTS-216): the forced change (the phone gate was dropped on 06/12/2026), staff without a pair and a Locked account.
 /// A test whose comment starts with QA-n is skipped: finding n of reports/qa-261104-account-rules.md waits for the answer of the PM.
 /// </summary>
 public partial class AccountRulesQaTestsForcedChange(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
     private static readonly string Pw = NewPassword();
 
-    private static readonly string[] OpenInThePhoneStep =
-    [
-        "GET api/me", "GET api/me/profile", "POST api/auth/logout", "POST api/me/phone-verification", "POST api/me/phone-verification/confirm",
-    ];
-
-    private static readonly string[] OpenInTheSecondStep =
+    private static readonly string[] OpenInThePasswordStep =
     [
         "DELETE api/me/zalo-link", // Like logout, unlinking ends the current session; the endpoint sweep must not call it.
         "GET api/me", "POST api/auth/logout", "POST api/me/password", "POST api/me/phone-verification", "POST api/me/phone-verification/confirm",
     ];
 
-    // Fine: every endpoint that needs a login answers 403 in the phone step, for an Owner, a staff member and a trader.
+    // Fine: every other endpoint answers 403 in the password step, whether or not the phone is verified (owner decision of 06/12/2026:
+    // there is no phone step any more, MSG-ACCOUNT-04 is never answered).
     [Theory]
     [InlineData(SubjectType.CooperativeOwner, true)]
     [InlineData(SubjectType.CooperativeOwner, false)]
     [InlineData(SubjectType.Staff, true)]
-    [InlineData(SubjectType.Trader, false)]
-    public async Task In_the_phone_step_every_endpoint_answers_msg_account_04(SubjectType subjectType, bool temporaryPassword)
+    [InlineData(SubjectType.Staff, false)]
+    public async Task In_the_password_step_every_other_endpoint_answers_password_change_required(SubjectType subjectType, bool phoneVerified)
     {
-        var client = await LoginAsync(subjectType, temporaryPassword, phoneVerified: false);
+        var client = await LoginAsync(subjectType, temporaryPassword: true, phoneVerified);
 
-        Assert.Empty(await SweepAsync(client, OpenInThePhoneStep, "MSG-ACCOUNT-04"));
-    }
-
-    // Fine: every other endpoint answers 403 in the password step.
-    [Theory]
-    [InlineData(SubjectType.CooperativeOwner)]
-    [InlineData(SubjectType.Staff)]
-    public async Task In_the_password_step_every_other_endpoint_answers_password_change_required(SubjectType subjectType)
-    {
-        var client = await LoginAsync(subjectType, temporaryPassword: true, phoneVerified: true);
-
-        Assert.Empty(await SweepAsync(client, OpenInTheSecondStep, "PASSWORD_CHANGE_REQUIRED"));
+        Assert.Empty(await SweepAsync(client, OpenInThePasswordStep, "PASSWORD_CHANGE_REQUIRED"));
     }
 
     // ACCOUNT-04 POST-1, ACCOUNT-04.0.E2: the temporary password no longer works after the forced change, so it cannot be the new
@@ -90,19 +75,6 @@ public partial class AccountRulesQaTestsForcedChange(AuthApiFactory factory) : I
         Assert.Equal(HttpStatusCode.Forbidden, changed.StatusCode);
         Assert.Equal("MSG-ACCOUNT-08", await changed.ErrorCodeAsync());
         Assert.Equal(staff.PasswordHash, (await factory.QueryAsync(db => db.Accounts.AsNoTracking().SingleAsync(a => a.Id == staff.Id))).PasswordHash);
-    }
-
-    // QA-L6 (ACCOUNT-02.1 step 2: the number entered by the Owner is shown partly hidden; no other function is offered): in the
-    // phone step GET api/me/profile gives the whole number, the email and the zone-role pairs to whoever has the temporary password.
-    [Fact(Skip = "QA-L6, open question for the PM: does the phone step answer the full profile (client list) or only the partly hidden number (SRS)?")]
-    public async Task The_profile_in_the_phone_step_shows_the_number_partly_hidden()
-    {
-        var staff = await AddAsync(SubjectType.Staff, temporaryPassword: true, phoneVerified: false);
-        var client = await factory.LoginAsync(staff.Username, Pw);
-
-        var profile = await client.GetFromJsonAsync<JsonElement>("/api/me/profile");
-
-        Assert.NotEqual(staff.PhoneNumber, profile.GetProperty("phoneNumber").GetString());
     }
 
     // LABOR-01, MSG-ACCOUNT-23: the temporary password of an employee account comes with the code the client fills in, also
@@ -242,7 +214,14 @@ public partial class AccountRulesQaTestsForcedChange(AuthApiFactory factory) : I
         return wrong;
     }
 
-    private static string Url(string template) => RouteParameter().Replace(template, match => match.Value.Contains(":int") || match.Value.Contains(":long") ? "1" : Guid.NewGuid().ToString());
+    // A device key has the exact shape of 43 base64url characters (the route refuses anything else with 404); its constraint holds braces, so it
+    // is filled in before the other parameters.
+    private static string Url(string template) => RouteParameter().Replace(
+        DeviceKeyParameter().Replace(template, new string('A', 43)),
+        match => match.Value.Contains(":int") || match.Value.Contains(":long") ? "1" : Guid.NewGuid().ToString());
+
+    [GeneratedRegex(@"\{deviceKey:.*\)\}")]
+    private static partial Regex DeviceKeyParameter();
 
     [GeneratedRegex(@"\{[^}]+\}")]
     private static partial Regex RouteParameter();

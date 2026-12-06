@@ -75,7 +75,7 @@ Every account below uses the password `Demo@1234`. It exists only in this local 
 | `thuonglai1` | Trader (Active) | – | Normal login |
 | `thuonglai2` | Trader (Locked) | – | Refused: the account is locked |
 | `nhanvien.doimk` | Zone Manager | DEMO-01 | Logged in with `mustChangePassword = true` (change it first) |
-| `nhanvien.chuaxacthuc` | Zone Manager | DEMO-02 | Logged in with `phoneVerificationRequired = true` (verify the phone first) |
+| `nhanvien.chuaxacthuc` | Zone Manager | DEMO-02 | Normal login with an unverified phone (verifying it is optional since 06/12/2026) |
 | `nhanvien.hethan` | Zone Manager | DEMO-01, pair revoked | Refused: no Effective zone–role pair (MSG-ACCOUNT-07) |
 | `nhanvien1` | Employee, no zone–role pair | – | Normal login to the employee's own area (purchase shifts, own work); the demo marks a made-up Zalo link, which such an employee needs to log in |
 | `nhanvien2` | Employee, no zone–role pair | – | As `nhanvien1` |
@@ -90,8 +90,9 @@ sent stays in memory until the API restarts. Read it in the dev inbox, also list
 
 `docker compose logs -f api` shows each fake message's id and masked recipient, never the code.
 
-For example, `nhanvien.chuaxacthuc` (phone `0900000015`) logs in with `phoneVerificationRequired = true`, and its
-business calls answer MSG-ACCOUNT-04 until the phone is verified. Logging in sends no code; with that login's access token:
+Signing in no longer asks for a verified phone (owner decision of 06/12/2026); a verified phone is still what password recovery
+by SMS uses. For example, `nhanvien.chuaxacthuc` (phone `0900000015`) logs in and works with an unverified phone. To verify it,
+with that login's access token:
 1. `POST /api/me/phone-verification` with `{}` sends the code.
 2. `GET /api/dev/sms?phoneNumber=0900000015` shows it.
 3. `POST /api/verifications/{id}/verify` with `{ "code": "…" }` returns a verification token.

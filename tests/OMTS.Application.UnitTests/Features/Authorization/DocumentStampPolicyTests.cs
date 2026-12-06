@@ -30,11 +30,11 @@ public sealed class DocumentStampPolicyTests
     private static DocumentStampPolicy PolicyOf(AccountAccess access) => new(ZoneAccessKit.Guard(access), new FixedTimeProvider(Now));
 
     private static AccountAccess Accountant() => new(
-        Guid.NewGuid(), SubjectType.Staff, false, true,
+        Guid.NewGuid(), SubjectType.Staff, false,
         [new ZoneGrant(Guid.NewGuid(), Guid.NewGuid(), FixedRoles.AccountantCode, FixedRoles.Accountant.Name, FixedRoles.Accountant.GrantedPermissions)]);
 
     private static AccountAccess ZoneManager() => new(
-        Guid.NewGuid(), SubjectType.Staff, false, true,
+        Guid.NewGuid(), SubjectType.Staff, false,
         [new ZoneGrant(Guid.NewGuid(), Guid.NewGuid(), FixedRoles.ZoneManagerCode, FixedRoles.ZoneManager.Name, FixedRoles.ZoneManager.GrantedPermissions)]);
 
     private static SavePurchaseReceiptRequest Receipt() => new(Guid.NewGuid(), new DateOnly(2026, 11, 1), null, null, ReceivedAt: Chosen, ReceivedById: Other);
