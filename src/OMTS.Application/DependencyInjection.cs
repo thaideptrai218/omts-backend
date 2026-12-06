@@ -144,7 +144,6 @@ public static class DependencyInjection
         services.AddScoped<PhoneVerificationService>();
         services.AddScoped<ProfileService>();
         services.AddScoped<NotificationPreferenceService>();
-        services.AddScoped<PushDeviceService>();
 
         // ACS – Owner's management of staff accounts, zone access and roles
         services.AddScoped<AccessGrantService>();

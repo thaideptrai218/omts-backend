@@ -2563,49 +2563,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.ToTable("LoginSessions");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Identity.PushDevice", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("AccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("LastSeenAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid?>("LoginSessionId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<bool>("PermissionGranted")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Platform")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<DateTimeOffset>("RegisteredAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("Token")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AccountId");
-
-                    b.HasIndex("LoginSessionId");
-
-                    b.HasIndex("Token")
-                        .IsUnique();
-
-                    b.ToTable("PushDevices");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.Role", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10560,24 +10517,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Account");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Identity.PushDevice", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Account", "Account")
-                        .WithMany()
-                        .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Identity.LoginSession", "LoginSession")
-                        .WithMany()
-                        .HasForeignKey("LoginSessionId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("Account");
-
-                    b.Navigation("LoginSession");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.VerificationCode", b =>
