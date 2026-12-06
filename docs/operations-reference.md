@@ -244,6 +244,9 @@ A CI run that is no longer the tip of `develop` (a newer push, or a re-run of an
   first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which writes the crews back, or restore the backup.
   The same holds for `OneCategoriesTable`: an older image fails on the product and supply item groups, because `ProductCategories` and `InputItemGroups` are gone. To go back
   past it, first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which copies the item groups back, or restore the backup.
+  The same holds for `OneHarvestCagesTable`, and worse: an older image fails on the trader's weighing because `HarvestLotTraderCages` is gone, cannot save a cage (no `Side`),
+  and reads the trader's cages as the cooperative's, so the kg of the sheets and lots it shows are wrong. To go back past it,
+  first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which copies the trader's cages back, or restore the backup.
 - **Configuration:** edit `deploy/staging/compose.yml` here, through a pull request. Each deploy overwrites the copy on
   the server. Secrets stay in the server's `.env` (never in the repository); the API listens on `127.0.0.1:8080` only,
   behind nginx.

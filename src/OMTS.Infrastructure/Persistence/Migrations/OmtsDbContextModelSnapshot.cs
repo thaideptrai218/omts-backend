@@ -1503,60 +1503,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCage", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("ClientOperationId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("Kg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<Guid>("LotId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("Number")
-                        .HasColumnType("int");
-
-                    b.Property<Guid?>("ProductId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("SheetId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("WeighedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid>("WeighedByAccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ClientOperationId")
-                        .IsUnique()
-                        .HasFilter("[ClientOperationId] IS NOT NULL");
-
-                    b.HasIndex("LotId");
-
-                    b.HasIndex("ProductId");
-
-                    b.HasIndex("WeighedByAccountId");
-
-                    b.HasIndex("SheetId", "Number")
-                        .IsUnique();
-
-                    b.ToTable("HarvestLotCages", t =>
-                        {
-                            t.HasCheckConstraint("CK_HarvestLotCage_Kg", "[Kg] > 0");
-
-                            t.HasCheckConstraint("CK_HarvestLotCage_Number", "[Number] >= 1");
-                        });
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCageDispute", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1698,55 +1644,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_HarvestLotProductLine_Kg", "[Kg] > 0");
 
                             t.HasCheckConstraint("CK_HarvestLotProductLine_WeighedKg", "[WeighedKg] IS NULL OR [WeighedKg] > 0");
-                        });
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotTraderCage", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid?>("ClientOperationId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("Kg")
-                        .HasPrecision(18, 3)
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<Guid>("LotId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("Number")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("SheetId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("WeighedAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid>("WeighedByAccountId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ClientOperationId")
-                        .IsUnique()
-                        .HasFilter("[ClientOperationId] IS NOT NULL");
-
-                    b.HasIndex("LotId");
-
-                    b.HasIndex("WeighedByAccountId");
-
-                    b.HasIndex("SheetId", "Number")
-                        .IsUnique();
-
-                    b.ToTable("HarvestLotTraderCages", t =>
-                        {
-                            t.HasCheckConstraint("CK_HarvestLotTraderCage_Kg", "[Kg] > 0");
-
-                            t.HasCheckConstraint("CK_HarvestLotTraderCage_Number", "[Number] >= 1");
                         });
                 });
 
@@ -2006,6 +1903,68 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_HarvestPlanLine_ExpectedCageCount", "[ExpectedCageCount] IS NULL OR [ExpectedCageCount] > 0");
                         });
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.WeighedCage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ClientOperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Kg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<Guid>("LotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SheetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Side")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<DateTimeOffset>("WeighedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("WeighedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClientOperationId")
+                        .IsUnique()
+                        .HasFilter("[ClientOperationId] IS NOT NULL");
+
+                    b.HasIndex("LotId");
+
+                    b.HasIndex("WeighedByAccountId");
+
+                    b.HasIndex("SheetId", "Side", "Number")
+                        .IsUnique();
+
+                    b.ToTable("HarvestLotCages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HarvestLotCages_Kg", "[Kg] > 0");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_Number", "[Number] >= 1");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_Side", "[Side] IN (N'Cooperative', N'Trader')");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_TraderProduct", "[Side] = N'Cooperative' OR [ProductId] IS NULL");
+                        });
+
+                    b.HasDiscriminator<string>("Side").HasValue("WeighedCage");
+
+                    b.UseTphMappingStrategy();
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.AccessGrant", b =>
@@ -9276,6 +9235,115 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCage", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Harvest.WeighedCage");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_HarvestLotCages_Kg", "[Kg] > 0");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_Number", "[Number] >= 1");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_Side", "[Side] IN (N'Cooperative', N'Trader')");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_TraderProduct", "[Side] = N'Cooperative' OR [ProductId] IS NULL");
+                        });
+
+                    b.HasDiscriminator().HasValue("Cooperative");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotTraderCage", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Harvest.WeighedCage");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_HarvestLotCages_Kg", "[Kg] > 0");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_Number", "[Number] >= 1");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_Side", "[Side] IN (N'Cooperative', N'Trader')");
+
+                            t.HasCheckConstraint("CK_HarvestLotCages_TraderProduct", "[Side] = N'Cooperative' OR [ProductId] IS NULL");
+                        });
+
+                    b.HasDiscriminator().HasValue("Trader");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Labor.JobTypeRate");
+
+                    b.Property<decimal>("HourlyRate")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasColumnName("Amount");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
+                        });
+
+                    b.HasDiscriminator().HasValue("Hour");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Labor.JobTypeRate");
+
+                    b.Property<decimal>("Amount")
+                        .ValueGeneratedOnUpdateSometimes()
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)")
+                        .HasColumnName("Amount");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
+
+                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
+                        });
+
+                    b.HasDiscriminator().HasValue("Shift");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemCategory", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Category");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_Kind", "[Kind] IN (N'Product', N'InputItem')");
+                        });
+
+                    b.HasDiscriminator().HasValue("InputItem");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductCategory", b =>
+                {
+                    b.HasBaseType("OMTS.Domain.Entities.Platform.Category");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable(t =>
+                        {
+                            t.HasCheckConstraint("CK_Categories_Kind", "[Kind] IN (N'Product', N'InputItem')");
+                        });
+
+                    b.HasDiscriminator().HasValue("Product");
+                });
+
             modelBuilder.Entity("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", b =>
                 {
                     b.HasBaseType("OMTS.Domain.Entities.Platform.LegalDocument");
@@ -9372,74 +9440,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         });
 
                     b.HasDiscriminator().HasValue("Cooperative");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
-                {
-                    b.HasBaseType("OMTS.Domain.Entities.Labor.JobTypeRate");
-
-                    b.Property<decimal>("HourlyRate")
-                        .ValueGeneratedOnUpdateSometimes()
-                        .HasPrecision(18)
-                        .HasColumnType("decimal(18,0)")
-                        .HasColumnName("Amount");
-
-                    b.ToTable(t =>
-                        {
-                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
-
-                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
-                        });
-
-                    b.HasDiscriminator().HasValue("Hour");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Labor.ShiftRate", b =>
-                {
-                    b.HasBaseType("OMTS.Domain.Entities.Labor.JobTypeRate");
-
-                    b.Property<decimal>("Amount")
-                        .ValueGeneratedOnUpdateSometimes()
-                        .HasPrecision(18)
-                        .HasColumnType("decimal(18,0)")
-                        .HasColumnName("Amount");
-
-                    b.ToTable(t =>
-                        {
-                            t.HasCheckConstraint("CK_JobTypeRates_Amount", "[Amount] IS NOT NULL AND [Amount] > 0");
-
-                            t.HasCheckConstraint("CK_JobTypeRates_Kind", "[Kind] IN (N'Hour', N'Shift')");
-                        });
-
-                    b.HasDiscriminator().HasValue("Shift");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Purchasing.InputItemCategory", b =>
-                {
-                    b.HasBaseType("OMTS.Domain.Entities.Platform.Category");
-
-                    b.HasIndex("ParentId");
-
-                    b.ToTable(t =>
-                        {
-                            t.HasCheckConstraint("CK_Categories_Kind", "[Kind] IN (N'Product', N'InputItem')");
-                        });
-
-                    b.HasDiscriminator().HasValue("InputItem");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Sales.ProductCategory", b =>
-                {
-                    b.HasBaseType("OMTS.Domain.Entities.Platform.Category");
-
-                    b.HasIndex("ParentId");
-
-                    b.ToTable(t =>
-                        {
-                            t.HasCheckConstraint("CK_Categories_Kind", "[Kind] IN (N'Product', N'InputItem')");
-                        });
-
-                    b.HasDiscriminator().HasValue("Product");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
@@ -10181,38 +10181,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Status");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCage", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
-                        .WithMany()
-                        .HasForeignKey("LotId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Sales.Product", "Product")
-                        .WithMany()
-                        .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", "Sheet")
-                        .WithMany("Cages")
-                        .HasForeignKey("SheetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
-                        .WithMany()
-                        .HasForeignKey("WeighedByAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Lot");
-
-                    b.Navigation("Product");
-
-                    b.Navigation("Sheet");
-                });
-
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCageDispute", b =>
                 {
                     b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
@@ -10279,31 +10247,6 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Lot");
 
                     b.Navigation("Product");
-                });
-
-            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotTraderCage", b =>
-                {
-                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
-                        .WithMany()
-                        .HasForeignKey("LotId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", "Sheet")
-                        .WithMany("TraderCages")
-                        .HasForeignKey("SheetId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
-                        .WithMany()
-                        .HasForeignKey("WeighedByAccountId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Lot");
-
-                    b.Navigation("Sheet");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", b =>
@@ -10419,6 +10362,23 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Plan");
 
                     b.Navigation("Raft");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.WeighedCage", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLot", "Lot")
+                        .WithMany()
+                        .HasForeignKey("LotId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OMTS.Domain.Entities.Identity.Account", null)
+                        .WithMany()
+                        .HasForeignKey("WeighedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Lot");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Identity.AccessGrant", b =>
@@ -12359,33 +12319,33 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Navigation("Payment");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", b =>
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotCage", b =>
                 {
-                    b.HasOne("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", "ReplacesDocument")
+                    b.HasOne("OMTS.Domain.Entities.Sales.Product", "Product")
                         .WithMany()
-                        .HasForeignKey("ReplacesDocumentId")
+                        .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
-                        .WithMany("Licenses")
-                        .HasForeignKey("ZoneId")
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", "Sheet")
+                        .WithMany("Cages")
+                        .HasForeignKey("SheetId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("ReplacesDocument");
+                    b.Navigation("Product");
 
-                    b.Navigation("Zone");
+                    b.Navigation("Sheet");
                 });
 
-            modelBuilder.Entity("OMTS.Domain.Entities.Identity.CooperativeCertification", b =>
+            modelBuilder.Entity("OMTS.Domain.Entities.Harvest.HarvestLotTraderCage", b =>
                 {
-                    b.HasOne("OMTS.Domain.Entities.Identity.Cooperative", "Cooperative")
-                        .WithMany("Certifications")
-                        .HasForeignKey("CooperativeId")
+                    b.HasOne("OMTS.Domain.Entities.Harvest.HarvestLotWeighingSheet", "Sheet")
+                        .WithMany("TraderCages")
+                        .HasForeignKey("SheetId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Cooperative");
+                    b.Navigation("Sheet");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Labor.PayRate", b =>
@@ -12428,6 +12388,35 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Farming.ZoneComplianceDocument", "ReplacesDocument")
+                        .WithMany()
+                        .HasForeignKey("ReplacesDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("OMTS.Domain.Entities.Farming.FarmingZone", "Zone")
+                        .WithMany("Licenses")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ReplacesDocument");
+
+                    b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("OMTS.Domain.Entities.Identity.CooperativeCertification", b =>
+                {
+                    b.HasOne("OMTS.Domain.Entities.Identity.Cooperative", "Cooperative")
+                        .WithMany("Certifications")
+                        .HasForeignKey("CooperativeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cooperative");
                 });
 
             modelBuilder.Entity("OMTS.Domain.Entities.Cultivation.CultivationLogPhoto", b =>
