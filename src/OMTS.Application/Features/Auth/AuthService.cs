@@ -21,7 +21,6 @@ public sealed class AuthService(
     IAccessGrantRepository grants,
     IEmployeeRepository employees,
     IOptions<OMTS.Application.Features.Testing.Options.TestRoleOptions> testRoles,
-    IPushDeviceRepository pushDevices,
     IUnitOfWork unitOfWork,
     IPasswordHasher passwordHasher,
     ITokenService tokenService,
@@ -255,14 +254,6 @@ public sealed class AuthService(
         var refreshToken = tokenService.CreateRefreshToken(session.Id);
         session.RefreshTokenHash = tokenService.HashRefreshToken(refreshToken);
         sessions.Add(session);
-        if (replacesSessionId is { } replaced)
-        {
-            foreach (var device in await pushDevices.ListForSessionAsync(replaced, cancellationToken))
-            {
-                device.LoginSessionId = session.Id;
-            }
-        }
-
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         // The caller checked the status before this save. A lock that committed meanwhile revoked only the sessions it

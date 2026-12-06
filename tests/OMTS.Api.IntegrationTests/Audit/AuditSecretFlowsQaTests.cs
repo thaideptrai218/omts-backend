@@ -17,10 +17,10 @@ namespace OMTS.Api.IntegrationTests.Audit;
 public class AuditSecretFlowsQaTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
     [Fact]
-    public async Task Contact_changes_password_change_and_device_moves_write_and_show_no_secret()
+    public async Task Contact_changes_and_password_change_write_and_show_no_secret()
     {
         await factory.EnsureCooperativeAsync();
-        var (ownerAccount, owner) = await factory.OwnerAsync();
+        var (_, owner) = await factory.OwnerAsync();
         var secrets = new List<string>();
 
         var (phone, phonePassword) = (NewPhone(), NewPassword());
@@ -50,11 +50,6 @@ public class AuditSecretFlowsQaTests(AuthApiFactory factory) : IClassFixture<Aut
         var phoneToken = await VerifyAsync(trader, phoneChange, Keep(secrets, factory.LastSmsCode(newPhone)));
         await ReadAsync(await trader.PostAsJsonAsync("/api/me/contact-changes/confirm", new { verificationToken = Keep(secrets, phoneToken) }));
 
-        // The device logs in with the Owner account: its push token moves (PushDevice.Moved).
-        var pushToken = Keep(secrets, $"ExponentPushToken[{NewCode()}{NewCode()}]");
-        await ReadAsync(await trader.PostAsJsonAsync("/api/me/devices", new { token = pushToken, platform = "android", permissionGranted = true }), HttpStatusCode.NoContent, HttpStatusCode.OK);
-        await ReadAsync(await owner.PostAsJsonAsync("/api/me/devices", new { token = pushToken, platform = "android", permissionGranted = true }), HttpStatusCode.NoContent, HttpStatusCode.OK);
-
         Guid[] accounts = [traderId, secondTraderId];
         string[] targets = [phone, secondPhone, email, newPhone];
         secrets.AddRange(await factory.QueryAsync(db => db.Accounts.Where(a => accounts.Contains(a.Id)).Select(a => a.PasswordHash).ToListAsync()));
@@ -63,13 +58,12 @@ public class AuditSecretFlowsQaTests(AuthApiFactory factory) : IClassFixture<Aut
         secrets.AddRange(await factory.QueryAsync(db => db.LoginSessions.Where(s => accounts.Contains(s.AccountId)).Select(s => s.RefreshTokenHash).ToListAsync()));
         Assert.All(secrets, s => Assert.False(string.IsNullOrEmpty(s)));
 
-        var deviceId = await factory.QueryAsync(db => db.PushDevices.Where(d => d.Token == pushToken).Select(d => d.Id).SingleAsync());
-        Guid?[] records = [traderId, secondTraderId, deviceId];
+        Guid?[] records = [traderId, secondTraderId];
         Guid?[] actors = [traderId, secondTraderId];
         var stored = await factory.QueryAsync(db => db.AuditEvents
             .Where(e => records.Contains(e.RecordId) || actors.Contains(e.ActorAccountId)).ToListAsync());
         Assert.Superset(
-            new HashSet<string> { "Account.ContactChanged", "Account.PasswordChanged", "PushDevice.Moved" },
+            new HashSet<string> { "Account.ContactChanged", "Account.PasswordChanged" },
             stored.Select(e => e.Action).ToHashSet());
         Assert.Equal(2, stored.Count(e => e.Action == "Account.ContactChanged"));
         foreach (var e in stored)
@@ -78,7 +72,7 @@ public class AuditSecretFlowsQaTests(AuthApiFactory factory) : IClassFixture<Aut
         }
 
         var answers = new List<string> { await owner.GetStringAsync("/api/audit-events/facets") };
-        foreach (var query in new[] { $"actorAccountId={traderId}", $"actorAccountId={secondTraderId}", $"actorAccountId={ownerAccount.Id}&action=PushDevice.Moved" })
+        foreach (var query in new[] { $"actorAccountId={traderId}", $"actorAccountId={secondTraderId}" })
         {
             var list = await owner.GetStringAsync($"/api/audit-events?{query}");
             answers.Add(list);
@@ -89,7 +83,7 @@ public class AuditSecretFlowsQaTests(AuthApiFactory factory) : IClassFixture<Aut
             }
         }
 
-        Assert.True(answers.Count > 10, $"Only {answers.Count} answers read.");
+        Assert.True(answers.Count > 6, $"Only {answers.Count} answers read.");
         Assert.All(answers, a => AssertNoSecret(secrets, a));
     }
 

@@ -100,7 +100,6 @@ public static class DependencyInjection
         services.AddScoped<ICooperativeOwnerQuery, CooperativeOwnerQuery>();
         services.AddScoped<ICooperativeRepository, CooperativeRepository>();
         services.AddScoped<ILandingRepository, LandingRepository>();
-        services.AddScoped<IPushDeviceRepository, PushDeviceRepository>();
         services.AddScoped<IEmployeeRepository, EmployeeRepository>();
         services.AddScoped<ISalesProductRepository, SalesProductRepository>();
         services.AddScoped<IEmployeeWorkRecords, EmployeeWorkRecords>();

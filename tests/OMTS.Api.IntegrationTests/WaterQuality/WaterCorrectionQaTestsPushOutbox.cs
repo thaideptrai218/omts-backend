@@ -120,7 +120,7 @@ public class WaterCorrectionQaTestsPushOutbox
             return new Scoped(database, api, api.Services.CreateScope(), seeded.Zone, seeded.Raft.Code, account);
         }
 
-        public PushMessage Push(string body) => new(account.Id, "QA", "QA", body, null, null, []);
+        public PushMessage Push(string body) => new(account.Id, "QA", "QA", body, null, null);
 
         public IReadOnlyList<string> Inbox() =>
             api.Services.GetRequiredService<FakePushSender>().Inbox.List(account.Id.ToString()).Select(m => m.Text.Split(": ", 2)[1]).Order(StringComparer.Ordinal).ToList();
