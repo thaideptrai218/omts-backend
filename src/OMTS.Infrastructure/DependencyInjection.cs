@@ -544,6 +544,7 @@ public static class DependencyInjection
         // ZNS (the message that rings an invited employee's phone): Graph sends through the Official Account when Zalo:Zns:AccessToken is set, Fake only logs, otherwise nothing is sent.
         services.AddOptions<ZnsOptions>().Bind(configuration.GetSection(ZnsOptions.SectionName));
         services.AddOptions<OMTS.Application.Features.WorkDayPlans.WorkInvitationZnsOptions>().Bind(configuration.GetSection(OMTS.Application.Features.WorkDayPlans.WorkInvitationZnsOptions.SectionName));
+        services.AddOptions<OMTS.Application.Features.Verification.VerificationCodeZnsOptions>().Bind(configuration.GetSection(OMTS.Application.Features.Verification.VerificationCodeZnsOptions.SectionName));
         services.AddHttpClient<GraphZnsSender>((provider, http) =>
         {
             var zns = provider.GetRequiredService<IOptions<ZnsOptions>>().Value;

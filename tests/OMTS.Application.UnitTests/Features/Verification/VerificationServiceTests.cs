@@ -27,6 +27,8 @@ public partial class VerificationServiceTests
         new VerificationThrottle(_codes, Options.Create(new VerificationLimitOptions()), NullLogger<VerificationThrottle>.Instance),
         new Sha256Hasher(),
         _sms,
+        new NoZns(),
+        Options.Create(new VerificationCodeZnsOptions()),
         new NoEmail(),
         new NoSave(),
         new VerificationStartGate(),
@@ -396,6 +398,12 @@ public partial class VerificationServiceTests
 
         [GeneratedRegex(@"\d{6}")]
         private static partial Regex SixDigits();
+    }
+
+    /// <summary>No OTP template is set in these tests, so ZNS is never asked; codes go by SMS.</summary>
+    private sealed class NoZns : IZnsSender
+    {
+        public Task<DeliveryResult> SendAsync(ZnsMessage message, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class NoEmail : IEmailSender
