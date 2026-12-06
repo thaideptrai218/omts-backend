@@ -312,7 +312,7 @@ public class DemoDataSeedTests
 
         var unverified = await LoginAsync("nhanvien.chuaxacthuc");
         Assert.Equal(HttpStatusCode.OK, unverified.Status);
-        Assert.True(unverified.Body.GetProperty("phoneVerificationRequired").GetBoolean());
+        Assert.False(unverified.Body.GetProperty("phoneVerificationRequired").GetBoolean()); // no phone step since 06/12/2026
 
         // Locked trader, and staff whose only pair is revoked: refused with MSG-ACCOUNT-07 after the password is proven. The
         // message does not say why, so the data shows each account is refused for its own reason.

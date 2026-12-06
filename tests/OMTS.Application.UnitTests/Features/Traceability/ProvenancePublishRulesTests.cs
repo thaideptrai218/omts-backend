@@ -15,10 +15,10 @@ public sealed class ProvenancePublishRulesTests
 
     private static LotLaneSeedLot Row(int lane, string? seedLot = "PN000001-1", bool completed = true) => new(Lot, lane, seedLot, completed);
 
-    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
+    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, []);
 
     private static AccountAccess Staff(FixedRole role, Guid? zone) =>
-        new(Guid.NewGuid(), SubjectType.Staff, false, true, [new ZoneGrant(zone, Guid.NewGuid(), role.Code, role.Name, role.GrantedPermissions)]);
+        new(Guid.NewGuid(), SubjectType.Staff, false, [new ZoneGrant(zone, Guid.NewGuid(), role.Code, role.Name, role.GrantedPermissions)]);
 
     private static HarvestLot InState(HarvestLotOriginState state) => state switch
     {

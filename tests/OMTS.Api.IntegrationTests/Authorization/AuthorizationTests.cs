@@ -157,21 +157,18 @@ public class AuthorizationTests(AuthApiFactory factory) : IClassFixture<AuthApiF
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
     }
 
-    // BR-34, MSG67: traders and staff without a verified phone only reach phone verification.
+    // Owner decision of 06/12/2026: signing in on the web no longer asks for a verified phone number (MSG-ACCOUNT-04 is gone);
+    // the Mini App identifies people by their Zalo link.
     [Fact]
-    public async Task Unverified_phone_gate_allows_only_phone_verification()
+    public async Task An_unverified_phone_no_longer_blocks_the_account()
     {
         var zone = await factory.AddZoneAsync(NewCode());
-        var (client, account, _) = await StaffSetupAsync(zone, a => a.PhoneVerifiedAt = null);
+        var (client, _, _) = await StaffSetupAsync(zone, a => a.PhoneVerifiedAt = null);
 
-        var blocked = await client.GetAsync($"/test-only/zones/{zone.Id}/water-measurements");
-        Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
-        Assert.Equal("MSG-ACCOUNT-04", await ErrorCodeAsync(blocked));
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/test-only/verify-phone", null)).StatusCode);
-
-        // Verifying the number lifts the gate right away (UC08 saves the account).
-        await factory.UpdateAsync<Account>(account.Id, a => a.PhoneVerifiedAt = DateTimeOffset.UtcNow);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/test-only/zones/{zone.Id}/water-measurements")).StatusCode);
+        var me = await client.GetFromJsonAsync<JsonElement>("/api/me");
+        Assert.False(me.GetProperty("phoneVerificationRequired").GetBoolean());
+        Assert.False((await client.GetFromJsonAsync<JsonElement>("/api/me/permissions")).GetProperty("requiresPhoneVerification").GetBoolean());
     }
 
     [Fact]

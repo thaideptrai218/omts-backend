@@ -67,10 +67,10 @@ public class AccountRulesTests(AuthApiFactory factory) : IClassFixture<AuthApiFa
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new { identifier = email, password = Password })).StatusCode);
     }
 
-    // BR-ACCOUNT-03, ACCOUNT-02.1: the Owner verifies the phone number like every account. The login says so, every other
-    // function answers MSG-ACCOUNT-04, and the number on the account can be confirmed without entering it.
+    // Owner decision of 06/12/2026 (replaces BR-ACCOUNT-03): signing in asks for no verified phone. The Owner with an unverified number
+    // works at once, and can still confirm the number on the account later (it is what password recovery by SMS uses).
     [Fact]
-    public async Task The_owner_verifies_the_phone_number_before_any_other_function()
+    public async Task The_owner_works_with_an_unverified_phone_and_may_still_verify_it()
     {
         var phone = NewPhone();
         var ownerAccount = await factory.AddAccountAsync(NewCode(), Password, configure: a => { a.PhoneNumber = phone; a.PhoneVerifiedAt = null; });
@@ -78,23 +78,21 @@ public class AccountRulesTests(AuthApiFactory factory) : IClassFixture<AuthApiFa
         var tokens = await LoginTokensAsync(client, ownerAccount.Username);
         client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.GetProperty("accessToken").GetString());
 
-        Assert.True(tokens.GetProperty("phoneVerificationRequired").GetBoolean());
-        Assert.Equal("MSG-ACCOUNT-04", await (await client.GetAsync("/api/accounts")).ErrorCodeAsync());
-        Assert.True((await client.GetFromJsonAsync<JsonElement>("/api/me")).ValueKind == JsonValueKind.Object);
+        Assert.False(tokens.GetProperty("phoneVerificationRequired").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/accounts")).StatusCode);
 
         var id = await VerificationIdAsync(await client.PostAsJsonAsync("/api/me/phone-verification", new { }));
         var token = await VerifyAsync(client, id, factory.LastSmsCode(phone));
         var confirmed = await client.PostAsJsonAsync("/api/me/phone-verification/confirm", new { verificationToken = token });
 
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/accounts")).StatusCode);
-        Assert.False((await LoginTokensAsync(factory.CreateClient(), ownerAccount.Username)).GetProperty("phoneVerificationRequired").GetBoolean());
+        Assert.NotNull(await factory.QueryAsync(db => db.Accounts.Where(a => a.Id == ownerAccount.Id).Select(a => a.PhoneVerifiedAt).SingleAsync()));
     }
 
-    // ACCOUNT-02 steps 5 and 6: the phone number first, then the temporary password. While the phone is unverified the
-    // password change itself answers MSG-ACCOUNT-04; the profile stays open, to show the number entered by the Owner.
+    // ACCOUNT-02 step 6 only (no phone step since 06/12/2026): a staff account made by the Owner logs in with its temporary password and
+    // must change it first, without verifying its phone.
     [Fact]
-    public async Task The_phone_step_comes_before_the_temporary_password()
+    public async Task A_new_staff_account_changes_its_temporary_password_without_a_phone_step()
     {
         var ownerClient = await factory.LoginAsync((await factory.AddAccountAsync(NewCode(), Password)).Username);
         var zone = await factory.AddZoneAsync(NewCode());
@@ -107,14 +105,7 @@ public class AccountRulesTests(AuthApiFactory factory) : IClassFixture<AuthApiFa
         client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.GetProperty("accessToken").GetString());
 
         Assert.True(tokens.GetProperty("mustChangePassword").GetBoolean());
-        Assert.True(tokens.GetProperty("phoneVerificationRequired").GetBoolean());
-        Assert.Equal("MSG-ACCOUNT-04", await (await client.GetAsync("/api/me/permissions")).ErrorCodeAsync());
-        Assert.Equal("MSG-ACCOUNT-04", await (await client.PostAsJsonAsync("/api/me/password", new { newPassword = NewAccountPassword, passwordConfirmation = NewAccountPassword })).ErrorCodeAsync());
-        Assert.Equal(phone, (await client.GetFromJsonAsync<JsonElement>("/api/me/profile")).GetProperty("phoneNumber").GetString());
-
-        var id = await VerificationIdAsync(await client.PostAsJsonAsync("/api/me/phone-verification", new { }));
-        var token = await VerifyAsync(client, id, factory.LastSmsCode(phone));
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/me/phone-verification/confirm", new { verificationToken = token })).StatusCode);
+        Assert.False(tokens.GetProperty("phoneVerificationRequired").GetBoolean());
 
         Assert.Equal("PASSWORD_CHANGE_REQUIRED", await (await client.GetAsync("/api/me/permissions")).ErrorCodeAsync());
         var changed = await client.PostAsJsonAsync("/api/me/password", new { newPassword = NewAccountPassword, passwordConfirmation = NewAccountPassword });

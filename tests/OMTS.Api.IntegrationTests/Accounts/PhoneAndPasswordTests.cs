@@ -29,8 +29,8 @@ public class PhoneAndPasswordTests(AuthApiFactory factory) : IClassFixture<AuthA
         await factory.UseDbAsync(db => { db.Customers.Add(own); db.Customers.AddRange(offline); });
         var client = await factory.LoginAsync(trader.Username);
 
-        // Every other function stays closed until the phone is verified (MSG67).
-        Assert.Equal("MSG-ACCOUNT-04", await (await client.GetAsync("/api/me/permissions")).ErrorCodeAsync());
+        // No phone step since 06/12/2026: the account works before its phone is verified.
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/me/permissions")).StatusCode);
 
         var id = await VerificationIdAsync(await client.PostAsJsonAsync("/api/me/phone-verification", new { phoneNumber = phone }));
         var token = await VerifyAsync(client, id, factory.LastSmsCode(phone));

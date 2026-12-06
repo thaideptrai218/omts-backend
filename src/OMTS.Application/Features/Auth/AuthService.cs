@@ -407,8 +407,8 @@ public sealed class AuthService(
             account.DisplayName,
             account.SubjectType,
             account.MustChangePassword,
-            // Every account must verify a phone number before other functions (BR-ACCOUNT-03, ACCOUNT-02.1).
-            PhoneVerificationRequired: account.PhoneVerifiedAt is null,
+            // Signing in no longer asks for a verified phone number (owner decision of 06/12/2026); kept false for older clients.
+            PhoneVerificationRequired: false,
             RefreshTokenRotated: refreshTokenRotated);
     }
 }

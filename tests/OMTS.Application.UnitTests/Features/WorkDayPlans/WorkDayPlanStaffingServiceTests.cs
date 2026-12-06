@@ -214,17 +214,17 @@ public sealed partial class WorkDayPlanStaffingServiceTests
         public void Enqueue(ZnsMessage message) => queued.Add(message);
     }
 
-    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
+    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, []);
 
     /// <summary>A staff account with no right on work: the account of an employee profile, answering its own invitations.</summary>
     private static AccountAccess Worker(Employee employee)
     {
         employee.AccountId ??= Guid.NewGuid();
-        return new(employee.AccountId.Value, SubjectType.Staff, false, true, []);
+        return new(employee.AccountId.Value, SubjectType.Staff, false, []);
     }
 
     private static AccountAccess Manager(Guid zoneId) => new(
-        Guid.NewGuid(), SubjectType.Staff, false, true,
+        Guid.NewGuid(), SubjectType.Staff, false,
         [new ZoneGrant(zoneId, Guid.NewGuid(), FixedRoles.ZoneManager.Code, FixedRoles.ZoneManager.Name, FixedRoles.ZoneManager.GrantedPermissions)]);
 
     private sealed record Services(WorkDayPlanStaffingService Staffing, WorkDayPlanHarvestLink Link, WorkDayPlanExpiryService Expiry);

@@ -439,7 +439,7 @@ public sealed class WorkDayPlanGatesTests
     // ---- Reading by the Accountant ----
 
     private static AccountAccess Staff(FixedRole role) => new(
-        Guid.NewGuid(), SubjectType.Staff, false, true, [new ZoneGrant(null, Guid.NewGuid(), role.Code, role.Name, role.GrantedPermissions)]);
+        Guid.NewGuid(), SubjectType.Staff, false, [new ZoneGrant(null, Guid.NewGuid(), role.Code, role.Name, role.GrantedPermissions)]);
 
     [Fact]
     public void The_accountant_reads_plans_but_neither_staffs_edits_nor_cancels_them()
@@ -461,7 +461,7 @@ public sealed class WorkDayPlanGatesTests
     {
         var plan = Plan(WorkDayPlanKind.Seeding, WorkDayPlanStatus.Ready);
         var manager = new AccountAccess(
-            Guid.NewGuid(), SubjectType.Staff, false, true, [new ZoneGrant(Zone.Id, Guid.NewGuid(), FixedRoles.ZoneManager.Code, FixedRoles.ZoneManager.Name, FixedRoles.ZoneManager.GrantedPermissions)]);
+            Guid.NewGuid(), SubjectType.Staff, false, [new ZoneGrant(Zone.Id, Guid.NewGuid(), FixedRoles.ZoneManager.Code, FixedRoles.ZoneManager.Name, FixedRoles.ZoneManager.GrantedPermissions)]);
         var employee = Staff(FixedRoles.Employee);
 
         Assert.True(WorkDayPlanAccess.MayRead(manager) && WorkDayPlanAccess.MayStaff(manager, plan));

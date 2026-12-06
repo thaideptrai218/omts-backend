@@ -54,21 +54,17 @@ public class MessageCodeQaTests(AuthApiFactory factory) : IClassFixture<AuthApiF
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
     }
 
-    // AccountStateGateFilter: MSG-ACCOUNT-04 (MSG67 before) with the SRS text; PASSWORD_CHANGE_REQUIRED is technical and kept.
+    // AccountStateGateFilter: PASSWORD_CHANGE_REQUIRED is technical and kept, without a legacy code. MSG-ACCOUNT-04 (the phone step) is no
+    // longer answered since 06/12/2026: an account without a verified phone reads its permissions.
     [Fact]
-    public async Task Account_state_gate_answers_msg_account_04_with_legacy_code_and_the_kept_technical_code_without()
+    public async Task Account_state_gate_answers_the_kept_technical_code_and_no_longer_msg_account_04()
     {
         var trader = await factory.AddAccountAsync(NewCode(), Password, SubjectType.Trader, a => { a.PhoneNumber = null; a.PhoneVerifiedAt = null; });
         var temporary = await factory.AddAccountAsync(NewCode(), Password, configure: a => { a.MustChangePassword = true; a.TemporaryPasswordIssuedAt = DateTimeOffset.UtcNow; });
 
-        var phone = await (await (await factory.LoginAsync(trader.Username)).GetAsync("/api/me/permissions"))
-            .SrsProblemAsync(HttpStatusCode.Forbidden, "MSG-ACCOUNT-04", "MSG67");
+        Assert.Equal(HttpStatusCode.OK, (await (await factory.LoginAsync(trader.Username)).GetAsync("/api/me/permissions")).StatusCode);
         await (await (await factory.LoginAsync(temporary.Username)).GetAsync("/api/me/permissions"))
             .SrsProblemAsync(HttpStatusCode.Forbidden, "PASSWORD_CHANGE_REQUIRED", null);
-
-        Assert.Equal(
-            "Your account needs a verified phone number before you can use OMTS. Please enter or confirm your phone number, then enter the verification code sent to it by SMS.",
-            phone.Detail());
     }
 
     // The per-IP limiter writes its own body: the kept TOO_MANY_REQUESTS code, never a legacyCode.

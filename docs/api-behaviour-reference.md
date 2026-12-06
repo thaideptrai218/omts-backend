@@ -22,9 +22,9 @@ can be overrun by up to 30 seconds. Locking an account
 revokes all its sessions in the same save, and a login that races the lock revokes the session it just stored.
 
 **Login identifier.** A phone number or a username; an email address is never an identifier, so logging in with one fails
-like any unknown identifier. A phone number logs in whether or not it is verified (the password proves who the person is);
-an unverified phone then meets the phone-verification gate (`AccountStateGateFilter`, MSG-ACCOUNT-04): every business call
-is refused until the phone is verified. Email is not an identifier for sign-in, password recovery or registration. See the Web repository `docs/SRS_DEVIATIONS.md` (section Đăng nhập và tài khoản).
+like any unknown identifier. A phone number logs in whether or not it is verified (the password proves who the person is).
+Since 06/12/2026 (owner decision) an unverified phone no longer blocks anything: there is no phone-verification gate (MSG-ACCOUNT-04 is no
+longer answered). The Mini App identifies people by their Zalo link; a verified phone is what password recovery by SMS and the mandatory SMS use. Email is not an identifier for sign-in, password recovery or registration. See the Web repository `docs/SRS_DEVIATIONS.md` (section Đăng nhập và tài khoản).
 
 **Devices and sessions.** `POST /api/auth/login`, `zalo/login` and `zalo/link` accept an optional `deviceId`: a random id
 the browser or app install keeps, base64url, at most 128 characters; missing, empty or `unknown` means no device. The server stores only
@@ -54,10 +54,10 @@ A session revoked for reuse does not block silent login. Sessions are deleted 30
 (`Jobs:LoginSessionCleanup`), and from then on a device that was signed out is no longer remembered as such.
 
 `GET /api/me` and `GET /api/me/permissions` return the caller and their effective
-zone-scoped permissions. `GET /api/me` also carries `mustChangePassword` and `phoneVerificationRequired`, the same
-account state the gate behind the 403 `PASSWORD_CHANGE_REQUIRED` / MSG-ACCOUNT-04 answers uses, and stays reachable while
-either is true, so the web can route onboarding without waiting for a 403. Both can be true at once; the phone step
-comes first. Errors are RFC 7807 problem details whose `title` and `code` are the message code of
+zone-scoped permissions. `GET /api/me` also carries `mustChangePassword`, the same
+account state the gate behind the 403 `PASSWORD_CHANGE_REQUIRED` answer uses, and stays reachable while it is true, so the
+web can route onboarding without waiting for a 403. `phoneVerificationRequired` (here, in the login tokens and as
+`requiresPhoneVerification` in `/api/me/permissions`) is always false since 06/12/2026 and kept for older clients. Errors are RFC 7807 problem details whose `title` and `code` are the message code of
 the SRS 27/10/2026 catalogue (`MSG-GEN-01`, `MSG-ACCOUNT-05`…) and whose `detail` is the SRS English text.   Success responses that carry a text carry its code next to it (`messageCode`,
 `noticeCode`).
 

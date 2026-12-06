@@ -143,13 +143,13 @@ public class SalesCatalogueQaAccessTests(AuthApiFactory factory) : IClassFixture
         }
     }
 
-    // BR-ACCOUNT-03: no other function until the number is verified; BR-ACCOUNT-06 likewise for a temporary password.
+    // BR-ACCOUNT-06: no other function until a temporary password is changed. An unverified number no longer closes anything (06/12/2026).
     [Fact]
     public async Task The_account_state_gate_closes_the_new_routes_too()
     {
         var unverified = await factory.AddAccountAsync(NewCode(), StaffPassword, SubjectType.Trader, a => { a.PhoneNumber = null; a.PhoneVerifiedAt = null; });
         var trader = await factory.LoginAsync(unverified.Username, StaffPassword);
-        await (await trader.GetAsync("/api/products")).ProblemAsync(HttpStatusCode.Forbidden, "MSG-ACCOUNT-04");
+        Assert.Equal(HttpStatusCode.OK, (await trader.GetAsync("/api/products")).StatusCode);
 
         var temporary = await factory.AddAccountAsync(NewCode(), StaffPassword, SubjectType.Staff, a => { a.MustChangePassword = true; a.TemporaryPasswordIssuedAt = DateTimeOffset.UtcNow; });
         await factory.GrantAsync(temporary, StaffRole.ZoneManager, await factory.AddZoneAsync(NewCode()));

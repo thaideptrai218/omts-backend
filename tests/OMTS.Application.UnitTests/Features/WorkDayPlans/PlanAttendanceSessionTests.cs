@@ -324,7 +324,7 @@ public sealed partial class PlanAttendanceSessionTests
             };
         });
         var cache = new PermissionCache(new MemoryCache(new MemoryCacheOptions()));
-        cache.Set(cache.KeyFor(w.Owner.Id), new AccountAccess(w.Owner.Id, SubjectType.CooperativeOwner, false, true, []));
+        cache.Set(cache.KeyFor(w.Owner.Id), new AccountAccess(w.Owner.Id, SubjectType.CooperativeOwner, false, []));
         var permissions = new PermissionService(accounts, StubProxy.Create<IAccessGrantRepository>(_ => { }), StubProxy.Create<IFarmingZoneRepository>(_ => { }), cache);
         var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accounts, StubProxy.Create<IZoneRecipientQuery>(_ => { }));
         var views = new WorkDayPlanViews(accounts, plansStub, access, w.Clock, w.Store, w.Sessions);

@@ -68,9 +68,9 @@ public class PurchaseRequestQaOwnDataTests(AuthApiFactory factory) : IClassFixtu
         Assert.Equal(HttpStatusCode.NotFound, (await client.CancelAsync(request)).StatusCode);
     }
 
-    // BR-ACCOUNT-03, MSG-ACCOUNT-04: an unverified number is stopped on every route, also with a request that exists.
+    // No phone step since 06/12/2026 (replaces BR-ACCOUNT-03): a trader whose number is no longer verified keeps reaching its own requests.
     [Fact]
-    public async Task A_trader_who_lost_the_verified_number_is_stopped_on_every_route()
+    public async Task A_trader_who_lost_the_verified_number_is_not_stopped_by_a_phone_step()
     {
         var (_, trader, productId) = await WorldAsync();
         var request = await trader.Client.PlaceAsync(productId);
@@ -85,7 +85,7 @@ public class PurchaseRequestQaOwnDataTests(AuthApiFactory factory) : IClassFixtu
             trader.Client.CancelAsync(request),
         })
         {
-            await (await call).ProblemAsync(HttpStatusCode.Forbidden, "MSG-ACCOUNT-04");
+            Assert.DoesNotContain("MSG-ACCOUNT-04", await (await call).Content.ReadAsStringAsync());
         }
     }
 

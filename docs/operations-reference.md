@@ -187,10 +187,9 @@ and a rollback image that checks it too cannot replace it. The login opens the d
 its bearer token (Swagger's Authorize button). Rotate the password by changing `.env` and redeploying.
 
 **SMS, email, push, OCR.** No real SMS or push provider exists yet, so a code cannot reach anyone on this server:
-- The seeded accounts need no SMS: their phones are stored as verified. The exception is `nhanvien.chuaxacthuc`, which
-  logs in with `phoneVerificationRequired = true`, gets MSG-ACCOUNT-04 on its business calls and cannot complete the step.
-- Also out of reach: trader registration, password recovery by SMS, and the first login of any staff account created on
-  the server (it must verify its phone). The Owner can still reset a staff password, and the forced password change of
+- Signing in needs no SMS: since 06/12/2026 an unverified phone blocks nothing (`nhanvien.chuaxacthuc` and staff accounts
+  created on the server log in and work; a temporary password must still be changed first).
+- Out of reach: trader registration, password recovery by SMS, and verifying a phone (optional). The Owner can still reset a staff password, and the forced password change of
   `nhanvien.doimk` works.
 - Leave `Sms:Provider` and `Push:Provider` at `None`. `Ocr:Provider` stays unset unless a Gemini key is set ([ocr-gemini.md](ocr-gemini.md); a billed key for real photos). A code request then answers 503
   MSG-ACCOUNT-13, so nobody waits for a message that will never come.

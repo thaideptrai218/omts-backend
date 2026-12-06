@@ -62,11 +62,11 @@ public sealed class SalesReturnListServiceTests
         return new ZoneAccessGuard(new Fakes.FakeCurrentUser(accountId), permissions);
     }
 
-    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, true, []);
+    private static AccountAccess Owner() => new(Guid.NewGuid(), SubjectType.CooperativeOwner, false, []);
 
     // Since 20/11/2026 no fixed role holds SALES_RETURNS but the Owner's (the Zone Manager lost it), so the zone limit is read with a grant that holds only that right.
     private static AccountAccess Viewer(params Guid[] zones) => new(
-        Guid.NewGuid(), SubjectType.Staff, false, true,
+        Guid.NewGuid(), SubjectType.Staff, false,
         zones.Select(z => new ZoneGrant(z, Guid.NewGuid(), "CUSTOM", "Returns viewer", [GrantedPermission.Of(PermissionFunctions.SalesReturns, [PermissionAction.View])])).ToList());
 
     private static SalesReturnListRow Row(Guid zoneId, Guid? orderId, Guid? customerId, Guid recordedBy) => new(
