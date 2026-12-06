@@ -19,9 +19,7 @@ public sealed class NotificationPreferenceService(
     IAccountRepository accounts,
     IEmployeeRepository employees,
     PermissionService permissions,
-    IPushDeviceRepository devices,
-    IUnitOfWork unitOfWork,
-    TimeProvider timeProvider)
+    IUnitOfWork unitOfWork)
 {
     private const string TypeField = "Notification type";
 
@@ -34,7 +32,7 @@ public sealed class NotificationPreferenceService(
         }
 
         var offered = await OfferedTypesAsync(account, cancellationToken);
-        return new NotificationPreferencesView(Views(account, offered), await PushAllowedAsync(account.Id, cancellationToken));
+        return new NotificationPreferencesView(Views(account, offered), PushAllowed());
     }
 
     public async Task<Result<NotificationPreferencesSaved>> SaveAsync(
@@ -69,12 +67,11 @@ public sealed class NotificationPreferenceService(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        // ACCOUNT-07.1: the choice is saved; the user is told that no device of the account allows notifications.
-        var pushAllowed = await PushAllowedAsync(account.Id, cancellationToken);
+        // No device notice (MSG-ACCOUNT-21) any more: the channel is Zalo ZNS/OA, the app registers no device, so the choice
+        // is simply saved for the Zalo sender.
         var saved = UserMessages.Saved("Notification preferences");
-        var notice = !pushAllowed && changes.Any(c => c.Push) ? UserMessages.PushNotAllowedOnDevice : null;
         return new NotificationPreferencesSaved(
-            Views(account, offered.Values), pushAllowed, saved.Text, saved.Code, notice?.Text, notice?.Code);
+            Views(account, offered.Values), PushAllowed(), saved.Text, saved.Code, null, null);
     }
 
     private async Task<IReadOnlyList<NotificationTypeDefinition>> OfferedTypesAsync(Account account, CancellationToken cancellationToken)
@@ -105,6 +102,7 @@ public sealed class NotificationPreferenceService(
         }
     }
 
-    private async Task<bool> PushAllowedAsync(Guid accountId, CancellationToken cancellationToken) =>
-        (await devices.ListDeliverableAsync([accountId], timeProvider.GetUtcNow(), cancellationToken)).Count > 0;
+    // App push devices were dropped (notifications go through Zalo ZNS/OA, whose sender is a later change): the field
+    // stays in the answer for older web and app builds and is always false.
+    private static bool PushAllowed() => false;
 }

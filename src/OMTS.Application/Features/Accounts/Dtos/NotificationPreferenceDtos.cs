@@ -4,12 +4,12 @@ namespace OMTS.Application.Features.Accounts.Dtos;
 /// <param name="Type">Code of the type, e.g. WATER_ALERT.</param>
 /// <param name="Name">English name of the type.</param>
 /// <param name="Mandatory">Always pushed; <paramref name="Push"/> is true and cannot be changed.</param>
-/// <param name="Push">Whether a new notification of the type is also pushed to the user's devices.</param>
+/// <param name="Push">Whether a new notification of the type is also sent through Zalo (ZNS/OA).</param>
 public sealed record NotificationTypePreferenceView(string Type, string Name, bool Mandatory, bool Push);
 
 /// <param name="Types">The types offered to the roles the account holds; types that are never pushed are not offered.</param>
 /// <param name="PushAllowedOnDevice">
-/// At least one device of the account, registered by a session that is still logged in, allows notifications from OMTS.
+/// Always false: app push devices were dropped (06/12/2026, the channel is Zalo ZNS/OA); kept for older clients.
 /// </param>
 public sealed record NotificationPreferencesView(IReadOnlyList<NotificationTypePreferenceView> Types, bool PushAllowedOnDevice);
 
@@ -20,7 +20,7 @@ public sealed record SaveNotificationPreferencesRequest(IReadOnlyList<Notificati
 
 /// <param name="Message">MSG-GEN-05.</param>
 /// <param name="MessageCode">The code of <paramref name="Message"/>.</param>
-/// <param name="Notice">MSG-ACCOUNT-21 when push was turned on but no device allows notifications; the choice is saved.</param>
+/// <param name="Notice">Always null since the app push devices were dropped (kept for older clients).</param>
 /// <param name="NoticeCode">The code of <paramref name="Notice"/>.</param>
 public sealed record NotificationPreferencesSaved(
     IReadOnlyList<NotificationTypePreferenceView> Types,

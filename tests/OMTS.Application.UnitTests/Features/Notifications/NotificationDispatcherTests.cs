@@ -17,7 +17,6 @@ public class NotificationDispatcherTests
 
     private readonly FakeNotificationRepository _notifications = new();
     private readonly FakePushOutbox _outbox = new();
-    private readonly FakePushDeviceRepository _devices = new();
     private readonly MandatorySmsQueueFakes _sms = new();
 
     [Fact]
@@ -57,7 +56,6 @@ public class NotificationDispatcherTests
     {
         var account = Guid.NewGuid();
         _notifications.Preferences[account] = [Push(NotificationTypes.StaffAccountLockReminder, true)];
-        _devices.Deliverable.Add(Device(account, "phone"));
 
         await NotifyAsync([account], NotificationTypes.StaffAccountLockReminder);
 
@@ -74,7 +72,7 @@ public class NotificationDispatcherTests
         var zoneId = Guid.NewGuid();
         _notifications.Preferences[account] = [];
 
-        await new NotificationDispatcher(_notifications, _devices, _outbox, _sms.Queue, new FixedTimeProvider(Now)).NotifyAsync(
+        await new NotificationDispatcher(_notifications, _outbox, _sms.Queue, new FixedTimeProvider(Now)).NotifyAsync(
             [account],
             new NotificationContent(
                 NotificationTypes.WaterMeasurementOverdue,
@@ -120,22 +118,6 @@ public class NotificationDispatcherTests
     }
 
     [Fact]
-    public async Task Push_carries_only_the_recipients_deliverable_device_tokens()
-    {
-        var withDevices = Guid.NewGuid();
-        var withoutDevice = Guid.NewGuid();
-        _notifications.Preferences[withDevices] = [];
-        _notifications.Preferences[withoutDevice] = [];
-        _devices.Deliverable.AddRange([Device(withDevices, "phone"), Device(withDevices, "tablet"), Device(Guid.NewGuid(), "someone-else")]);
-
-        await NotifyAsync([withDevices, withoutDevice], NotificationTypes.WaterAlert);
-
-        Assert.Equal(["phone", "tablet"], _outbox.Messages.Single(m => m.RecipientAccountId == withDevices).DeviceTokens);
-        Assert.Empty(_outbox.Messages.Single(m => m.RecipientAccountId == withoutDevice).DeviceTokens);
-        Assert.Equal(Now, _devices.AskedAt);
-    }
-
-    [Fact]
     public void Every_registered_type_is_offered_to_a_role_and_never_push_types_are_not_offered()
     {
         Assert.Equal(NotificationTypes.All.Count, NotificationTypes.All.Select(t => t.Code).Distinct().Count());
@@ -145,10 +127,8 @@ public class NotificationDispatcherTests
     }
 
     private Task NotifyAsync(IReadOnlyCollection<Guid> recipients, string type) =>
-        new NotificationDispatcher(_notifications, _devices, _outbox, _sms.Queue, new FixedTimeProvider(Now))
+        new NotificationDispatcher(_notifications, _outbox, _sms.Queue, new FixedTimeProvider(Now))
             .NotifyAsync(recipients, new NotificationContent(type, "Title", new UserMessage("MSG-WATER-06", "Body")), CancellationToken.None);
-
-    private static PushDevice Device(Guid accountId, string token) => new() { AccountId = accountId, Token = token, PermissionGranted = true };
 
     private static NotificationPreference Push(string type, bool push) => new() { Type = type, Push = push };
 
@@ -186,27 +166,5 @@ public class NotificationDispatcherTests
         public List<PushMessage> Messages { get; } = [];
 
         public void Enqueue(PushMessage message) => Messages.Add(message);
-    }
-
-    /// <summary>The rows it holds are the deliverable ones; the session rule is tested against the database.</summary>
-    private sealed class FakePushDeviceRepository : IPushDeviceRepository
-    {
-        public List<PushDevice> Deliverable { get; } = [];
-        public DateTimeOffset? AskedAt { get; private set; }
-
-        public Task<IReadOnlyList<PushDevice>> ListDeliverableAsync(
-            IReadOnlyCollection<Guid> accountIds, DateTimeOffset now, CancellationToken cancellationToken)
-        {
-            AskedAt = now;
-            return Task.FromResult<IReadOnlyList<PushDevice>>(Deliverable.Where(d => accountIds.Contains(d.AccountId)).ToList());
-        }
-
-        public Task<PushDevice?> GetByTokenAsync(string token, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<PushDevice>> ListForSessionAsync(Guid sessionId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public void Add(PushDevice device) => throw new NotSupportedException();
-
-        public void Remove(PushDevice device) => throw new NotSupportedException();
     }
 }

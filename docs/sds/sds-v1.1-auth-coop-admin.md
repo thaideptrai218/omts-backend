@@ -11,7 +11,7 @@ including the fixes of their 23/10 reviews). Keep it updated in the PRs that cha
 | UC03 Self-service account recovery | ACS-03 | `PasswordRecoveryService` |
 | UC04 Change password | ACS-04 | `PasswordChangeService` |
 | UC05 Update personal profile | ACS-05 | `ProfileService`, `PhoneVerificationService` |
-| UC06/UC07 Notification settings and devices | ACS-07 | `NotificationPreferenceService`, `PushDeviceService` |
+| UC06/UC07 Notification settings | ACS-07 | `NotificationPreferenceService` (app push devices dropped 06/12/2026: notifications go through Zalo ZNS/OA) |
 | UC08 Verify email or phone number | ACS-06 | `VerificationService` |
 | UC09 Manage cooperative profile | FARM-01 | `CooperativeProfileService` |
 | UC10 Manage employee profiles | LAB-01 | `EmployeeService` |
@@ -284,7 +284,6 @@ SQL Server, code-first EF Core migrations. Every business table derives from `Au
 | Accounts | DisplayName, Username, PhoneNumber, PhoneVerifiedAt, Email, EmailVerifiedAt, PasswordHash, MustChangePassword, TemporaryPasswordIssuedAt, FailedLoginCount, LockoutEndAt, LastLoginAt, SubjectType (CooperativeOwner, Staff, Trader), StatusId, NotificationPreferences (JSON) | unique Username; unique PhoneNumber; unique Email where verified |
 | LoginSessions | AccountId, ClientType (Web, Mobile), AuthMethod (Password, ZaloMiniApp), DeviceKey (keyed hash of the client's device id, null when none), RefreshTokenHash, PreviousRefreshTokenHash, PreviousRefreshTokenGraceEndsAt, RefreshTokenExpiresAt, AbsoluteExpiresAt, LastRefreshedAt, RevokedAt, RevokeReason, RevokeCause (Revoked, TokenReuse), DeviceName, UserAgent, IpAddress | unique RefreshTokenHash (concurrency token); filtered index on PreviousRefreshTokenHash; (AccountId, DeviceKey); RevokedAt. A daily job deletes sessions 30 days after they expired or were revoked |
 | VerificationCodes | AccountId?, Purpose, Channel, Target, CodeHash, ExpiresAt, LastSentAt, SendCount, FailedAttempts, ConsumedAt, CancelledAt, TokenHash, TokenExpiresAt, TokenConsumedAt, RowVersion | unique TokenHash; (Target, Purpose, CreatedAt); (AccountId, Purpose) |
-| PushDevices | AccountId, Token, Platform, PermissionGranted, RegisteredAt, LastSeenAt | unique Token |
 | Roles | Name, Description, StatusId (In Use / Discontinued) | unique Name |
 | RolePermissions | RoleId, FunctionCode (catalog `PermissionFunctions`), CanView, CanCreate, CanEdit, CanDelete, OtherPermissions (Export, Publish), DataScope | RoleId |
 | AccessGrants | AccountId, RoleId, ZoneId (null = All zones), ScopeType, EffectiveFrom, EffectiveTo, GrantedByAccountId, RevokedAt, RevokedByAccountId, RevokeReason, StatusId | (AccountId, StatusId) |
@@ -315,7 +314,7 @@ All routes are JSON over HTTPS. Errors are `application/problem+json` with `code
 | DELETE /api/me/zalo-link | signed in | ACS-01 (Zalo Mini App) |
 | GET /api/trader-requests; POST …/{id}/approve, …/{id}/reject | Cooperative Owner | ACS-01 (Zalo Mini App) |
 | GET/PUT /api/me/profile; POST /api/me/contact-changes (current password, per-IP limit), /confirm | signed in | ACS-05 |
-| GET/PUT /api/me/notification-preferences; POST/DELETE /api/me/devices | signed in | ACS-07 |
+| GET/PUT /api/me/notification-preferences | signed in | ACS-07 |
 | GET /api/me (identity, `mustChangePassword`, `phoneVerificationRequired`; open while either step is pending) | signed in | onboarding routing |
 | GET /api/me/permissions | signed in | menus, dashboard tiles |
 | GET/POST /api/accounts; GET/PUT /api/accounts/{id}; POST …/lock, …/unlock, …/reset-password | Cooperative Owner | ACS-09 |

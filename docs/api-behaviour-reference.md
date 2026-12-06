@@ -250,8 +250,9 @@ to (BR-ACCOUNT-11); a module that sends a new type registers it there, and the d
 
 - Preferences (ACCOUNT-07): `GET`/`PUT /api/me/notification-preferences` list the types of the roles the account
   holds with `push` on or off (`items: [{ type, push }]`). Mandatory types are shown as always pushed and cannot be
-  turned off; list-only types are not offered. `pushAllowedOnDevice` is false when no device registered by a logged-in
-  session allows notifications; turning push on then still saves the choice and answers MSG-ACCOUNT-21 in `notice`.
+  turned off; list-only types are not offered. `push` means "also sent through Zalo ZNS/OA" (channel chosen 06/12/2026;
+  app push devices and `POST/DELETE /api/me/devices` by token were dropped). `pushAllowedOnDevice` is always false and
+  `notice`/`noticeCode` always null; both stay for older clients.
 - List (ACCOUNT-08): `GET /api/me/notifications?unreadOnly=&page=&pageSize=` (newest first, `unreadCount` of the whole
   list), `POST /api/me/notifications/{id}/read`, `POST /api/me/notifications/read-all`. A row keeps its English
   `title`/`body` and the `messageCode` with `messageParams`, a JSON object of atomic values (never an English phrase) from

@@ -46,9 +46,8 @@ Dates are set relative to the day of the first seed and are not moved afterwards
 
 Email, SMS, push, OCR and file storage are adapters picked by configuration, so switching provider needs no code change.
 In Development the fakes keep what they "send" in memory; read it at `GET /api/dev/sms?phoneNumber=`,
-`GET /api/dev/email?to=`, `GET /api/dev/push?accountId=` (clear with `DELETE`). Every push is kept, and its `devices`
-lists the tokens a real provider would deliver to: those registered (`POST /api/me/devices`) by a session that is still
-logged in. These endpoints answer 404 outside
+`GET /api/dev/email?to=`, `GET /api/dev/push?accountId=` (clear with `DELETE`). Every push is kept, per recipient account: app push devices
+were dropped on 06/12/2026, notifications go through Zalo ZNS/OA (its sender is a later change). These endpoints answer 404 outside
 Development; they are anonymous, so never expose a Development environment publicly. Local storage writes under `src/OMTS.Api/App_Data/files` (git-ignored); for Azurite set
 `Storage:Provider=AzureBlob` and `Storage:AzureBlob:ConnectionString=UseDevelopmentStorage=true`.
 #### Photos of farming steps: local now, cloud later (OMTS-132, 12/11/2026)
@@ -244,6 +243,8 @@ A CI run that is no longer the tip of `develop` (a newer push, or a re-run of an
   first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which writes the crews back, or restore the backup.
   The same holds for `OneCategoriesTable`: an older image fails on the product and supply item groups, because `ProductCategories` and `InputItemGroups` are gone. To go back
   past it, first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which copies the item groups back, or restore the backup.
+  The same holds for `DropPushDevices`: an older image fails on session refresh, on pushed notifications, on the notification settings and on the session cleanup, because `PushDevices` is gone. To go back past it,
+  first run `dotnet ef database update <the migration listed just before it>` (`dotnet ef migrations list`), which gives back an empty table (the device rows are not restored), or restore the backup.
 - **Configuration:** edit `deploy/staging/compose.yml` here, through a pull request. Each deploy overwrites the copy on
   the server. Secrets stay in the server's `.env` (never in the repository); the API listens on `127.0.0.1:8080` only,
   behind nginx.

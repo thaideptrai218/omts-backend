@@ -24,7 +24,6 @@ public interface INotificationDispatcher
 
 public sealed class NotificationDispatcher(
     INotificationRepository notifications,
-    IPushDeviceRepository devices,
     IPushOutbox pushOutbox,
     MandatorySmsQueue mandatorySms,
     TimeProvider timeProvider) : INotificationDispatcher
@@ -88,9 +87,6 @@ public sealed class NotificationDispatcher(
             return;
         }
 
-        // One query for every recipient: the devices still logged in with the session that registered them.
-        var tokens = (await devices.ListDeliverableAsync(pushed.Select(p => p.AccountId).ToList(), now, cancellationToken))
-            .ToLookup(d => d.AccountId, d => d.Token);
         foreach (var (accountId, notification) in pushed)
         {
             pushOutbox.Enqueue(new PushMessage(
@@ -100,7 +96,6 @@ public sealed class NotificationDispatcher(
                 content.Message.Text,
                 notification.RelatedRecordType,
                 notification.RelatedRecordCode,
-                tokens[accountId].ToList(),
                 notification.Id,
                 notification.MessageCode,
                 notification.RelatedRecordId,

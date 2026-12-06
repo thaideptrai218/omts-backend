@@ -169,31 +169,30 @@ public class ProfileAndPreferenceTests(AuthApiFactory factory) : IClassFixture<A
         Assert.Equal((false, true), afterOn["WATER_MEASUREMENT_OVERDUE"]);
     }
 
-    // ACCOUNT-07.1: the choice is saved and MSG-ACCOUNT-21 replaces MSG-GEN-05 in the notice.
+    // ACCOUNT-07.1: the choice is saved. App push devices were dropped (the channel is Zalo ZNS/OA), so turning push on
+    // gives no device notice (MSG-ACCOUNT-21), and the device field stays false for older clients.
     [Fact]
-    public async Task Push_turned_on_without_an_allowed_device_is_saved_with_msg_account_21()
+    public async Task Push_turned_on_is_saved_without_a_device_notice()
     {
         var owner = await factory.AddAccountAsync(NewCode(), PreferencePassword);
         var client = await factory.LoginAsync(owner.Username, PreferencePassword);
-        await client.PostAsJsonAsync("/api/me/devices", new { token = $"ExponentPushToken[{NewCode()}]", platform = "android", permissionGranted = false });
         await SaveAsync(client, ("WATER_MEASUREMENT_OVERDUE", false));
 
         var saved = await SaveAsync(client, ("WATER_MEASUREMENT_OVERDUE", true));
         var body = await saved.Content.ReadFromJsonAsync<JsonElement>();
 
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        Assert.StartsWith("Your preferences are saved. This device does not allow notifications from OMTS.", body.GetProperty("notice").GetString());
-        Assert.Equal("MSG-ACCOUNT-21", body.GetProperty("noticeCode").GetString());
+        Assert.Equal("MSG-GEN-05", body.GetProperty("messageCode").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("notice").ValueKind);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("noticeCode").ValueKind);
         Assert.False(body.GetProperty("pushAllowedOnDevice").GetBoolean());
         Assert.Equal((false, true), (await TypesAsync(client))["WATER_MEASUREMENT_OVERDUE"]);
 
-        // Once a device allows notifications, no notice; turning push off never gives one.
-        var token = $"ExponentPushToken[{NewCode()}]";
-        await client.PostAsJsonAsync("/api/me/devices", new { token, platform = "ios", permissionGranted = true });
-        var allowed = await (await SaveAsync(client, ("WATER_MEASUREMENT_OVERDUE", true))).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(JsonValueKind.Null, allowed.GetProperty("notice").ValueKind);
-        Assert.True(allowed.GetProperty("pushAllowedOnDevice").GetBoolean());
-        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/me/devices/{Uri.EscapeDataString(token)}")).StatusCode);
+        Assert.False((await client.GetFromJsonAsync<JsonElement>("/api/me/notification-preferences")).GetProperty("pushAllowedOnDevice").GetBoolean());
+        // The registration route is gone (GET api/me/devices is the list of login sessions, so POST is not allowed).
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.PostAsJsonAsync("/api/me/devices", new { token = "t", platform = "ios", permissionGranted = true })).StatusCode);
+
+        // Turning push off never gives the notice.
         var turnedOff = await (await SaveAsync(client, ("WATER_MEASUREMENT_OVERDUE", false))).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, turnedOff.GetProperty("noticeCode").ValueKind);
     }
