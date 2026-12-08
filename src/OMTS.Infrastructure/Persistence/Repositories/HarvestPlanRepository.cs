@@ -243,5 +243,6 @@ internal sealed class HarvestPlanRepository(OmtsDbContext db) : IHarvestPlanRepo
             .Include(p => p.Lines).ThenInclude(l => l.WorkDayPlan).ThenInclude(w => w!.ResponsibleAccount)
             .Include(p => p.Orders).ThenInclude(o => o.Order).ThenInclude(o => o.Customer)
             .Include(p => p.Orders).ThenInclude(o => o.Order).ThenInclude(o => o.Lines)
+            .Include(p => p.Orders).ThenInclude(o => o.Order).ThenInclude(o => o.PurchaseRequest)
             .AsSplitQuery();
 }

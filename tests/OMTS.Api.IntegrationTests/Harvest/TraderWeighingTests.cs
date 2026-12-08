@@ -208,8 +208,18 @@ public class TraderWeighingTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var buyer = await Sales.PurchaseRequestTestKit.TraderAsync(factory);
         var request = await Sales.PurchaseRequestTestKit.PlaceAsync(buyer.Client, sale.ProductId, 10);
         var orderId = (await Sales.PurchaseRequestTestKit.ViewedByStaffAsync(owner, request.Id())).GetProperty("salesOrderId").GetGuid();
-        var plan = await owner.AssignedPlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", new[] { orderId }));
+        // Owner decision of 08/12/2026: the plan is not confirmed while the request waits; nothing is locked or changed.
+        var draft = await owner.CreatePlanAsync(PlanBody(PlanLine(sale.RaftId, [3])).WithPlanField("salesOrderIds", new[] { orderId }));
+        Assert.Equal(request.Text("code"), draft.GetProperty("orders")[0].Text("unacceptedRequestCode"));
+        var unconfirmed = await (await owner.PostAsJsonAsync($"{PlanRoute}/{draft.Id()}/confirm", new { confirmShort = true })).ReadAsync(HttpStatusCode.Conflict);
+        Assert.Equal(("MSG-GEN-09", "REQUEST_NOT_ACCEPTED", request.Text("code")), (unconfirmed.Text("code"), unconfirmed.Text("reasonCode"), unconfirmed.GetProperty("requestCodes")[0].GetString()));
+        Assert.Equal(draft.StatusId(), (await owner.GetPlanAsync(draft.Id())).StatusId());
+
+        await factory.UpdateAsync<PurchaseRequest>(request.Id(), r => r.StatusId = StatusIds.PurchaseRequest.Accepted);
+        var plan = await owner.PlanCommandAsync(draft.Id(), "assign");
         var lotId = (await owner.HarvestLotAsync(sale.RaftId, HarvestFields.OfLanes(3).FromPlanLine(plan.LineId()))).Id();
+        // A request that is not accepted can still reach a confirmed plan (an order added later), so the weighing keeps its own check.
+        await factory.UpdateAsync<PurchaseRequest>(request.Id(), r => r.StatusId = StatusIds.PurchaseRequest.AwaitingResponse);
 
         // The sheet says why the cooperative cannot weigh yet; the trader still weighs their own cages.
         var sheet = await SheetAsync(owner, $"/api/harvest-lots/{lotId}/cages");

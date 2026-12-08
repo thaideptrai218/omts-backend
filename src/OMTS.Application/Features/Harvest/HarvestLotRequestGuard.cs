@@ -1,6 +1,8 @@
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
+using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Entities.Sales;
 
 namespace OMTS.Application.Features.Harvest;
 
@@ -25,5 +27,24 @@ public static class HarvestLotRequestGuard
             ErrorKind.Conflict,
             UserMessages.HarvestRefused($"Yêu cầu mua {requestCode} chưa được nhận đơn. Chủ HTX nhận đơn trước rồi mới cân phiếu {sheet.Code}."),
             new Dictionary<string, object?> { ["reasonCode"] = ReasonCode, ["requestCode"] = requestCode, ["lotCode"] = lot.LotCode, ["sheetCode"] = sheet.Code });
+    }
+
+    /// <summary>
+    /// Owner decision of 08/12/2026: a harvest plan is confirmed ("Chốt kế hoạch") only once every purchase request behind its orders is accepted. A cancelled order holds nothing back.
+    /// 409 MSG-GEN-09 naming the requests (reason code <see cref="ReasonCode"/>, <c>requestCodes</c>); null when the plan may be confirmed. The orders must be read with their purchase request.
+    /// </summary>
+    public static AppError? EnsureAcceptedForConfirm(IEnumerable<SalesOrder> orders)
+    {
+        var codes = orders.Where(o => o.StatusId != StatusIds.SalesOrder.Cancelled)
+            .Select(SheetOrderFacts.UnacceptedRequestCodeOf).OfType<string>().Order(StringComparer.Ordinal).ToList();
+        if (codes.Count == 0)
+        {
+            return null;
+        }
+
+        return new AppError(
+            ErrorKind.Conflict,
+            UserMessages.HarvestRefused($"Chưa chốt được kế hoạch: yêu cầu mua {string.Join(", ", codes)} chưa được nhận đơn. Khi mọi bè đã đủ người (hoặc đã chốt lịch), hãy mở yêu cầu ở màn Đặt hàng, bấm Nhận đơn rồi chốt kế hoạch."),
+            new Dictionary<string, object?> { ["reasonCode"] = ReasonCode, ["requestCodes"] = codes });
     }
 }
