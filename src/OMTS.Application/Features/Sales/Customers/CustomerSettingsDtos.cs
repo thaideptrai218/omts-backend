@@ -11,6 +11,7 @@ public sealed record CustomerRequiredFields(
 /// <param name="MaxDebtDays">Days since the oldest unpaid debt invoice; null: the days are not a limit.</param>
 /// <param name="AllowMoreDebtOverLimit">True: only a warning. False: an invoice that leaves a debt for a customer over the limit is refused.</param>
 /// <param name="NoDebtForWalkIn">A walk-in invoice must be paid in full.</param>
+/// <param name="ClaimWindowDays">Days after the invoice date in which the trader can report a quality problem (and so ask for a return).</param>
 public sealed record CustomerSettingsView(
     bool DebtWarningEnabled,
     decimal? MaxDebtAmount,
@@ -18,9 +19,10 @@ public sealed record CustomerSettingsView(
     bool AllowMoreDebtOverLimit,
     bool NoDebtForWalkIn,
     CustomerRequiredFields RequiredFields,
-    string RowVersion);
+    string RowVersion,
+    int ClaimWindowDays);
 
-/// <summary>Saves every value; the name and the first phone number stay required whatever is sent.</summary>
+/// <summary>Saves every value; the name and the first phone number stay required whatever is sent. <c>ClaimWindowDays</c> left out keeps the stored value.</summary>
 public sealed record UpdateCustomerSettingsRequest(
     bool? DebtWarningEnabled,
     decimal? MaxDebtAmount,
@@ -28,4 +30,5 @@ public sealed record UpdateCustomerSettingsRequest(
     bool? AllowMoreDebtOverLimit,
     bool? NoDebtForWalkIn,
     CustomerRequiredFields? RequiredFields,
-    string? RowVersion);
+    string? RowVersion,
+    int? ClaimWindowDays = null);
