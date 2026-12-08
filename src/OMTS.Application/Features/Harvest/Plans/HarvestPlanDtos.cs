@@ -44,8 +44,8 @@ public sealed record HarvestPlanProductView(Guid Id, string Code, string Name, d
 
 public sealed record HarvestPlanCustomerView(Guid Id, string Code, string Name);
 
-/// <summary>An order the plan serves.</summary>
-public sealed record HarvestPlanOrderView(Guid Id, string Code, int StatusId, string Status, HarvestPlanCustomerView? Customer);
+/// <summary>An order the plan serves. <paramref name="UnacceptedRequestCode"/> is the purchase request behind it that is not accepted yet: the plan cannot be confirmed until it is.</summary>
+public sealed record HarvestPlanOrderView(Guid Id, string Code, int StatusId, string Status, HarvestPlanCustomerView? Customer, string? UnacceptedRequestCode = null);
 
 /// <summary>
 /// "Cân và giao hàng": one order of the plan with what was weighed and invoiced for it. <paramref name="OrderedKg"/> is the quantity of its lines times the kg of their unit; <paramref name="WeighedKg"/> the kg of the completed

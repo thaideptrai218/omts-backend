@@ -17,8 +17,11 @@ public static class SheetOrderFacts
     public static string? TraderNameOf(HarvestLotWeighingSheet sheet) => TraderAccountOf(sheet) is null ? null : sheet.SalesOrder!.Customer!.Name;
 
     /// <summary>The code of the purchase request behind the sheet's order when the Owner has not accepted it yet (awaiting the answer, the staff, or the trader's agreement to other terms); null otherwise.</summary>
-    public static string? UnacceptedRequestCodeOf(HarvestLotWeighingSheet sheet) =>
-        sheet.SalesOrder?.PurchaseRequest is { StatusId: StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff or StatusIds.PurchaseRequest.AwaitingTraderAgreement } request
+    public static string? UnacceptedRequestCodeOf(HarvestLotWeighingSheet sheet) => UnacceptedRequestCodeOf(sheet.SalesOrder);
+
+    /// <summary>The same for an order, which must be read with its purchase request.</summary>
+    public static string? UnacceptedRequestCodeOf(SalesOrder? order) =>
+        order?.PurchaseRequest is { StatusId: StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff or StatusIds.PurchaseRequest.AwaitingTraderAgreement } request
             ? request.Code
             : null;
 

@@ -4,6 +4,7 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.WaterQuality.Dtos;
 using OMTS.Application.Features.WorkDayPlans;
+using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Harvest;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
@@ -146,7 +147,8 @@ public sealed class HarvestPlanViews(IAccountRepository accounts, IStatusCatalog
 
     public HarvestPlanOrderView OrderView(SalesOrder order) => new(
         order.Id, order.Code, order.StatusId, statusCatalog.DisplayNameOf(order.StatusId),
-        order.Customer is { } c ? new HarvestPlanCustomerView(c.Id, c.Code, c.Name) : null);
+        order.Customer is { } c ? new HarvestPlanCustomerView(c.Id, c.Code, c.Name) : null,
+        order.StatusId == StatusIds.SalesOrder.Cancelled ? null : SheetOrderFacts.UnacceptedRequestCodeOf(order));
 
     /// <summary>One row per order of the plan and per other order with a sheet on a lot of it, by order code: ordered kg, weighed kg over its sheets of this plan, the sheets, the invoices that stand on them.</summary>
     private IReadOnlyList<HarvestPlanOrderOverview> OverviewOf(HarvestPlan plan, IReadOnlyList<OrderSheetEntry> sheets)

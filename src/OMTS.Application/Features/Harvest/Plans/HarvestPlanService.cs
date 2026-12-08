@@ -255,6 +255,7 @@ public sealed class HarvestPlanService(
     /// <summary>
     /// "Chốt kế hoạch": the Draft is confirmed and handed to the Zone Managers of its zone, who are told, and the crews are locked with it: every work-day plan of its lines that is Staffing or Ready is locked in the same
     /// transaction (<see cref="WorkDayPlanHarvestLink.LockForConfirmAsync"/>); a plan short of people answers 409 CONFIRM_SHORT unless <c>confirmShort</c>. Every raft needs an Open cycle, and no lane may wait in another open plan.
+    /// A purchase request behind an order of the plan must be accepted first (<see cref="HarvestLotRequestGuard.EnsureAcceptedForConfirm"/>); an order added after the confirmation is not checked here, its weighing still is.
     /// </summary>
     public async Task<Result<HarvestPlanSaved>> ConfirmAsync(Guid planId, HarvestPlanActionRequest request, CancellationToken cancellationToken)
     {
@@ -298,6 +299,12 @@ public sealed class HarvestPlanService(
         if (plan.Lines.Count == 0)
         {
             return AppError.InvalidFields(["Lines"]);
+        }
+
+        // The requests behind the orders are accepted before the plan starts; checked before any crew is locked.
+        if (HarvestLotRequestGuard.EnsureAcceptedForConfirm(plan.Orders.Select(o => o.Order)) is { } unaccepted)
+        {
+            return unaccepted;
         }
 
         foreach (var line in plan.Lines.OrderBy(l => l.LineNumber))
