@@ -11,7 +11,6 @@ using OMTS.Application.Features.Files;
 using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Constants;
-using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Sales;
 
 namespace OMTS.Application.Features.Sales.QualityClaims;
@@ -22,7 +21,6 @@ namespace OMTS.Application.Features.Sales.QualityClaims;
 /// </summary>
 public sealed class QualityClaimSubmissionService(
     ICustomerRepository customers,
-    ICooperativeRepository cooperatives,
     ISalesInvoiceRepository invoices,
     IQualityClaimRepository claims,
     IInvoiceSalesReturnCheck salesReturns,
@@ -155,11 +153,9 @@ public sealed class QualityClaimSubmissionService(
             return (null, AppError.Conflict(UserMessages.WrongStatus($"Sales invoice {invoice.Code}", statusCatalog.DisplayNameOf(invoice.StatusId))));
         }
 
-        var days = (await cooperatives.GetCurrentAsync(cancellationToken))?.ClaimWindowDays ?? Cooperative.DefaultClaimWindowDays;
-        var deadline = QualityClaimWindow.LastDay(invoice.InvoiceDate, days);
-        if (timeProvider.Today() > deadline)
+        if (timeProvider.Today() > invoice.ClaimDeadline)
         {
-            return (null, QualityClaimWindow.Over(invoice.Code, days, deadline));
+            return (null, QualityClaimWindow.Over(invoice.Code, invoice.InvoiceDate, invoice.ClaimDeadline));
         }
 
         if (await salesReturns.HasSalesReturnAsync(invoice.Id, cancellationToken))

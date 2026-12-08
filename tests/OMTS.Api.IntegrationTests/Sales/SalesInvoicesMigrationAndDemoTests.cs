@@ -118,6 +118,8 @@ public class SalesInvoicesMigrationAndDemoTests
                 .Select(i => new { i.Code, Zone = i.Zone.Code, i.PaymentTerm, i.Total, i.CustomerId, i.PurchaseRequestId, i.TakesRequestInFull, Creator = i.CreatedByAccountId, Payments = i.Payments.Sum(p => p.Amount) })
                 .ToListAsync());
             Assert.Equal(["HD000001", "HD000002"], invoices.Select(i => i.Code));
+            // BR-CLAIM-01: each sale keeps its own last day for a claim, the invoice date plus the 3 days a new cooperative has.
+            Assert.True(await UseDbAsync(api, async db => (await db.SalesInvoices.AsNoTracking().ToListAsync()).All(i => i.ClaimDeadline == i.InvoiceDate.AddDays(3))));
             // A lot sells only the product its cycle farms ("Hàu bản địa Vân Đồn" 25,000 or "Hàu Thái Bình Dương" 35,000 VND a kg), so the totals are the kg at the list price of the product of each sale.
             var prices = await UseDbAsync(api, db => db.SalesInvoices.OrderBy(i => i.Code)
                 .Select(i => i.Lines.Select(l => db.ProductUnits.Where(u => u.ProductId == l.ProductId && u.IsBase).Select(u => u.SalePrice).First()).First()).ToListAsync());

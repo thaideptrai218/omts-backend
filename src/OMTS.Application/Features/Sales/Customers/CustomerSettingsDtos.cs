@@ -11,7 +11,7 @@ public sealed record CustomerRequiredFields(
 /// <param name="MaxDebtDays">Days since the oldest unpaid debt invoice; null: the days are not a limit.</param>
 /// <param name="AllowMoreDebtOverLimit">True: only a warning. False: an invoice that leaves a debt for a customer over the limit is refused.</param>
 /// <param name="NoDebtForWalkIn">A walk-in invoice must be paid in full.</param>
-/// <param name="ClaimWindowDays">Days after the invoice date in which the trader can report a quality problem (and so ask for a return).</param>
+/// <param name="ClaimWindowDays">Days after the invoice date in which the trader can report a quality problem (and so ask for a return); an invoice keeps the days of the time it was saved.</param>
 public sealed record CustomerSettingsView(
     bool DebtWarningEnabled,
     decimal? MaxDebtAmount,

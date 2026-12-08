@@ -66,7 +66,7 @@ internal sealed class SalesInvoiceRepository(OmtsDbContext db) : ISalesInvoiceRe
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(i => new CustomerInvoiceRow(
                 i.Id, i.Code, i.InvoicedAt, i.InvoiceDate, i.Zone.Name, i.PurchaseRequest != null ? i.PurchaseRequest.Code : null,
-                i.Lines.Sum(l => l.Kg), i.Total, i.StatusId, i.PaymentTerm))
+                i.Lines.Sum(l => l.Kg), i.Total, i.StatusId, i.PaymentTerm, i.ClaimDeadline))
             .ToListAsync(cancellationToken);
         return (rows, total);
     }
