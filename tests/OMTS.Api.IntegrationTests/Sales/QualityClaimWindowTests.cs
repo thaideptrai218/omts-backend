@@ -7,8 +7,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using OMTS.Api.IntegrationTests.Infrastructure;
 using OMTS.Application.Common;
 using OMTS.Application.Features.Sales.QualityClaims;
+using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Farming;
+using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Sales;
+using OMTS.Domain.Enums;
 using static OMTS.Api.IntegrationTests.Cooperatives.CooperativeProfileQaKit;
 using static OMTS.Api.IntegrationTests.Farming.FarmingTestKit;
 using static OMTS.Api.IntegrationTests.Infrastructure.AcsTestKit;
@@ -30,7 +33,7 @@ public class QualityClaimWindowTests
         var invoice = new SalesInvoice
         {
             Code = "HD" + NewCode(), ZoneId = zone.Id, CustomerId = trader.Profile.Id, CreatedByAccountId = owner.Account.Id,
-            InvoicedAt = TimeProvider.System.GetUtcNow(), InvoiceDate = TimeProvider.System.Today(), Total = 300_000m,
+            InvoicedAt = TimeProvider.System.GetUtcNow(), InvoiceDate = TimeProvider.System.Today(), ClaimDeadline = TimeProvider.System.Today().AddDays(3), Total = 300_000m,
         };
         await api.UseDbAsync(db =>
         {
@@ -41,7 +44,11 @@ public class QualityClaimWindowTests
     }
 
     private static Task InvoicedDaysAgoAsync(AuthApiFactory api, Guid invoiceId, int days) =>
-        api.UseDbAsync(db => db.SalesInvoices.Where(i => i.Id == invoiceId).ToList().ForEach(i => i.InvoiceDate = TimeProvider.System.Today().AddDays(-days)));
+        api.UseDbAsync(db => db.SalesInvoices.Where(i => i.Id == invoiceId).ToList().ForEach(i =>
+        {
+            i.InvoiceDate = TimeProvider.System.Today().AddDays(-days);
+            i.ClaimDeadline = i.InvoiceDate.AddDays(3);
+        }));
 
     private static async Task<HttpResponseMessage> SaveWindowAsync(HttpClient owner, int? days)
     {
@@ -75,23 +82,23 @@ public class QualityClaimWindowTests
     }
 
     [Fact]
-    public async Task The_owner_changes_the_window_and_the_trader_sees_the_deadline()
+    public async Task A_new_setting_moves_no_deadline_of_an_invoice_already_saved()
     {
         using var api = new QualityClaimApiFactory();
         var world = await SoldAsync(api);
-        var owner = world.Owner;
         await InvoicedDaysAgoAsync(api, world.InvoiceId, 7);
 
-        var saved = await (await SaveWindowAsync(owner, 7)).ReadAsync(HttpStatusCode.OK);
-        Assert.Equal(7, saved.GetProperty("claimWindowDays").GetInt32());
+        var saved = await (await SaveWindowAsync(world.Owner, 30)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal(30, saved.GetProperty("claimWindowDays").GetInt32());
 
         var mine = await (await world.Trader.Client.GetAsync($"/api/me/invoices/{world.InvoiceId}")).ReadAsync(HttpStatusCode.OK);
-        Assert.Equal(TimeProvider.System.Today().ToString("yyyy-MM-dd"), mine.Text("claimDeadline"));
-        Assert.Equal(HttpStatusCode.Created, (await world.Trader.Client.PostClaimAsync(world.InvoiceId)).StatusCode);
+        Assert.Equal(TimeProvider.System.Today().AddDays(-4).ToString("yyyy-MM-dd"), mine.Text("claimDeadline"));
+        var refused = await (await world.Trader.Client.PostClaimAsync(world.InvoiceId)).ReadAsync(HttpStatusCode.Conflict);
+        Assert.Equal(QualityClaimWindow.ReasonCode, refused.Text("reasonCode"));
 
         // A client that does not send the field keeps what is stored.
-        var kept = await (await SaveWindowAsync(owner, null)).ReadAsync(HttpStatusCode.OK);
-        Assert.Equal(7, kept.GetProperty("claimWindowDays").GetInt32());
+        var kept = await (await SaveWindowAsync(world.Owner, null)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal(30, kept.GetProperty("claimWindowDays").GetInt32());
     }
 
     [Theory]
@@ -108,17 +115,27 @@ public class QualityClaimWindowTests
     }
 
     [SqlServerFact]
-    public async Task A_cooperative_that_already_exists_gets_3_days_from_the_migration()
+    public async Task The_migration_gives_each_invoice_already_saved_the_days_the_cooperative_has_set()
     {
         await using var database = SqlServerTestDatabase.Create();
         await using var db = database.CreateContext();
         var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync("20261206125941_OneHarvestCagesTable");
-        var cooperativeId = Guid.NewGuid();
-        await db.Database.ExecuteSqlAsync($"INSERT INTO Cooperatives (Id, FullName, CreatedAt) VALUES ({cooperativeId}, N'HTX', SYSDATETIMEOFFSET())");
+        await migrator.MigrateAsync();
+        var cooperative = new Cooperative { FullName = "HTX", ClaimWindowDays = 5 };
+        var account = new Account { Username = "owner", DisplayName = "Owner", SubjectType = SubjectType.CooperativeOwner, StatusId = StatusIds.Account.Active };
+        var invoice = new SalesInvoice
+        {
+            Code = "HD000001", InvoicedAt = DateTimeOffset.UtcNow, InvoiceDate = new DateOnly(2026, 12, 1), Zone = new FarmingZone { Cooperative = cooperative, Code = "KV01", Name = "A" },
+            CreatedByAccountId = account.Id,
+        };
+        db.AddRange(cooperative, account, invoice);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
 
+        // Down takes the deadline away; Up runs again over an invoice that exists.
+        await migrator.MigrateAsync("20261208162209_CooperativeClaimWindowDays");
         await migrator.MigrateAsync();
 
-        Assert.Equal(3, await db.Cooperatives.Where(c => c.Id == cooperativeId).Select(c => c.ClaimWindowDays).SingleAsync());
+        Assert.Equal(new DateOnly(2026, 12, 6), await db.SalesInvoices.Where(i => i.Id == invoice.Id).Select(i => i.ClaimDeadline).SingleAsync());
     }
 }

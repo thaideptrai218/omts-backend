@@ -5,8 +5,6 @@ using OMTS.Application.Common.Results;
 using OMTS.Application.Features.AccessManagement.Dtos;
 using OMTS.Application.Features.Sales.Debts;
 using OMTS.Application.Features.Sales.Invoices.Dtos;
-using OMTS.Application.Features.Sales.QualityClaims;
-using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
@@ -19,7 +17,6 @@ namespace OMTS.Application.Features.Sales.Invoices;
 public sealed class MyInvoiceService(
     ISalesInvoiceRepository invoices,
     ICustomerRepository customers,
-    ICooperativeRepository cooperatives,
     CustomerDebtReader debts,
     SalesInvoiceViews views,
     IStatusCatalog statusCatalog,
@@ -38,14 +35,12 @@ public sealed class MyInvoiceService(
         var (pageNumber, size) = (Math.Clamp(page, 1, int.MaxValue / MaxPageSize), Math.Clamp(pageSize, 1, MaxPageSize));
         var (rows, total) = await invoices.ListOfCustomerAsync(customer.Id, pageNumber, size, cancellationToken);
         var allocation = await debts.AllocationAsync(customer.Id, cancellationToken);
-        var claimDays = await ClaimWindowDaysAsync(cancellationToken);
         var items = rows.Select(row =>
         {
             var state = SalesInvoicePaidState.Of(row.Id, row.StatusId, row.Total, customer.Id, ownPayments: 0m, allocation);
             return new MyInvoiceRow(
                 row.Id, row.Code, row.InvoicedAt, row.InvoiceDate, row.ZoneName, row.PurchaseRequestCode, row.TotalKg, row.Total, row.StatusId,
-                statusCatalog.DisplayNameOf(row.StatusId), row.PaymentTerm, state.IsPaid, state.Unpaid,
-                QualityClaimWindow.LastDay(row.InvoiceDate, claimDays));
+                statusCatalog.DisplayNameOf(row.StatusId), row.PaymentTerm, state.IsPaid, state.Unpaid, row.ClaimDeadline);
         }).ToList();
         var empty = total == 0 ? UserMessages.NothingToShowYet : null;
         return new MyInvoiceList(new Paged<MyInvoiceRow>(items, pageNumber, size, total), empty?.Text, empty?.Code);
@@ -73,12 +68,8 @@ public sealed class MyInvoiceService(
         return new MyInvoiceView(
             invoice.Id, invoice.Code, invoice.InvoicedAt, invoice.InvoiceDate, invoice.Zone.Name, invoice.PurchaseRequestId, invoice.PurchaseRequest?.Code, lines,
             lines.Sum(l => l.Kg), invoice.Subtotal, invoice.VatTotal, invoice.DiscountAmount, invoice.OtherCharges, invoice.PriceCutTotal, invoice.Total, invoice.PaymentTerm,
-            invoice.StatusId, statusCatalog.DisplayNameOf(invoice.StatusId), state.IsPaid, state.Covered, state.Unpaid, payments, views.QrUrlOf(invoice),
-            QualityClaimWindow.LastDay(invoice.InvoiceDate, await ClaimWindowDaysAsync(cancellationToken)));
+            invoice.StatusId, statusCatalog.DisplayNameOf(invoice.StatusId), state.IsPaid, state.Covered, state.Unpaid, payments, views.QrUrlOf(invoice), invoice.ClaimDeadline);
     }
-
-    private async Task<int> ClaimWindowDaysAsync(CancellationToken cancellationToken) =>
-        (await cooperatives.GetCurrentAsync(cancellationToken))?.ClaimWindowDays ?? Cooperative.DefaultClaimWindowDays;
 
     /// <summary>The profile linked to the trader's account; a merged profile holds nothing any more.</summary>
     private async Task<Customer?> ProfileAsync(CancellationToken cancellationToken)

@@ -23,6 +23,8 @@ public class SalesInvoice : AuditableEntity, IHasStatus
     /// <summary>The business date (UTC+7) of <see cref="InvoicedAt"/>: what the searches, statements and reports filter on.</summary>
     public DateOnly InvoiceDate { get; set; }
 
+    /// <summary>BR-CLAIM-01: the last day (UTC+7) the trader can report a quality problem, from the cooperative setting when the invoice was saved; a later change of the setting does not move it.</summary>
+    public DateOnly ClaimDeadline { get; set; }
     public Guid ZoneId { get; set; }
     public FarmingZone Zone { get; set; } = null!;
 

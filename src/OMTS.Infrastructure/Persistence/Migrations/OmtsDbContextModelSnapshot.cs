@@ -8290,6 +8290,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CancelledByAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly>("ClaimDeadline")
+                        .HasColumnType("date");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(50)

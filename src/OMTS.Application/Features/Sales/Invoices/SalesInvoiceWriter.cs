@@ -6,7 +6,9 @@ using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Harvest;
 using OMTS.Application.Features.Sales.Orders;
 using OMTS.Application.Features.Sales.Products;
+using OMTS.Application.Features.Sales.QualityClaims;
 using OMTS.Domain.Constants;
+using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Sales;
 using OMTS.Domain.Enums;
 
@@ -18,6 +20,7 @@ namespace OMTS.Application.Features.Sales.Invoices;
 /// </summary>
 public sealed class SalesInvoiceWriter(
     ISalesInvoiceRepository invoices,
+    ICooperativeRepository cooperatives,
     SalesInvoiceLotSettler lotSettler,
     ProductStockLedger productLedger,
     SalesOrderProgress orderProgress,
@@ -45,11 +48,13 @@ public sealed class SalesInvoiceWriter(
         var now = timeProvider.GetUtcNow();
         var today = BusinessClock.ToBusinessDate(now);
         var creator = sellerOnTransfer ?? currentUser.AccountId!.Value;
+        var claimDays = (await cooperatives.GetCurrentAsync(cancellationToken))?.ClaimWindowDays ?? Cooperative.DefaultClaimWindowDays;
         var invoice = new SalesInvoice
         {
             Code = code,
             InvoicedAt = now,
             InvoiceDate = today,
+            ClaimDeadline = QualityClaimWindow.LastDay(today, claimDays),
             ZoneId = facts.ZoneId,
             CustomerId = facts.Customer?.Id,
             Customer = facts.Customer,

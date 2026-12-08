@@ -102,7 +102,7 @@ public class Cooperative : AuditableEntity
     /// <summary>A walk-in invoice must be paid in full; true when OMTS is first set up.</summary>
     public bool CustomerNoDebtForWalkIn { get; set; } = true;
 
-    /// <summary>BR-CLAIM-01: the days after the invoice date in which the trader can still report a quality problem, and so ask for a return; 3 when OMTS is first set up. The Cooperative can record a return at any time.</summary>
+    /// <summary>BR-CLAIM-01: the days after the invoice date in which the trader can still report a quality problem, and so ask for a return; 3 when OMTS is first set up. Used for invoices saved after a change; each invoice keeps its own last day. The Cooperative can record a return at any time.</summary>
     public int ClaimWindowDays { get; set; } = DefaultClaimWindowDays;
 
     public const int DefaultClaimWindowDays = 3;
