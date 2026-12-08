@@ -14,4 +14,7 @@ public sealed class NotConfiguredZaloOpenApi : IZaloOpenApi
 
     public Task<ZaloLookup> GetPhoneNumberAsync(string accessToken, string phoneToken, CancellationToken cancellationToken) =>
         Task.FromResult(ZaloLookup.Unavailable);
+
+    public Task<ZaloLookup> ExchangeWebCodeAsync(string code, string codeVerifier, CancellationToken cancellationToken) =>
+        Task.FromResult(ZaloLookup.Unavailable);
 }

@@ -46,6 +46,9 @@ x-api-environment: &api-environment
   Ocr__Qwen__DisableThinking: ${OCR_QWEN_DISABLE_THINKING:-true}
   Zalo__Provider: ${ZALO_PROVIDER:-}
   Zalo__AppSecret: ${ZALO_APP_SECRET:-}
+  # "Đăng nhập bằng Zalo" on the web: the App ID of the Zalo App the Mini App belongs to (ZALO_APP_SECRET is its secret).
+  # Empty: the web Zalo login answers MSG04.
+  Zalo__AppId: ${ZALO_APP_ID:-}
   # Zalo refuses callers outside Vietnam (-501): the Vietnamese forward proxy for the Zalo calls only. It holds the proxy
   # password, so the value lives in .env; unset, the API connects to Zalo directly.
   Zalo__ProxyUrl: ${ZALO_PROXY_URL:-}

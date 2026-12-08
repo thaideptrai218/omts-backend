@@ -162,9 +162,31 @@ public sealed class ZaloLinkService(
     /// this account a user or an administrator ended is refused with 403 ZALO_DEVICE_REVOKED: only <see cref="LinkAsync"/>
     /// opens it again. A session ended by token reuse does not count, so the app may sign in again by itself.
     /// </summary>
-    public async Task<Result<AuthTokens>> LoginAsync(ZaloLoginRequest request, ClientInfo client, CancellationToken cancellationToken)
+    public async Task<Result<AuthTokens>> LoginAsync(ZaloLoginRequest request, ClientInfo client, CancellationToken cancellationToken) =>
+        await LoginLinkedAsync(request.ZaloAccessToken, request.ClientType, request.DeviceName, request.DeviceId, AuthMethod.ZaloMiniApp, client, cancellationToken);
+
+    /// <summary>
+    /// "Đăng nhập bằng Zalo" on the web: the authorization code is exchanged for a Zalo access token of the same Zalo App as the
+    /// Mini App, and the account linked to that Zalo user gets a web session. The web never gets a phone number from Zalo, so
+    /// a Zalo user who never linked in the Mini App gets 404 ZALO_NOT_LINKED. The person chose to sign in here, so a device
+    /// whose session was ended is not refused (as with the password).
+    /// </summary>
+    public async Task<Result<AuthTokens>> LoginOnWebAsync(ZaloWebLoginRequest request, ClientInfo client, CancellationToken cancellationToken)
     {
-        var zaloUser = await zalo.GetUserIdAsync(request.ZaloAccessToken, cancellationToken);
+        var token = await zalo.ExchangeWebCodeAsync(request.Code, request.CodeVerifier, cancellationToken);
+        if (Refusal(token, UserMessages.ZaloTokenInvalid, ErrorKind.Unauthorized) is { } codeError)
+        {
+            return codeError;
+        }
+
+        return await LoginLinkedAsync(token.Value!, ClientType.Web, request.DeviceName, request.DeviceId, AuthMethod.ZaloWeb, client, cancellationToken);
+    }
+
+    private async Task<Result<AuthTokens>> LoginLinkedAsync(
+        string zaloAccessToken, ClientType clientType, string? deviceName, string? deviceId, AuthMethod method, ClientInfo client,
+        CancellationToken cancellationToken)
+    {
+        var zaloUser = await zalo.GetUserIdAsync(zaloAccessToken, cancellationToken);
         if (Refusal(zaloUser, UserMessages.ZaloTokenInvalid, ErrorKind.Unauthorized) is { } userError)
         {
             return userError;
@@ -187,7 +209,7 @@ public sealed class ZaloLinkService(
             return new AppError(ErrorKind.Forbidden, UserMessages.TemporaryPasswordExpired);
         }
 
-        var deviceKey = authService.DeviceKeyOf(request.DeviceId);
+        var deviceKey = method == AuthMethod.ZaloMiniApp ? authService.DeviceKeyOf(deviceId) : null;
         if (deviceKey is not null
             && await sessions.GetLatestForDeviceAsync(account.Id, deviceKey, cancellationToken) is { RevokedAt: not null } latest
             && latest.RevokeCause != SessionRevokeCause.TokenReuse)
@@ -210,8 +232,7 @@ public sealed class ZaloLinkService(
             }
         }
 
-        return await authService.CreateSessionAsync(
-            account, request.ClientType, request.DeviceName, client, AuthMethod.ZaloMiniApp, request.DeviceId, cancellationToken);
+        return await authService.CreateSessionAsync(account, clientType, deviceName, client, method, deviceId, cancellationToken);
     }
 
     /// <summary>
@@ -318,7 +339,7 @@ public sealed class ZaloLinkService(
 
     /// <summary>
     /// The user removes the link from the Mini App (Zalo rule: users delete their own data). The account stays;
-    /// every Mini App session of the account ends, on every device, and so does the current session, so the next opening
+    /// every Mini App and web Zalo session of the account ends, on every device, and so does the current session, so the next opening
     /// of the Mini App is a guest until linked again.
     /// </summary>
     public async Task<Result<Done>> UnlinkAsync(Guid accountId, Guid sessionId, CancellationToken cancellationToken)
@@ -337,6 +358,7 @@ public sealed class ZaloLinkService(
 
         var now = timeProvider.GetUtcNow();
         await sessions.RevokeByMethodAsync(accountId, AuthMethod.ZaloMiniApp, now, "Zalo link removed", cancellationToken);
+        await sessions.RevokeByMethodAsync(accountId, AuthMethod.ZaloWeb, now, "Zalo link removed", cancellationToken);
         if (await sessions.GetAsync(sessionId, accountId, cancellationToken) is { } session)
         {
             session.Revoke(now, "Zalo link removed");
