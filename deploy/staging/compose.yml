@@ -49,6 +49,18 @@ x-api-environment: &api-environment
   # Zalo refuses callers outside Vietnam (-501): the Vietnamese forward proxy for the Zalo calls only. It holds the proxy
   # password, so the value lives in .env; unset, the API connects to Zalo directly.
   Zalo__ProxyUrl: ${ZALO_PROXY_URL:-}
+  # ZNS through the cooperative's Official Account (docs/operations-reference.md): verification codes go through the approved
+  # OTP template instead of SMS. ZALO_ZNS_APP_ID is the Zalo app the Official Account authorized, not the Mini App, so it has
+  # its own ZALO_ZNS_SECRET_KEY (empty = ZALO_APP_SECRET). ZALO_ZNS_REFRESH_TOKEN starts the access once; the API then keeps
+  # each renewed pair in the database. No template id: codes go by SMS, which staging does not have.
+  Zalo__Zns__AppId: ${ZALO_ZNS_APP_ID:-}
+  Zalo__Zns__SecretKey: ${ZALO_ZNS_SECRET_KEY:-}
+  Zalo__Zns__RefreshToken: ${ZALO_ZNS_REFRESH_TOKEN:-}
+  Zalo__Zns__VerificationCodeTemplateId: ${ZALO_ZNS_OTP_TEMPLATE_ID:-}
+  Zalo__Zns__VerificationCodeParameter: ${ZALO_ZNS_OTP_PARAMETER:-otp}
+  # The key ring that protects those stored tokens lives on the volume: in the container it would be lost on every
+  # deploy, and the API could no longer read the refresh token it saved (Zalo accepts each one only once).
+  DataProtection__KeysPath: /app/App_Data/keys
   # Trader payments of the Zalo Mini App: Checkout SDK + payOS (decision of 21/11/2026). CHECKOUT_PROVIDER=PayOS needs every key below
   # in .env; unset, every checkout answers MSG04 and no money is taken. The report to Zalo goes through ZALO_PROXY_URL like the other Zalo calls.
   Checkout__Provider: ${CHECKOUT_PROVIDER:-}
