@@ -6,7 +6,7 @@ Detailed rules of the API modules: authentication and sessions, roles, notificat
 
 `POST /api/auth/login` (a phone number or a username, and the password) returns a 15-minute access token and a
 refresh token (7 days web / 30 days mobile, rotated on every `POST /api/auth/refresh`); `POST /api/auth/logout`
-revokes the session. Every `AuthTokens` response (login, refresh, `zalo/login`; also the `tokens` object of a password
+revokes the session. Every `AuthTokens` response (login, refresh, `zalo/login`, `zalo/web-login`; also the `tokens` object of a password
 change) has the field `refreshTokenRotated`. Normally it is `true`: `refreshToken` is a new token, and after a refresh
 the old one stops working. If the client sends the token that its previous refresh just
 replaced (the response was lost, or two requests carried the same token), it gets, for 30 seconds (`Jwt:RefreshGracePeriod`),

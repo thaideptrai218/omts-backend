@@ -94,6 +94,45 @@ internal sealed class GraphZaloOpenApi(HttpClient http, IOptions<ZaloOptions> op
             : ZaloLookup.Rejected;
     }
 
+    public async Task<ZaloLookup> ExchangeWebCodeAsync(string code, string codeVerifier, CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        if (string.IsNullOrWhiteSpace(settings.AppId))
+        {
+            logger.LogError("Zalo:AppId is not set; the web Zalo login cannot exchange its code");
+            return ZaloLookup.Unavailable;
+        }
+
+        // POST oauth.zaloapp.com/v4/access_token, App secret in the secret_key header (Social API v4, PKCE).
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(settings.OAuthBaseUrl), "v4/access_token"))
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["app_id"] = settings.AppId.Trim(),
+                ["code"] = code,
+                ["code_verifier"] = codeVerifier,
+                ["grant_type"] = "authorization_code",
+            }),
+        };
+        request.Headers.TryAddWithoutValidation("secret_key", settings.AppSecret);
+
+        using var body = await SendAsync(request, "web login code", cancellationToken);
+        if (body is null)
+        {
+            return ZaloLookup.Unavailable;
+        }
+
+        var root = body.RootElement;
+        if (Text(root, "access_token") is { Length: > 0 } accessToken)
+        {
+            return ZaloLookup.Found(accessToken);
+        }
+
+        // An expired, reused or foreign code, or a verifier that does not match it, is the user's: they try again.
+        logger.LogInformation("Zalo refused a web login code (error {Error})", ErrorCode(root));
+        return ZaloLookup.Rejected;
+    }
+
     /// <summary>The parsed answer, or null when Zalo could not be reached or did not answer with JSON.</summary>
     private async Task<JsonDocument?> SendAsync(HttpRequestMessage request, string what, CancellationToken cancellationToken)
     {

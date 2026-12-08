@@ -29,6 +29,10 @@ public sealed class FakeZaloOpenApi : IZaloOpenApi
     public Task<ZaloLookup> GetPhoneNumberAsync(string accessToken, string phoneToken, CancellationToken cancellationToken) =>
         Task.FromResult(Read(accessToken).Outcome == ZaloLookupOutcome.Found ? Read(phoneToken) : ZaloLookup.Rejected);
 
+    /// <summary>The code <c>fake:&lt;zalo user id&gt;</c> gives the access token <c>fake:&lt;zalo user id&gt;</c>.</summary>
+    public Task<ZaloLookup> ExchangeWebCodeAsync(string code, string codeVerifier, CancellationToken cancellationToken) =>
+        Task.FromResult(Read(code).Outcome == ZaloLookupOutcome.Found ? ZaloLookup.Found(code) : ZaloLookup.Rejected);
+
     private static ZaloLookup Read(string token) =>
         token.StartsWith(Prefix, StringComparison.Ordinal) && token.Length > Prefix.Length
             ? ZaloLookup.Found(token[Prefix.Length..])

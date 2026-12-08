@@ -105,9 +105,48 @@ public class GraphZaloOpenApiTests
         Assert.Equal(ZaloLookupOutcome.Unavailable, (await failing.GetUserIdAsync("access-1", CancellationToken.None)).Outcome);
     }
 
-    private GraphZaloOpenApi Api(Func<HttpRequestMessage, HttpResponseMessage> answer)
+    [Fact]
+    public async Task Web_login_code_is_exchanged_at_the_oauth_server_with_the_verifier()
     {
-        var options = new ZaloOptions { Provider = ZaloOptions.GraphProvider, AppSecret = _appSecret };
+        HttpRequestMessage? sent = null;
+        string? form = null;
+        var api = Api(request =>
+        {
+            sent = request;
+            using (var reader = new StreamReader(request.Content!.ReadAsStream())) form = reader.ReadToEnd();
+            return Json("""{ "access_token": "user-access", "refresh_token": "r", "expires_in": "3600" }""");
+        });
+
+        var lookup = await api.ExchangeWebCodeAsync("code-1", "verifier-1", CancellationToken.None);
+
+        Assert.Equal(ZaloLookup.Found("user-access"), lookup);
+        Assert.Equal(HttpMethod.Post, sent!.Method);
+        Assert.Equal("https://oauth.zaloapp.com/v4/access_token", sent.RequestUri!.ToString());
+        Assert.Equal(_appSecret, Header(sent, "secret_key"));
+        Assert.Equal("app_id=1234567890&code=code-1&code_verifier=verifier-1&grant_type=authorization_code", form);
+    }
+
+    [Fact]
+    public async Task Web_login_code_refused_by_zalo_or_without_app_id_is_not_success()
+    {
+        var refused = await Api(_ => Json("""{ "error": -14014, "error_name": "Invalid code" }"""))
+            .ExchangeWebCodeAsync("code", "verifier", CancellationToken.None);
+        Assert.Equal(ZaloLookupOutcome.Rejected, refused.Outcome);
+
+        var called = false;
+        var noAppId = await Api(_ => { called = true; return Json("{}"); }, appId: "")
+            .ExchangeWebCodeAsync("code", "verifier", CancellationToken.None);
+        Assert.Equal(ZaloLookupOutcome.Unavailable, noAppId.Outcome);
+        Assert.False(called);
+
+        var down = await Api(_ => new HttpResponseMessage(HttpStatusCode.BadGateway))
+            .ExchangeWebCodeAsync("code", "verifier", CancellationToken.None);
+        Assert.Equal(ZaloLookupOutcome.Unavailable, down.Outcome);
+    }
+
+    private GraphZaloOpenApi Api(Func<HttpRequestMessage, HttpResponseMessage> answer, string appId = "1234567890")
+    {
+        var options = new ZaloOptions { Provider = ZaloOptions.GraphProvider, AppSecret = _appSecret, AppId = appId };
         var http = new HttpClient(new StubHandler(answer)) { BaseAddress = new Uri(options.BaseUrl) };
         return new GraphZaloOpenApi(http, Options.Create(options), NullLogger<GraphZaloOpenApi>.Instance);
     }

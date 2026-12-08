@@ -20,4 +20,10 @@ public interface IZaloOpenApi
     /// "84912345678"). A phone token works once and for about two minutes.
     /// </summary>
     Task<ZaloLookup> GetPhoneNumberAsync(string accessToken, string phoneToken, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// "Đăng nhập bằng Zalo" on the web (Social API v4 with PKCE): the authorization code Zalo sent back to the web, with the
+    /// code verifier the web kept, exchanged for a user access token of the Zalo App. The code works once and for a few minutes.
+    /// </summary>
+    Task<ZaloLookup> ExchangeWebCodeAsync(string code, string codeVerifier, CancellationToken cancellationToken);
 }

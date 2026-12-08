@@ -82,6 +82,23 @@ public sealed class AuthController(AuthService authService, ZaloLinkService zalo
         (await zaloLinks.LoginAsync(request, HttpContext.ClientInfo(), cancellationToken)).ToActionResult(Ok);
 
     /// <summary>
+    /// "Đăng nhập bằng Zalo" on the web (Zalo Social API v4 with PKCE): the authorization code and its code verifier give a web
+    /// session for the account the Mini App linked to that Zalo user. 404 ZALO_NOT_LINKED when it never linked; 401
+    /// ZALO_TOKEN_INVALID for an expired, reused or foreign code; 503 when Zalo or <c>Zalo:AppId</c> is unavailable.
+    /// </summary>
+    [EnableRateLimiting(RateLimitingExtensions.Logins)]
+    [HttpPost("zalo/web-login")]
+    [AllowAnonymous]
+    [ProducesResponseType<AuthTokens>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> LoginWithZaloOnWeb(ZaloWebLoginRequest request, CancellationToken cancellationToken) =>
+        (await zaloLinks.LoginOnWebAsync(request, HttpContext.ClientInfo(), cancellationToken)).ToActionResult(Ok);
+
+    /// <summary>
     /// Exchanges a refresh token for new tokens; the old refresh token stops working (<c>refreshTokenRotated</c> true).
     /// The token the previous refresh just replaced is answered for 30 seconds with a new access token and itself, echoed
     /// back, with <c>refreshTokenRotated</c> false: the client keeps the token it holds and must not store another.
