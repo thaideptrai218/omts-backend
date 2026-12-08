@@ -34,6 +34,7 @@ internal sealed class CooperativeConfiguration : IEntityTypeConfiguration<Cooper
         {
             t.HasCheckConstraint("CK_Cooperative_CustomerMaxDebtAmount", "[CustomerMaxDebtAmount] IS NULL OR [CustomerMaxDebtAmount] > 0");
             t.HasCheckConstraint("CK_Cooperative_CustomerMaxDebtDays", "[CustomerMaxDebtDays] IS NULL OR [CustomerMaxDebtDays] >= 1");
+            t.HasCheckConstraint("CK_Cooperative_ClaimWindowDays", "[ClaimWindowDays] BETWEEN 1 AND 365");
             t.HasCheckConstraint("CK_Cooperative_AverageKgPerCage", "[AverageKgPerCage] > 0");
             t.HasCheckConstraint("CK_Cooperative_DaysBeforeAutoClose", "[DaysBeforeAutoClose] >= 1");
             t.HasCheckConstraint("CK_Cooperative_AttendanceRadiusMeters", "[AttendanceRadiusMeters] BETWEEN 10 AND 5000");

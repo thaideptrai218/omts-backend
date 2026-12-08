@@ -1,3 +1,4 @@
+using OMTS.Application.Common;
 using OMTS.Application.Common.Constants;
 using OMTS.Application.Common.Exceptions;
 using OMTS.Application.Common.Interfaces;
@@ -10,6 +11,7 @@ using OMTS.Application.Features.Files;
 using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Constants;
+using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Sales;
 
 namespace OMTS.Application.Features.Sales.QualityClaims;
@@ -20,6 +22,7 @@ namespace OMTS.Application.Features.Sales.QualityClaims;
 /// </summary>
 public sealed class QualityClaimSubmissionService(
     ICustomerRepository customers,
+    ICooperativeRepository cooperatives,
     ISalesInvoiceRepository invoices,
     IQualityClaimRepository claims,
     IInvoiceSalesReturnCheck salesReturns,
@@ -38,7 +41,7 @@ public sealed class QualityClaimSubmissionService(
     private sealed record ClaimableInvoice(Customer Customer, SalesInvoice Invoice);
 
     /// <summary>
-    /// 404 for an invoice of another trader; MSG-GEN-09 for one that is cancelled, has a sales return or already has a claim Awaiting response; MSG-GEN-01 for a missing description or photo;
+    /// 404 for an invoice of another trader; MSG-GEN-09 for one that is cancelled, past the claim window, has a sales return or already has a claim Awaiting response; MSG-GEN-01 for a missing description or photo;
     /// 502 MSG-GEN-03 when a photo cannot be uploaded (nothing is saved).
     /// </summary>
     public async Task<Result<QualityClaimSaved>> SubmitAsync(Guid accountId, Guid invoiceId, SubmitQualityClaim entry, IReadOnlyList<IncomingFile> photos, CancellationToken cancellationToken)
@@ -150,6 +153,13 @@ public sealed class QualityClaimSubmissionService(
         if (invoice.StatusId != StatusIds.SalesInvoice.Completed)
         {
             return (null, AppError.Conflict(UserMessages.WrongStatus($"Sales invoice {invoice.Code}", statusCatalog.DisplayNameOf(invoice.StatusId))));
+        }
+
+        var days = (await cooperatives.GetCurrentAsync(cancellationToken))?.ClaimWindowDays ?? Cooperative.DefaultClaimWindowDays;
+        var deadline = QualityClaimWindow.LastDay(invoice.InvoiceDate, days);
+        if (timeProvider.Today() > deadline)
+        {
+            return (null, QualityClaimWindow.Over(invoice.Code, days, deadline));
         }
 
         if (await salesReturns.HasSalesReturnAsync(invoice.Id, cancellationToken))

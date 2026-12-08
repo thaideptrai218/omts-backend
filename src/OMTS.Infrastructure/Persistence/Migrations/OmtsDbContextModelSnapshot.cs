@@ -2189,6 +2189,9 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<int>("ClaimWindowDays")
+                        .HasColumnType("int");
+
                     b.Property<string>("CoverPhotoUrl")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -2338,6 +2341,8 @@ namespace OMTS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Cooperative_AttendanceSessionMinutes", "[AttendanceSessionMinutes] BETWEEN 1 AND 239");
 
                             t.HasCheckConstraint("CK_Cooperative_AverageKgPerCage", "[AverageKgPerCage] > 0");
+
+                            t.HasCheckConstraint("CK_Cooperative_ClaimWindowDays", "[ClaimWindowDays] BETWEEN 1 AND 365");
 
                             t.HasCheckConstraint("CK_Cooperative_CustomerMaxDebtAmount", "[CustomerMaxDebtAmount] IS NULL OR [CustomerMaxDebtAmount] > 0");
 

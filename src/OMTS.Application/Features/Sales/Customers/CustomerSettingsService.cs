@@ -58,6 +58,7 @@ public sealed class CustomerSettingsService(ICooperativeRepository cooperatives,
         cooperative.CustomerRequireFacebook = required.Facebook;
         cooperative.CustomerRequireBank = required.Bank;
         cooperative.CustomerRequireTaxCode = required.TaxCode;
+        cooperative.ClaimWindowDays = request.ClaimWindowDays ?? cooperative.ClaimWindowDays;
         var (changedBefore, changedAfter) = AuditDiff.Changed(before, Snapshot(cooperative));
         if (changedAfter is not null)
         {
@@ -91,6 +92,11 @@ public sealed class CustomerSettingsService(ICooperativeRepository cooperatives,
             invalid.Add("Required fields");
         }
 
+        if (request.ClaimWindowDays is < 1 or > Cooperative.MaxClaimWindowDays)
+        {
+            invalid.Add("Claim window days");
+        }
+
         if (request.MaxDebtAmount is { } amount && (amount is <= 0m or > MaxDebtAmount || decimal.Truncate(amount) != amount))
         {
             invalid.Add("Debt amount");
@@ -118,7 +124,8 @@ public sealed class CustomerSettingsService(ICooperativeRepository cooperatives,
         cooperative.CustomerAllowMoreDebtOverLimit,
         cooperative.CustomerNoDebtForWalkIn,
         RequiredOf(cooperative),
-        RowVersionGuard.Encode(cooperative.RowVersion));
+        RowVersionGuard.Encode(cooperative.RowVersion),
+        cooperative.ClaimWindowDays);
 
     internal static CustomerRequiredFields RequiredOf(Cooperative cooperative) => new(
         cooperative.CustomerRequirePhoneNumber2,
@@ -134,6 +141,6 @@ public sealed class CustomerSettingsService(ICooperativeRepository cooperatives,
     {
         c.CustomerDebtWarningEnabled, c.CustomerMaxDebtAmount, c.CustomerMaxDebtDays, c.CustomerAllowMoreDebtOverLimit, c.CustomerNoDebtForWalkIn,
         c.CustomerRequirePhoneNumber2, c.CustomerRequireEmail, c.CustomerRequireGender, c.CustomerRequireBirthDate, c.CustomerRequireAddress, c.CustomerRequireFacebook,
-        c.CustomerRequireBank, c.CustomerRequireTaxCode,
+        c.CustomerRequireBank, c.CustomerRequireTaxCode, c.ClaimWindowDays,
     };
 }
