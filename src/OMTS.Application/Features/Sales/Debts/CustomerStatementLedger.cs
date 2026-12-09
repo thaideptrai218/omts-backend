@@ -44,7 +44,7 @@ public sealed record CustomerStatementLines(decimal OpeningDebt, IReadOnlyList<C
 /// BR-DEBT-04 as a pure function: the debt at the start of the period counts the entries dated before it; each entry of the period is followed by the debt after it.
 /// A cancelled invoice, payment, sales return or adjustment stays on its own date, marked Cancelled, and counts 0, so a past period can change after a later cancellation; so does a
 /// payment that waits for its transfer, until the transfer arrives. A payment with a discount gives two entries (the money and the discount), an invoice with price cuts
-/// one entry for what it was worth and one per cut. Same day: invoices, price cuts, returns, payments, discounts, money paid back and adjustments, each by time, then code.
+/// one entry for what it was worth and one per cut. Same day: by the time each happened (an entry with only a date, a price cut, goes last), so the running debt follows what really came first; at the same time the invoice, price cut, return, payment, discount, money paid back and adjustment, then code.
 /// A caller that summed the debt before the period apart (<c>ICustomerDebtQuery.DebtBeforeAsync</c>) passes it as the opening debt, with only the rows of the period.
 /// </summary>
 public static class CustomerStatementLedger
@@ -72,7 +72,7 @@ public static class CustomerStatementLedger
         foreach (var r in returns ?? [])
         {
             all.Add(new CustomerStatementEntry(
-                r.ReturnDate, CustomerStatementEntryKind.Return, r.Id, r.Code, r.Value, r.Cancelled ? 0m : -r.Value, r.InvoiceCode, null, false, r.Cancelled, 0m, r.CancelledAt, Note: r.Reason, CancelReason: r.CancelReason));
+                r.ReturnDate, CustomerStatementEntryKind.Return, r.Id, r.Code, r.Value, r.Cancelled ? 0m : -r.Value, r.InvoiceCode, null, false, r.Cancelled, 0m, r.CancelledAt, Note: r.Reason, CancelReason: r.CancelReason, At: r.At));
         }
 
         foreach (var p in payments)
@@ -108,7 +108,7 @@ public static class CustomerStatementLedger
         var debt = opening;
         var entries = new List<CustomerStatementEntry>();
         foreach (var entry in all.Where(e => e.Date >= from && e.Date <= to)
-            .OrderBy(e => e.Date).ThenBy(e => e.Kind).ThenBy(e => e.At ?? DateTimeOffset.MinValue).ThenBy(e => e.Code, StringComparer.Ordinal))
+            .OrderBy(e => e.Date).ThenBy(e => e.At ?? DateTimeOffset.MaxValue).ThenBy(e => e.Kind).ThenBy(e => e.Code, StringComparer.Ordinal))
         {
             debt += entry.DebtChange;
             entries.Add(entry with { DebtAfter = debt });

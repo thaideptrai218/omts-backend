@@ -123,6 +123,19 @@ public class SalesInvoiceOrderDecisionsTests
     }
 
     [Fact]
+    public void Pay_later_is_asked_of_another_user_but_never_of_the_owner()
+    {
+        var order = Order();
+
+        var (_, askedOfOther) = Decide(Entries(60m, cash: 1_000_000m, rest: SalesInvoiceRestPayment.PayLater), Facts(order));
+        var (byOwner, askedOfOwner) = Decide(Entries(60m, cash: 1_000_000m, rest: SalesInvoiceRestPayment.PayLater), Facts(order, byOwner: true));
+
+        Assert.Equal("MSG-SALE-12", askedOfOther);
+        Assert.Null(askedOfOwner);
+        Assert.Equal((SalesPaymentTerm.PayLater, 2_000_000m), (byOwner.Term, byOwner.LaterAmount));
+    }
+
+    [Fact]
     public void A_walk_in_buyer_takes_no_advance_and_no_pay_later()
     {
         var order = Order();

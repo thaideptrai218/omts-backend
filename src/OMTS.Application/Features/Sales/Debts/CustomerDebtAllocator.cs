@@ -23,7 +23,10 @@ public sealed record CustomerLedgerInvoice(
 }
 
 /// <summary>A sales return of an invoice of the profile, cancelled ones included (the statement lists them; the debt counts only those that stand).</summary>
-public sealed record CustomerLedgerReturn(Guid CustomerId, Guid Id, string Code, Guid InvoiceId, string InvoiceCode, DateOnly ReturnDate, decimal Value, bool Cancelled, DateTimeOffset? CancelledAt, string? CancelReason, string? Reason = null);
+/// <param name="At">When the return was recorded: the statement orders the entries of a day by time.</param>
+/// <param name="Reason">The reason given for the return; the statement shows it as the note.</param>
+public sealed record CustomerLedgerReturn(
+    Guid CustomerId, Guid Id, string Code, Guid InvoiceId, string InvoiceCode, DateOnly ReturnDate, decimal Value, bool Cancelled, DateTimeOffset? CancelledAt, string? CancelReason, DateTimeOffset? At = null, string? Reason = null);
 
 /// <summary>The part of a payment set against one invoice.</summary>
 public sealed record CustomerLedgerAllocation(Guid InvoiceId, decimal Amount);
@@ -76,6 +79,10 @@ public sealed record CustomerPaymentInternals(AccountRef? RecordedBy, AccountRef
 /// <param name="AgeDays">Days since its invoice date.</param>
 public sealed record UnpaidInvoice(Guid Id, string Code, DateOnly InvoiceDate, decimal Total, decimal Covered, decimal Unpaid, int AgeDays);
 
+/// <summary>The part of one payment that covers one invoice (the parts it names, the money taken with the invoice, or its share of the pool that pays the oldest invoices first).</summary>
+public sealed record InvoiceCoverage(
+    Guid InvoiceId, Guid PaymentId, string PaymentCode, CustomerPaymentMethod Method, DateOnly PaymentDate, DateTimeOffset? PaidAt, int StatusId, decimal Amount);
+
 /// <summary>What is left of the advances paid on one open order: money the customer paid that is reserved for that order's own invoices.</summary>
 public sealed record ReservedOrderAdvance(Guid SalesOrderId, string SalesOrderCode, decimal Amount);
 
@@ -84,8 +91,12 @@ public sealed record ReservedOrderAdvance(Guid SalesOrderId, string SalesOrderCo
 /// <param name="OldestUnpaidDate">The date the age of the debt counts from; null when there is no debt apart from the reserved advances.</param>
 /// <param name="Reserved">Per open order, what is left of its advances: shown apart ("Tiền ứng của DH…"), covering no invoice until that order's own invoices do.</param>
 public sealed record CustomerDebtAllocation(
-    decimal Debt, IReadOnlyList<UnpaidInvoice> UnpaidInvoices, DateOnly? OldestUnpaidDate, int? DebtAgeDays, IReadOnlyList<ReservedOrderAdvance>? Reserved = null)
+    decimal Debt, IReadOnlyList<UnpaidInvoice> UnpaidInvoices, DateOnly? OldestUnpaidDate, int? DebtAgeDays, IReadOnlyList<ReservedOrderAdvance>? Reserved = null,
+    IReadOnlyList<InvoiceCoverage>? Coverage = null)
 {
+    /// <summary>The payments that cover each invoice and how much of it each covers, from <see cref="CustomerDebtAllocator.Allocate"/>; empty where the allocation is read from the database.</summary>
+    public IReadOnlyList<InvoiceCoverage> InvoiceCoverage => Coverage ?? [];
+
     public static readonly CustomerDebtAllocation None = new(0m, [], null, null);
 
     /// <summary>The advances reserved for open orders, one entry per order.</summary>
@@ -132,14 +143,15 @@ public static class CustomerDebtAllocator
         var covered = open.ToDictionary(i => i.Id, _ => 0m);
         var needs = open.ToDictionary(i => i.Id, i => Math.Max(0m, i.Total - i.ReturnValue));
 
-        var pool = 0m;
+        var pool = new Pool();
+        var coverage = new List<InvoiceCoverage>();
         var reserved = new Dictionary<Guid, (string Code, decimal Amount)>();
         var orderOf = open.Where(i => i.SalesOrderId is not null).ToDictionary(i => i.Id, i => i.SalesOrderId!.Value);
         foreach (var payment in counted)
         {
             if (payment.Kind == CustomerPaymentKind.PaidBack)
             {
-                pool -= payment.Amount;
+                pool.Take(payment.Amount);
                 continue;
             }
 
@@ -156,6 +168,7 @@ public static class CustomerDebtAllocator
                         var own = Math.Min(part.Amount, need - covered[part.InvoiceId]);
                         covered[part.InvoiceId] += own;
                         used += own;
+                        Cover(coverage, part.InvoiceId, payment, own);
                     }
                 }
 
@@ -177,6 +190,7 @@ public static class CustomerDebtAllocator
                         var own = Math.Min(part.Amount, need - covered[part.InvoiceId]);
                         covered[part.InvoiceId] += own;
                         taken += own;
+                        Cover(coverage, part.InvoiceId, payment, own);
                     }
                 }
             }
@@ -185,30 +199,45 @@ public static class CustomerDebtAllocator
                 var own = Math.Min(credit, need - covered[invoiceId]);
                 covered[invoiceId] += own;
                 taken += own;
+                Cover(coverage, invoiceId, payment, own);
             }
 
-            pool += credit - taken;
+            pool.Add(payment, credit - taken);
         }
 
-        pool -= standing.Sum(a => a.Amount);
+        var adjusted = standing.Sum(a => a.Amount);
+        if (adjusted >= 0)
+        {
+            pool.Take(adjusted);
+        }
+        else
+        {
+            pool.Add(null, -adjusted);
+        }
 
-        if (pool >= 0)
+        if (pool.Balance >= 0)
         {
             foreach (var invoice in open)
             {
-                var part = Math.Min(pool, needs[invoice.Id] - covered[invoice.Id]);
-                covered[invoice.Id] += part;
-                pool -= part;
+                foreach (var (payment, amount) in pool.Spend(needs[invoice.Id] - covered[invoice.Id]))
+                {
+                    covered[invoice.Id] += amount;
+                    if (payment is not null)
+                    {
+                        Cover(coverage, invoice.Id, payment, amount);
+                    }
+                }
             }
         }
         else
         {
-            var shortfall = -pool;
+            var shortfall = -pool.Balance;
             for (var i = open.Count - 1; i >= 0 && shortfall > 0; i--)
             {
                 var part = Math.Min(shortfall, covered[open[i].Id]);
                 covered[open[i].Id] -= part;
                 shortfall -= part;
+                Uncover(coverage, open[i].Id, part);
             }
         }
 
@@ -232,6 +261,105 @@ public static class CustomerDebtAllocator
                 ? unpaid[0].InvoiceDate
                 : counted.Where(p => p.Kind == CustomerPaymentKind.PaidBack).Select(p => (DateOnly?)p.PaymentDate)
                     .Concat(standing.Where(a => a.Amount > 0).Select(a => (DateOnly?)a.AdjustmentDate)).Min();
-        return new CustomerDebtAllocation(debt, unpaid, oldest, oldest is { } date ? today.DayNumber - date.DayNumber : null, reservedAdvances);
+        return new CustomerDebtAllocation(debt, unpaid, oldest, oldest is { } date ? today.DayNumber - date.DayNumber : null, reservedAdvances, coverage);
+    }
+
+    private static void Cover(List<InvoiceCoverage> coverage, Guid invoiceId, CustomerLedgerPayment payment, decimal amount)
+    {
+        if (amount > 0m)
+        {
+            coverage.Add(new InvoiceCoverage(invoiceId, payment.Id, payment.Code, payment.Method, payment.PaymentDate, payment.PaidAt, payment.StatusId, amount));
+        }
+    }
+
+    /// <summary>A payment cancelled after money was paid back leaves the newest covered invoices unpaid again: their latest coverage is taken back first.</summary>
+    private static void Uncover(List<InvoiceCoverage> coverage, Guid invoiceId, decimal amount)
+    {
+        for (var i = coverage.Count - 1; i >= 0 && amount > 0m; i--)
+        {
+            if (coverage[i].InvoiceId != invoiceId)
+            {
+                continue;
+            }
+
+            var taken = Math.Min(amount, coverage[i].Amount);
+            amount -= taken;
+            if (taken == coverage[i].Amount)
+            {
+                coverage.RemoveAt(i);
+            }
+            else
+            {
+                coverage[i] = coverage[i] with { Amount = coverage[i].Amount - taken };
+            }
+        }
+    }
+
+    /// <summary>
+    /// The money no invoice has named yet, oldest payment first. Money paid back and debt adjustments that raise the debt take from the oldest; what the pool cannot give is a deficit
+    /// that the next money repays first, so <see cref="Balance"/> is always the sum of the credits less the sum of what was taken.
+    /// </summary>
+    private sealed class Pool
+    {
+        private readonly LinkedList<(CustomerLedgerPayment? Payment, decimal Amount)> credits = new();
+        private decimal deficit;
+
+        public decimal Balance => credits.Sum(c => c.Amount) - deficit;
+
+        public void Add(CustomerLedgerPayment? payment, decimal amount)
+        {
+            if (amount <= 0m)
+            {
+                return;
+            }
+
+            var repaid = Math.Min(amount, deficit);
+            deficit -= repaid;
+            if (amount - repaid > 0m)
+            {
+                credits.AddLast((payment, amount - repaid));
+            }
+        }
+
+        public void Take(decimal amount)
+        {
+            while (amount > 0m && credits.First is { } first)
+            {
+                var taken = Math.Min(amount, first.Value.Amount);
+                amount -= taken;
+                if (taken == first.Value.Amount)
+                {
+                    credits.RemoveFirst();
+                }
+                else
+                {
+                    first.Value = (first.Value.Payment, first.Value.Amount - taken);
+                }
+            }
+
+            deficit += amount;
+        }
+
+        /// <summary>Takes up to <paramref name="amount"/> from the oldest money, with the payment each part comes from.</summary>
+        public List<(CustomerLedgerPayment? Payment, decimal Amount)> Spend(decimal amount)
+        {
+            var parts = new List<(CustomerLedgerPayment?, decimal)>();
+            while (amount > 0m && credits.First is { } first)
+            {
+                var taken = Math.Min(amount, first.Value.Amount);
+                amount -= taken;
+                parts.Add((first.Value.Payment, taken));
+                if (taken == first.Value.Amount)
+                {
+                    credits.RemoveFirst();
+                }
+                else
+                {
+                    first.Value = (first.Value.Payment, first.Value.Amount - taken);
+                }
+            }
+
+            return parts;
+        }
     }
 }

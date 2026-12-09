@@ -198,7 +198,7 @@ internal sealed class CustomerDebtQuery(OmtsDbContext db) : ICustomerDebtQuery
         await db.SalesReturns.AsNoTracking()
             .Where(r => r.Invoice.CustomerId == customerId && r.ReturnDate >= from && r.ReturnDate <= to)
             .Select(r => new CustomerLedgerReturn(
-                customerId, r.Id, r.Code, r.InvoiceId, r.Invoice.Code, r.ReturnDate, r.Value, r.StatusId == StatusIds.SalesReturn.Cancelled, r.CancelledAt, r.CancelReason, r.Reason))
+                customerId, r.Id, r.Code, r.InvoiceId, r.Invoice.Code, r.ReturnDate, r.Value, r.StatusId == StatusIds.SalesReturn.Cancelled, r.CancelledAt, r.CancelReason, r.CreatedAt, r.Reason))
             .ToListAsync(cancellationToken);
 
     /// <summary>

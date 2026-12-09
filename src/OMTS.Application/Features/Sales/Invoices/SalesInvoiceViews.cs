@@ -74,7 +74,9 @@ public sealed class SalesInvoiceViews(
             p.CollectedByAccountId is { } collector ? Person(collector, names) : null)).ToList();
         var sendings = await SendingsAsync(invoice.Id, cancellationToken);
         var latest = LatestStatus(sendings);
-        var debtEffect = await DebtEffectAsync(invoice, cancellationToken);
+        var allocation = invoice.CustomerId is { } customerId ? await debts.AllocationAsync(customerId, cancellationToken) : null;
+        var debtEffect = DebtEffect(invoice, allocation);
+        var allocatedPayments = AllocatedPayments(invoice, allocation);
         var allowedActions = SalesInvoiceAllowedActions.Of(
             new SalesInvoiceActionFacts(invoice.StatusId, latest, SaleFinished: invoice.QrDecidedAt is not null, HasSalesReturn: SalesInvoiceAllowedActions.HasSalesReturn(invoice)),
             await RightsAsync(invoice.ZoneId, cancellationToken));
@@ -119,13 +121,31 @@ public sealed class SalesInvoiceViews(
             invoice.CancelReason,
             invoice.Returns.OrderBy(r => r.ReturnDate).ThenBy(r => r.Code).Select(r => new SalesInvoiceReturnSummary(r.Id, r.Code, r.ReturnDate, r.Value, r.StatusId, statusCatalog.DisplayNameOf(r.StatusId), r.Reason)).ToList(),
             invoice.SalesOrder is { } order ? new SalesInvoiceOrderRef(order.Id, order.Code) : null,
-            invoice.Note);
+            invoice.Note,
+            AllocatedPayments: allocatedPayments);
+    }
+
+    /// <summary>
+    /// The payments of the customer that cover this invoice without being its own (a debt payment that names it, an advance of its order, the pool that pays the oldest invoice first), each with the
+    /// part it covers (BR-DEBT-05), oldest first. The payments of the invoice itself stay in <c>Payments</c>.
+    /// </summary>
+    private IReadOnlyList<CustomerPaymentView> AllocatedPayments(SalesInvoice invoice, CustomerDebtAllocation? allocation)
+    {
+        var own = invoice.Payments.Select(p => p.Id).ToHashSet();
+        return (allocation?.InvoiceCoverage ?? [])
+            .Where(c => c.InvoiceId == invoice.Id && !own.Contains(c.PaymentId))
+            .GroupBy(c => c.PaymentId)
+            .Select(g => (First: g.First(), Amount: g.Sum(c => c.Amount)))
+            .OrderBy(g => g.First.PaymentDate).ThenBy(g => g.First.PaidAt).ThenBy(g => g.First.PaymentCode, StringComparer.Ordinal)
+            .Select(g => new CustomerPaymentView(
+                g.First.PaymentId, g.First.PaymentCode, CustomerPaymentKind.Payment, g.First.Method, g.Amount, g.First.PaymentDate,
+                g.First.PaidAt ?? new DateTimeOffset(g.First.PaymentDate.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)), g.First.StatusId, statusCatalog.DisplayNameOf(g.First.StatusId), null))
+            .ToList();
     }
 
     /// <summary>The paid state of the invoice (BR-DEBT-05) and the debt of its profile now (BR-DEBT-02).</summary>
-    private async Task<SalesInvoiceDebtEffect> DebtEffectAsync(SalesInvoice invoice, CancellationToken cancellationToken)
+    private static SalesInvoiceDebtEffect DebtEffect(SalesInvoice invoice, CustomerDebtAllocation? allocation)
     {
-        var allocation = invoice.CustomerId is { } customerId ? await debts.AllocationAsync(customerId, cancellationToken) : null;
         var ownPayments = invoice.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled).Sum(p => p.Amount);
         var state = SalesInvoicePaidState.Of(invoice.Id, invoice.StatusId, invoice.Total, invoice.CustomerId, ownPayments, allocation);
         return new SalesInvoiceDebtEffect(

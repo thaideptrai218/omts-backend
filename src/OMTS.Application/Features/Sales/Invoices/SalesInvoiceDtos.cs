@@ -135,6 +135,7 @@ public sealed record SalesInvoiceSendingView(string Channel, string? PhoneNumber
 /// <param name="CancelReason">Set by SALE-08.</param>
 /// <param name="SalesOrder">The order the invoice was made from; null for an invoice saved before invoices came from orders.</param>
 /// <param name="Note">The seller's note.</param>
+/// <param name="AllocatedPayments">Payments that are not the invoice's own but cover part of it (a debt payment that names it, an advance of its order, money that pays the oldest invoice first); <c>Amount</c> is the part that covers this invoice.</param>
 /// <param name="Subtotal">The goods: the sum of the line amounts, without VAT.</param>
 /// <param name="VatTotal">The output VAT: the sum of the VAT of the lines; 0 when every line is KCT. <paramref name="Total"/> is the subtotal plus the VAT, less the discount and the price cuts, plus the other charges.</param>
 public sealed record SalesInvoiceView(
@@ -145,7 +146,7 @@ public sealed record SalesInvoiceView(
     IReadOnlyList<SalesInvoiceSendingView> Sendings, string RowVersion, IReadOnlyList<SalesInvoicePriceCutView> PriceCuts, SalesInvoiceDebtEffect DebtEffect,
     IReadOnlyList<SalesInvoiceAction> AllowedActions, SalesInvoiceCorrectionKind? LastCorrectionKind, DateTimeOffset? LastCorrectedAt, string? LastCorrectionReason,
     IReadOnlyList<SalesInvoiceCorrectionView> Corrections, DateTimeOffset? CancelledAt, string? CancelReason, IReadOnlyList<SalesInvoiceReturnSummary> SalesReturns,
-    SalesInvoiceOrderRef? SalesOrder = null, string? Note = null, decimal VatTotal = 0m);
+    SalesInvoiceOrderRef? SalesOrder = null, string? Note = null, decimal VatTotal = 0m, IReadOnlyList<CustomerPaymentView>? AllocatedPayments = null);
 
 /// <summary>A sales return in the detail of its invoice (SALE-09.1), cancelled ones included; <c>GET /api/sales-returns/{id}</c> has its lines.</summary>
 public sealed record SalesInvoiceReturnSummary(Guid Id, string Code, DateOnly ReturnDate, decimal Value, int StatusId, string Status, string Reason);
