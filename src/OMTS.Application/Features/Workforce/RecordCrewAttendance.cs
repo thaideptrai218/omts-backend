@@ -10,6 +10,7 @@ using OMTS.Application.Features.Farming;
 using OMTS.Application.Features.Labor;
 using OMTS.Application.Features.Labor.Work;
 using OMTS.Domain.Common;
+using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Enums;
 
@@ -139,6 +140,46 @@ public sealed class RecordCrewAttendance(
         });
         await CheckOutAsync(ending, now, record, cancellationToken);
         return null;
+    }
+
+    /// <summary>
+    /// A harvest lot recorded from the line of a harvest plan completes the work-day plan of that line, so the shift on that plan ends on the same save (owner decision of 09/12/2026): each person of
+    /// <paramref name="crew"/> still checked in on <paramref name="plan"/>, on a shift no older than the longest one and outside a locked pay period, is checked out now. Nobody is refused and nothing else
+    /// changes: a person who never checked in stays without a time, and a person whose open shift is on another plan of the day stays checked in there.
+    /// </summary>
+    public async Task EndPlanShiftsAsync(WorkDayPlan plan, IEnumerable<Employee> crew, RecordRef record, CancellationToken cancellationToken)
+    {
+        var ids = crew.Select(e => e.Id).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var day = plan.WorkDate;
+        var now = WorkRules.Now(timeProvider);
+        var periods = (await assignments.ListOfEmployeesAsync(ids, day, cancellationToken)).ToLookup(a => a.EmployeeId);
+        var records = (await attendances.ListOfEmployeesAsync(ids, day, cancellationToken)).ToDictionary(a => a.EmployeeId);
+        var ending = new List<CrewDay>();
+        foreach (var id in ids)
+        {
+            if (records.GetValueOrDefault(id) is not { CheckInAt: { } checkIn, CheckOutAt: null } attendance || !(now > checkIn && now - checkIn <= WorkRules.MaxShift))
+            {
+                continue;
+            }
+
+            // The plan the open shift is on: the one the check-in named, else the latest job period of the day, as the attendance recording reads it.
+            var session = attendance.SessionPlanId
+                ?? periods[id].OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).LastOrDefault()?.WorkDayPlanId;
+            if (session == plan.Id)
+            {
+                ending.Add(new CrewDay(id, day));
+            }
+        }
+
+        if (ending.Count > 0 && await payPeriods.CheckAsync(day, cancellationToken) is null)
+        {
+            await CheckOutAsync(ending, now, record, cancellationToken);
+        }
     }
 
     /// <summary>Puts the check-out of the people whose shift ends with this completion on the unit of work; the completion saves it.</summary>
