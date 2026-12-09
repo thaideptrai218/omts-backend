@@ -180,8 +180,9 @@ public sealed record InvoicePublishCheck(Guid InvoiceId, string InvoiceCode, IRe
 /// <summary>The answer of the end of the sale and of Resend: the result of SALE-06 (Sent or Not sent) and the invoice as it now is.</summary>
 /// <param name="Lots">At the end of the sale with a Yes to MSG-SALE-07: the origin state of each lot; otherwise empty.</param>
 /// <param name="Message">MSG-SALE-16 when nothing could be sent (walk-in customer, no phone number); null otherwise.</param>
+/// <param name="FailureCode">Why a message that had a phone number was Not sent (the code the sending service gave, e.g. NOT_CONFIGURED, ZNS_AUTH, ZNS_-124, HTTP_500); null when it was sent or had nothing to send.</param>
 public sealed record SalesInvoiceSent(
-    SalesInvoiceView Invoice, int DeliveryStatusId, string DeliveryStatus, string? QrUrl, IReadOnlyList<InvoiceLotOriginView> Lots, string? Message, string? MessageCode);
+    SalesInvoiceView Invoice, int DeliveryStatusId, string DeliveryStatus, string? QrUrl, IReadOnlyList<InvoiceLotOriginView> Lots, string? Message, string? MessageCode, string? FailureCode = null);
 
 /// <summary>The answer of SALE-05: the invoice, the change to give back (SALE-05.6 step 2) and MSG-SALE-06.</summary>
 /// <param name="SubtractedFromDebt">The cash above the total that lowered the customer debt (MSG-SALE-11).</param>

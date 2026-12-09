@@ -176,8 +176,12 @@ public sealed class SalesInvoiceSendingService(
 
         var status = sending?.DeliveryStatusId ?? StatusIds.MessageDelivery.NotSent;
         var view = await ViewOfAsync(invoiceId, cancellationToken);
-        return new SalesInvoiceSent(view, status, statusCatalog.DisplayNameOf(status), view.QrUrl, lots, notSent?.Text, notSent?.Code);
+        return new SalesInvoiceSent(view, status, statusCatalog.DisplayNameOf(status), view.QrUrl, lots, notSent?.Text, notSent?.Code, FailureCodeOf(sending, notSent));
     }
+
+    /// <summary>Why a sending that had a phone number was refused by the service; null when it was sent, still Sending, or had nothing to send (MSG-SALE-16 says why).</summary>
+    internal static string? FailureCodeOf(Notification? sending, UserMessage? notSent) =>
+        notSent is null && sending is { DeliveryStatusId: StatusIds.MessageDelivery.NotSent } ? sending.ProviderErrorCode : null;
 
     // The end of the sale called again: its decision, the QR code and the status of the latest sending as they are now (Sending while a parallel call still delivers it);
     // MSG-SALE-16 again when that sending had nothing to send. The origin states of the lots are not kept, so the lots are empty.
