@@ -54,7 +54,9 @@ internal sealed class SalesInvoiceSearchReader(OmtsDbContext db) : ISalesInvoice
                     ? 0m
                     : i.Payments.Where(p => p.Kind == CustomerPaymentKind.Payment && p.StatusId != StatusIds.CustomerPayment.Cancelled && p.StatusId != StatusIds.CustomerPayment.PendingTransfer).Sum(p => (decimal?)p.Amount) ?? 0m))
             .ToListAsync(cancellationToken);
-        return new SalesInvoiceMatchPage(figures.Count, figures.Completed, keys);
+        // An invoice a sales return stands on was taken back whole (BR-CLAIM-03): its total is not part of the total of the invoices that stand.
+        var takenBack = await query.Where(i => i.StatusId == StatusIds.SalesInvoice.Completed && i.Returns.Any(r => r.StatusId == StatusIds.SalesReturn.Recorded)).SumAsync(i => (decimal?)i.Total, cancellationToken) ?? 0m;
+        return new SalesInvoiceMatchPage(figures.Count, figures.Completed - takenBack, keys);
     }
 
     /// <summary>

@@ -57,6 +57,17 @@ public class SalesReturnRulesTests
         Assert.Equal(0m, lines.ClosingDebt);
     }
 
+    [Fact]
+    public void The_statement_entry_of_a_return_carries_its_reason_as_the_note()
+    {
+        var invoice = Invoice("HD000001", 5, 1_000_000m) with { ReturnValue = 1_000_000m };
+        var standing = new CustomerLedgerReturn(Guid.NewGuid(), Guid.NewGuid(), "TL000001", invoice.Id, invoice.Code, Today.AddDays(-2), 1_000_000m, false, null, null, "Hau chet nhieu");
+
+        var lines = CustomerStatementLedger.Build([invoice], [], Today.AddDays(-10), Today, returns: [standing]);
+
+        Assert.Equal("Hau chet nhieu", lines.Entries.Single(e => e.Kind == CustomerStatementEntryKind.Return).Note);
+    }
+
     [Theory]
     [InlineData(StatusIds.SalesInvoice.Completed, false, true, null)]
     [InlineData(StatusIds.SalesInvoice.Completed, false, false, SalesReturnRefusal.NotPermitted)]

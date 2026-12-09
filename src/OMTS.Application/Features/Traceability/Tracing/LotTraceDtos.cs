@@ -73,7 +73,7 @@ public sealed record TraceInvoice(
 /// <param name="Missing">The items of MSG-TRACE-02 (the same as MSG-TRACE-01), empty when the backward trace is complete.</param>
 /// <param name="Message">MSG-TRACE-02 when something is missing, else null.</param>
 /// <param name="Invoices">The oldest invoice first.</param>
-/// <param name="InvoicedKg">The kg of the lot on these invoices.</param>
+/// <param name="InvoicedKg">The kg of the lot on these invoices, less the kg of the sales returns that stand on them (BR-HARVEST-07: invoiced minus returned).</param>
 /// <param name="CanPublish">Publish is offered (TRACE-01.2): a Not published lot on an invoice, or a Withdrawn lot for the Owner, in a zone where the caller publishes.</param>
 /// <param name="CanCorrect">The link to Correct traceability data (TRACE-03) for the raft: the caller corrects provenance in the zone.</param>
 /// <param name="CanExport">The caller exports the trace (TRACE-02.2).</param>

@@ -72,7 +72,7 @@ public static class CustomerStatementLedger
         foreach (var r in returns ?? [])
         {
             all.Add(new CustomerStatementEntry(
-                r.ReturnDate, CustomerStatementEntryKind.Return, r.Id, r.Code, r.Value, r.Cancelled ? 0m : -r.Value, r.InvoiceCode, null, false, r.Cancelled, 0m, r.CancelledAt, CancelReason: r.CancelReason));
+                r.ReturnDate, CustomerStatementEntryKind.Return, r.Id, r.Code, r.Value, r.Cancelled ? 0m : -r.Value, r.InvoiceCode, null, false, r.Cancelled, 0m, r.CancelledAt, Note: r.Reason, CancelReason: r.CancelReason));
         }
 
         foreach (var p in payments)

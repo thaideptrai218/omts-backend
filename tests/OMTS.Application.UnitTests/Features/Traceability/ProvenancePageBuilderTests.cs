@@ -98,12 +98,22 @@ public sealed class ProvenancePageBuilderTests
     [InlineData(ProvenanceLanguages.Vietnamese, "Hóa đơn này đã bị hủy nên không hiển thị thông tin nguồn gốc. Để biết thêm chi tiết, vui lòng gọi DEMO-PHONE.")]
     public void A_cancelled_invoice_shows_the_cooperative_block_only(string language, string text)
     {
-        var page = ProvenancePageBuilder.Cancelled(Cooperative(), language);
+        var page = ProvenancePageBuilder.Cancelled(Cooperative(), language, Invoice(cancelled: true));
 
         Assert.Equal((ProvenancePageStatus.Cancelled, "MSG-ORIGIN-04", text), (page.Status, page.MessageCode, page.Message));
-        Assert.Null(page.Invoice);
+        Assert.Equal(("HD000007", new DateOnly(2026, 11, 8)), (page.Invoice?.Code, page.Invoice?.Date));
         Assert.Empty(page.Lots);
         Assert.Equal("DEMO Oyster Cooperative", page.Cooperative.FullName);
+    }
+
+    [Fact]
+    public void An_invoice_taken_back_by_a_sales_return_has_no_lot_to_show()
+    {
+        var returned = Invoice() with { IsReturned = true };
+        var page = ProvenancePageBuilder.Build(returned, [LotRow(PublishedId, "KV01-B01-20261108", Published, null)], [], Urls, Cooperative(), ProvenanceLanguages.English);
+
+        Assert.Equal((ProvenancePageStatus.NoLots, "MSG-ORIGIN-02", "HD000007"), (page.Status, page.MessageCode, page.Invoice?.Code));
+        Assert.Empty(page.Lots);
     }
 
     // BR-ORIGIN-02: the introduction follows the language; the English page shows the Vietnamese one when the English one is empty.
