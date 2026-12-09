@@ -282,6 +282,21 @@ public sealed class WorkDayPlanGatesTests
     }
 
     [Fact]
+    public async Task A_nursery_completion_without_a_plan_needs_one_unless_the_requirement_is_off()
+    {
+        var batch = new OMTS.Domain.Entities.Cultivation.NurseryBatch { Code = "NU000001", ZoneId = Zone.Id };
+        var h = new Harness();
+
+        var required = await h.Gates(require: true).ForNurseryCompletionAsync(null, batch, default);
+        var off = await h.Gates(require: false).ForNurseryCompletionAsync(null, batch, default);
+
+        Assert.Equal(WorkDayPlanGateRules.PlanRequired, Reason(required.Error));
+        Assert.Null(required.Plan);
+        Assert.Null(off.Error);
+        Assert.Null(off.Plan);
+    }
+
+    [Fact]
     public async Task A_record_without_a_plan_needs_one_unless_the_requirement_is_off()
     {
         var h = new Harness();

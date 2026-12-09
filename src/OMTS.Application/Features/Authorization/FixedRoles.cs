@@ -44,8 +44,8 @@ public static class FixedRoles
             Full(LotTracing), Full(Provenance), Full(PurchaseReceipts),
             // Owner decision of 25/11/2026, corrected 26/11/2026: the Zone Manager holds PURCHASE_RECEIPTS in full in every zone (shared warehouse, no zone limit) but only reads the suppliers (master data is the Owner's) and does not pay them (the Accountant's).
             new(Suppliers, [View]),
-            // Exporting and importing employee files is the Cooperative Owner's: the Zone Manager holds the other three actions.
-            new(LaborWorkers, [View, Create, Edit]),
+            // The Zone Manager only reads the employee list of its zones, without the personal and bank details (SRS §4.4, owner decision of 09/12/2026); keeping profiles and files is the Cooperative Owner's.
+            new(LaborWorkers, [View]),
             Full(WorkAssignments), Full(Attendance),
             Full(InputIssues),
             Full(ProductDisposals),

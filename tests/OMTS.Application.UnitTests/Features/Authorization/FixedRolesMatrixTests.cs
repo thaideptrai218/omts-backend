@@ -125,6 +125,8 @@ public class FixedRolesMatrixTests
         [("PRODUCT-DISPOSALS", StaffRole.Accountant)] = RExport,
         [("SALE-09", StaffRole.Accountant)] = RExport,
         [("LABOR-01", StaffRole.Accountant)] = R,
+        // Owner decision of 09/12/2026: the Zone Manager only views the employees (no personal or bank details); creating, editing and importing them is the Owner's.
+        [("LABOR-01", StaffRole.ZoneManager)] = R,
         // Payroll (decision of 26/11/2026, reversing 19/11 Q2): the Accountant prepares, edits and exports sheets and pays wages (the matrix columns LABOR-12 and LABOR-14); finalizing stays the Owner's.
         // The farming records (tester round 1, BUG-74): the Accountant only views them in every zone it is granted.
         [("CYCLE-04", StaffRole.Accountant)] = R,

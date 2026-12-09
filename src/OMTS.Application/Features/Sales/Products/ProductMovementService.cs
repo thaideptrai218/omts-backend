@@ -61,7 +61,7 @@ public sealed class ProductMovementService(
     /// <summary>The kg of the product per harvest lot, the latest harvest first.</summary>
     public async Task<Result<ProductLotsView>> LotsAsync(Guid productId, CancellationToken cancellationToken)
     {
-        var product = await FindAsync(productId, cancellationToken);
+        var product = await FindAsync(productId, ProductAccess.CanReadLots, cancellationToken);
         if (!product.IsSuccess)
         {
             return product.Error!;
@@ -88,9 +88,11 @@ public sealed class ProductMovementService(
             changes.Select(c => new ProductPriceChangeView(c.Id, c.UnitId, c.UnitCode, c.UnitName, c.OldPrice, c.NewPrice, c.ChangedAt, c.ChangedByAccountId, c.ChangedByAccountId is { } id ? names.GetValueOrDefault(id) : null)).ToList());
     }
 
-    private async Task<Result<Product>> FindAsync(Guid productId, CancellationToken cancellationToken)
+    private Task<Result<Product>> FindAsync(Guid productId, CancellationToken cancellationToken) => FindAsync(productId, ProductAccess.IsCatalogueReader, cancellationToken);
+
+    private async Task<Result<Product>> FindAsync(Guid productId, Func<ProductReader, bool> mayRead, CancellationToken cancellationToken)
     {
-        if (!ProductAccess.IsCatalogueReader(await access.ReaderAsync(cancellationToken)))
+        if (!mayRead(await access.ReaderAsync(cancellationToken)))
         {
             return AppError.Forbidden;
         }
