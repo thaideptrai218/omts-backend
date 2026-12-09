@@ -12,6 +12,7 @@ public sealed class FakeStatusCatalog : IStatusCatalog
         [StatusIds.Account.Locked] = ("LOCKED", "Locked"),
         [StatusIds.Usage.InUse] = ("IN_USE", "In Use"),
         [StatusIds.Usage.Discontinued] = ("OUT_OF_USE", "Discontinued"),
+        [StatusIds.Payroll.Finalized] = ("FINALIZED", "Finalized"),
     };
 
     public string CodeOf(int statusId) => Rows[statusId].Code;

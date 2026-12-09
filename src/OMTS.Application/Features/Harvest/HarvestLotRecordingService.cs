@@ -30,6 +30,7 @@ namespace OMTS.Application.Features.Harvest;
 /// one answers MSG06 and saves nothing, and a new send is checked against the new states. Two lots that take one code without sharing a cycle lose nothing: the loser takes the next code, with its photos.
 /// Since 18/11/2026 a lot is recorded only from a line of a harvest plan (MSG-HARVEST-06); <c>allowWithoutPlan</c> is for the demo seed alone. A lot recorded from a line (read again with the rest and moved on in the same save, so two lots of one line never both pass)
 /// takes the lanes harvested and the lanes finished that the form sends, by the same rules as a lot without a plan, and may be split into product lines; its cages against the cages the line expects only warn.
+/// The lot completes the work-day plan of its line, and the people still checked in on that plan are checked out on the same save (<see cref="RecordCrewAttendance.EndPlanShiftsAsync"/>).
 /// </summary>
 public sealed class HarvestLotRecordingService(
     IRaftRepository rafts,
@@ -48,6 +49,7 @@ public sealed class HarvestLotRecordingService(
     HarvestLotViews views,
     RecordCrewService crews,
     RecordCrewAssignmentService crewAssignments,
+    RecordCrewAttendance crewAttendance,
     WorkDayPlanGates planGates,
     ZoneAccessGuard zoneAccess,
     AuditLogService audit,
@@ -307,6 +309,12 @@ public sealed class HarvestLotRecordingService(
         if (planned.Value is { } plannedHarvest)
         {
             planProgress.OnLotRecorded(plannedHarvest, lot);
+        }
+
+        // The work-day plan of the line is completed by this lot, so its people still checked in on it are checked out on the same save (owner decision of 09/12/2026).
+        if (plan is { Plan.Status: WorkDayPlanStatus.Completed })
+        {
+            await crewAttendance.EndPlanShiftsAsync(plan.Plan, plan.Crew, new RecordRef(nameof(HarvestLot), lot.Id, lot.LotCode, raft.ZoneId), cancellationToken);
         }
 
         // The lane states depend on the cycle row: a parallel lot, close, cancel or seeding correction read it before this lot, so one of them fails with MSG06.
