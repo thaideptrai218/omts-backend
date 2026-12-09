@@ -38,6 +38,35 @@ public class HarvestYieldCalculatorTests
         Assert.Equal((300m, 0m, 0m, true), (stillForSale.Totals.SoldKg, stillForSale.Totals.LostKg, stillForSale.Totals.DifferenceKg, stillForSale.Totals.NotFinal));
     }
 
+    // The report carries the weighed kg beside the sold, lost and difference kg; a lot not weighed yet adds nothing to it.
+    [Fact]
+    public void The_weighed_kg_is_carried_per_lot_group_and_total()
+    {
+        var cycle = CycleOf(RaftA1, new DateOnly(2026, 8, 1));
+        var weighed = LotOf(cycle, 400m, new DateOnly(2026, 10, 5), StatusIds.HarvestLot.Open);
+        weighed.WeighedKg = 410m;
+        var waiting = LotOf(cycle, 300m, new DateOnly(2026, 10, 6), StatusIds.HarvestLot.AwaitingWeighing);
+
+        var result = Build([weighed, waiting], new(), HarvestYieldGrouping.Raft);
+
+        var group = Assert.Single(result.Groups);
+        Assert.Equal([410m, 0m], group.Lots.Select(l => l.WeighedKg).ToArray());
+        Assert.Equal((410m, 410m), (group.WeighedKg, result.Totals.WeighedKg));
+    }
+
+    // What is left at the close is the lost kg of a closed lot, never also left to sell.
+    [Fact]
+    public void A_closed_lot_has_nothing_left_in_the_report()
+    {
+        var cycle = CycleOf(RaftA1, new DateOnly(2026, 8, 1));
+        var closed = LotOf(cycle, 100m, new DateOnly(2026, 10, 5), StatusIds.HarvestLot.Closed, leftoverKg: 40m);
+        closed.WeighedKg = 100m;
+
+        var lot = Assert.Single(Assert.Single(Build([closed], new Dictionary<Guid, LotSalesFigures> { [closed.Id] = new(60m, 0m, 0m, 0m) }, HarvestYieldGrouping.Raft).Groups).Lots);
+
+        Assert.Equal((0m, 40m), (lot.RemainingKg, lot.LostKg));
+    }
+
     // Lost kg = leftover at the close + discarded kg; difference = estimated - sold - lost, below 0 when more was sold than the cage count gave.
     [Fact]
     public void Lost_kg_and_the_difference_follow_br_harvest_07()

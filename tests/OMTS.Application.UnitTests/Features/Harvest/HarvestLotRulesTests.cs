@@ -58,6 +58,18 @@ public class HarvestLotRulesTests
         Assert.False(figures.NotFinal);
     }
 
+    [Fact]
+    public void A_closed_lot_shows_nothing_left_and_counts_its_leftover_once_as_lost()
+    {
+        var sales = new LotSalesFigures(60m, 0m, 0m, 0m);
+
+        var shown = HarvestLotFigures.Shown(StatusIds.HarvestLot.Closed, 100m, 100m, 40m, sales);
+        var open = HarvestLotFigures.Shown(StatusIds.HarvestLot.Open, 100m, 100m, null, sales);
+
+        Assert.Equal((0m, 40m, 0m), (shown.RemainingKg, shown.LostKg, shown.DifferenceKg));
+        Assert.Equal(40m, open.RemainingKg);
+    }
+
     [Theory]
     [InlineData(StatusIds.HarvestLot.AwaitingWeighing, false)]
     [InlineData(StatusIds.HarvestLot.Open, true)]

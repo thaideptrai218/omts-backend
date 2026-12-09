@@ -33,7 +33,7 @@ public static class HarvestYieldCalculator
             .OrderBy(g => g.ZoneCode, StringComparer.Ordinal).ThenBy(g => g.RaftCode, StringComparer.Ordinal).ThenBy(g => g.CycleStartDate)
             .ToList();
         var all = rows.Select(r => r.View).ToList();
-        return new HarvestYieldResult(groups, new HarvestYieldTotals(all.Count, all.Sum(l => l.EstimatedKg), all.Sum(l => l.SoldKg), all.Sum(l => l.LostKg), all.Sum(l => l.DifferenceKg), all.Any(l => l.NotFinal), all.Sum(l => l.CageCount)));
+        return new HarvestYieldResult(groups, new HarvestYieldTotals(all.Count, all.Sum(l => l.EstimatedKg), all.Sum(l => l.SoldKg), all.Sum(l => l.LostKg), all.Sum(l => l.DifferenceKg), all.Any(l => l.NotFinal), all.Sum(l => l.CageCount), all.Sum(l => l.WeighedKg)));
     }
 
     private static HarvestYieldLot LotOf(HarvestYieldLotRow lot, LotSalesFigures sales, DateOnly from, DateOnly to, Func<int, string> statusName)
@@ -41,7 +41,7 @@ public static class HarvestYieldCalculator
         var figures = HarvestLotFigures.Of(lot.StatusId, lot.EstimatedKg, lot.WeighedKg, lot.LeftoverKg, sales);
         return new HarvestYieldLot(
             lot.Id, lot.LotCode, lot.HarvestDate, lot.HarvestDate >= from && lot.HarvestDate <= to, lot.RaftId, lot.RaftCode, lot.ZoneId, lot.ZoneCode, lot.CycleId,
-            lot.StatusId, statusName(lot.StatusId), lot.EstimatedKg, figures.InvoicedKg, figures.ReturnedKg, figures.SoldKg, figures.LostKg, figures.DifferenceKg, figures.NotFinal, lot.CageCount, figures.RemainingKg);
+            lot.StatusId, statusName(lot.StatusId), lot.EstimatedKg, figures.InvoicedKg, figures.ReturnedKg, figures.SoldKg, figures.LostKg, figures.DifferenceKg, figures.NotFinal, lot.CageCount, figures.NotFinal ? figures.RemainingKg : 0m, lot.WeighedKg ?? 0m);
     }
 
     private static Guid KeyOf(HarvestYieldLotRow lot, HarvestYieldGrouping groupBy) => groupBy switch
@@ -103,6 +103,7 @@ public static class HarvestYieldCalculator
             nurseries.Count == 0 ? null : nurseryIn,
             nurseries.Count == 0 ? null : nurserySurvivors,
             nurseries.Count == 0 ? null : nurseryLoss,
-            nurseries.Count == 0 ? null : (nurseryIn > 0 ? decimal.Round(nurseryLoss / nurseryIn * 100, 1) : 0m));
+            nurseries.Count == 0 ? null : (nurseryIn > 0 ? decimal.Round(nurseryLoss / nurseryIn * 100, 1) : 0m),
+            lots.Sum(l => l.WeighedKg));
     }
 }
