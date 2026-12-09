@@ -108,7 +108,9 @@ public static class CustomerStatementLedger
         var debt = opening;
         var entries = new List<CustomerStatementEntry>();
         foreach (var entry in all.Where(e => e.Date >= from && e.Date <= to)
-            .OrderBy(e => e.Date).ThenBy(e => e.At ?? DateTimeOffset.MaxValue).ThenBy(e => e.Kind).ThenBy(e => e.Code, StringComparer.Ordinal))
+            // Within the same minute the business order wins over the clock: an invoice before the money paid on it, a return before the money paid back for it.
+            // A debt receipt carries the whole minute typed in its dialog and a refund is stamped just before its return is saved, so exact times would invert them.
+            .OrderBy(e => e.Date).ThenBy(e => MinuteOf(e.At)).ThenBy(e => e.Kind).ThenBy(e => e.At ?? DateTimeOffset.MaxValue).ThenBy(e => e.Code, StringComparer.Ordinal))
         {
             debt += entry.DebtChange;
             entries.Add(entry with { DebtAfter = debt });
@@ -116,4 +118,8 @@ public static class CustomerStatementLedger
 
         return new CustomerStatementLines(opening, entries, debt);
     }
+
+    /// <summary>The time cut to the minute; no time sorts after every timed entry of the day.</summary>
+    private static DateTimeOffset MinuteOf(DateTimeOffset? at) =>
+        at is { } t ? new DateTimeOffset(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0, t.Offset) : DateTimeOffset.MaxValue;
 }

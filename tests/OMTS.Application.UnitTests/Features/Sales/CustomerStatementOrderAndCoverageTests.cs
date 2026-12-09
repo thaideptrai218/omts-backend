@@ -38,6 +38,20 @@ public class CustomerStatementOrderAndCoverageTests
     }
 
     [Fact]
+    public void Within_one_minute_an_invoice_comes_before_its_payment_and_a_return_before_its_refund()
+    {
+        var invoice = new CustomerLedgerInvoice(Customer, Guid.NewGuid(), "HD000010", At(17, 5).AddSeconds(40), Day, 4_950_000m, false);
+        var debtPaid = Payment("PT000024", 1_000_000m, 17, 5);
+        var refund = Payment("PT000025", 2_500_000m, 17, 9, CustomerPaymentKind.PaidBack) with { PaidAt = At(17, 9).AddMilliseconds(10) };
+        var giveBack = new CustomerLedgerReturn(Customer, Guid.NewGuid(), "TL000004", invoice.Id, invoice.Code, Day, 4_950_000m, false, null, null, At(17, 9).AddMilliseconds(30));
+
+        var lines = CustomerStatementLedger.Build([invoice], [refund, debtPaid], Day, Day, returns: [giveBack]);
+
+        Assert.Equal(["HD000010", "PT000024", "TL000004", "PT000025"], lines.Entries.Select(e => e.Code).ToList());
+        Assert.Equal([4_950_000m, 3_950_000m, -1_000_000m, 1_500_000m], lines.Entries.Select(e => e.DebtAfter).ToList());
+    }
+
+    [Fact]
     public void A_payment_that_names_an_invoice_and_the_pool_that_pays_the_oldest_each_show_their_part()
     {
         var oldest = Invoice("HD000007", 7_474_500m, 9, 0);
