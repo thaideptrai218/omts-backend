@@ -8,17 +8,17 @@ namespace OMTS.Application.Features.Traceability.Origin;
 /// <summary>Builds the provenance page from the rows it read (ORIGIN-01.0 steps 2-4, ORIGIN-01.1, ORIGIN-01.2, ORIGIN-01.0.E2). Pure: it reads and writes nothing.</summary>
 public static class ProvenancePageBuilder
 {
-    /// <summary>ORIGIN-01.0.E2: a cancelled invoice shows the cooperative block and MSG-ORIGIN-04 only, without its lots, because the sale did not happen (BR-ORIGIN-05).</summary>
-    public static ProvenancePage Cancelled(PublicCooperativePreview cooperative, string language)
+    /// <summary>ORIGIN-01.0.E2: a cancelled invoice shows its code and date, the cooperative block and MSG-ORIGIN-04, without its lots, because the sale did not happen (BR-ORIGIN-05).</summary>
+    public static ProvenancePage Cancelled(PublicCooperativePreview cooperative, string language, ProvenanceInvoiceRow invoice)
     {
         var message = UserMessages.ProvenanceInvoiceCancelled(cooperative.PhoneNumber).In(language);
         return new ProvenancePage(
-            language, ProvenancePageStatus.Cancelled, message.Text, message.Code, message.Parameters, null, Cooperative(cooperative, language), []);
+            language, ProvenancePageStatus.Cancelled, message.Text, message.Code, message.Parameters, new ProvenancePageInvoice(invoice.Code, invoice.InvoiceDate), Cooperative(cooperative, language), []);
     }
 
     /// <summary>
     /// The lots of the invoice that are Published or Withdrawn, in line order, each with the products sold from it on this invoice; Not published lots are left out
-    /// (BR-ORIGIN-05). None: MSG-ORIGIN-02. The lines of a lot whose returned oysters were thrown away (CLAIM-03) are not among <paramref name="invoice"/>'s lines, so it is not listed.
+    /// (BR-ORIGIN-05). None: MSG-ORIGIN-02. An invoice taken back by a sales return (CLAIM-03) has no lot to show until that return is cancelled: a return takes the whole invoice back.
     /// </summary>
     /// <param name="seedings">The sessions of the Published lots.</param>
     /// <param name="photoUrls">The signed read URL of each photo key of the Published lots.</param>
@@ -34,7 +34,7 @@ public static class ProvenancePageBuilder
         var farmed = (farms ?? []).ToDictionary(f => f.LotId);
         var byId = lots.ToDictionary(l => l.Id);
         var sessions = seedings.ToLookup(s => s.LotId);
-        var listed = invoice.Lines
+        var listed = (invoice.IsReturned ? [] : invoice.Lines)
             .OrderBy(l => l.LineNumber)
             .GroupBy(l => l.HarvestLotId)
             .Where(g => byId.TryGetValue(g.Key, out var lot) && lot.OriginState != HarvestLotOriginState.NotPublished)

@@ -129,6 +129,21 @@ public sealed class LotTraceBuilderTests
     }
 
     [Fact]
+    public void The_kg_on_invoices_are_net_of_the_sales_returns_that_stand()
+    {
+        var (lot, sessions) = Scenario();
+        IReadOnlyList<LotSaleLine> lines = [Line("HD000001", Zone.Id, 1, 10m), Line("HD000001", Zone.Id, 2, 5m)];
+        var invoiceId = lines[0].InvoiceId;
+        IReadOnlyList<LotSaleReturn> returns = [new(invoiceId, Guid.NewGuid(), "TL000001", new DateOnly(2026, 12, 9), 15m, "BackForSale")];
+
+        var trace = LotTraceBuilder.Build(new LotTraceSource(lot, sessions, lines, [], new Dictionary<Guid, string>(), returns), Owner(), new Names());
+
+        Assert.Equal(0m, trace.InvoicedKg);
+        Assert.Equal(15m, trace.Invoices.Single().Kg);
+        Assert.Single(trace.Invoices.Single().Returns);
+    }
+
+    [Fact]
     public void Correction_marks_go_to_the_lot_and_to_the_sessions_they_corrected()
     {
         var (lot, sessions) = Scenario();

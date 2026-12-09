@@ -117,7 +117,7 @@ public sealed class SalesInvoiceViews(
             await corrections.OfAsync(invoice.Id, cancellationToken),
             invoice.CancelledAt,
             invoice.CancelReason,
-            invoice.Returns.OrderBy(r => r.ReturnDate).ThenBy(r => r.Code).Select(r => new SalesInvoiceReturnSummary(r.Id, r.Code, r.ReturnDate, r.Value, r.StatusId, statusCatalog.DisplayNameOf(r.StatusId))).ToList(),
+            invoice.Returns.OrderBy(r => r.ReturnDate).ThenBy(r => r.Code).Select(r => new SalesInvoiceReturnSummary(r.Id, r.Code, r.ReturnDate, r.Value, r.StatusId, statusCatalog.DisplayNameOf(r.StatusId), r.Reason)).ToList(),
             invoice.SalesOrder is { } order ? new SalesInvoiceOrderRef(order.Id, order.Code) : null,
             invoice.Note);
     }

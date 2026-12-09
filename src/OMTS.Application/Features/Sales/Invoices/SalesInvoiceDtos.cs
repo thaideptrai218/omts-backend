@@ -148,7 +148,7 @@ public sealed record SalesInvoiceView(
     SalesInvoiceOrderRef? SalesOrder = null, string? Note = null, decimal VatTotal = 0m);
 
 /// <summary>A sales return in the detail of its invoice (SALE-09.1), cancelled ones included; <c>GET /api/sales-returns/{id}</c> has its lines.</summary>
-public sealed record SalesInvoiceReturnSummary(Guid Id, string Code, DateOnly ReturnDate, decimal Value, int StatusId, string Status);
+public sealed record SalesInvoiceReturnSummary(Guid Id, string Code, DateOnly ReturnDate, decimal Value, int StatusId, string Status, string Reason);
 
 /// <summary>The end of the sale (SALE-05 steps 9-11).</summary>
 /// <param name="WantsQrCode">The answer to MSG-SALE-07; null asks it (409 with <c>confirmationField</c>).</param>

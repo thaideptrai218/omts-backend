@@ -40,7 +40,7 @@ public sealed partial class ProvenancePageService(
         var block = await cooperativeViews.PublicBlockAsync(cooperative, cancellationToken);
         if (invoice.IsCancelled)
         {
-            return ProvenancePageBuilder.Cancelled(block, language);
+            return ProvenancePageBuilder.Cancelled(block, language, invoice);
         }
 
         var lots = await pages.LotsAsync(invoice.Lines.Select(l => l.HarvestLotId).Distinct().ToList(), cancellationToken);

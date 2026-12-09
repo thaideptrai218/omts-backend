@@ -23,7 +23,7 @@ public sealed record CustomerLedgerInvoice(
 }
 
 /// <summary>A sales return of an invoice of the profile, cancelled ones included (the statement lists them; the debt counts only those that stand).</summary>
-public sealed record CustomerLedgerReturn(Guid CustomerId, Guid Id, string Code, Guid InvoiceId, string InvoiceCode, DateOnly ReturnDate, decimal Value, bool Cancelled, DateTimeOffset? CancelledAt, string? CancelReason);
+public sealed record CustomerLedgerReturn(Guid CustomerId, Guid Id, string Code, Guid InvoiceId, string InvoiceCode, DateOnly ReturnDate, decimal Value, bool Cancelled, DateTimeOffset? CancelledAt, string? CancelReason, string? Reason = null);
 
 /// <summary>The part of a payment set against one invoice.</summary>
 public sealed record CustomerLedgerAllocation(Guid InvoiceId, decimal Amount);

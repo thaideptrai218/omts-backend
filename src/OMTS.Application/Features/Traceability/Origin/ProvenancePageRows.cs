@@ -5,7 +5,7 @@ namespace OMTS.Application.Features.Traceability.Origin;
 
 /// <summary>The invoice of a QR code as the provenance page reads it (ORIGIN-01.0 step 1): its latest lines, nothing about the customer or the money.</summary>
 /// <param name="Lines">By line number; a corrected invoice holds its corrected lines (BR-ORIGIN-05).</param>
-public sealed record ProvenanceInvoiceRow(string Code, DateOnly InvoiceDate, bool IsCancelled, IReadOnlyList<ProvenanceInvoiceLineRow> Lines);
+public sealed record ProvenanceInvoiceRow(string Code, DateOnly InvoiceDate, bool IsCancelled, IReadOnlyList<ProvenanceInvoiceLineRow> Lines, bool IsReturned = false);
 
 /// <summary>One line of the invoice: the lot and the product sold from it (no kg, no price: BR-ORIGIN-04).</summary>
 public sealed record ProvenanceInvoiceLineRow(int LineNumber, Guid HarvestLotId, string ProductName);

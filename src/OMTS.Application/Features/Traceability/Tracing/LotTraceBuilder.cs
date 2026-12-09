@@ -82,7 +82,7 @@ public static class LotTraceBuilder
             message?.Text,
             message?.Code,
             invoices,
-            invoices.Sum(i => i.Kg),
+            invoices.Sum(i => i.Kg - i.Returns.Sum(r => r.Kg)),
             LotPublishRules.Block(access, lot, zoneId, onSalesInvoice: invoices.Count > 0) is null,
             Allows(access, PermissionFunctions.Provenance, PermissionAction.Edit, zoneId),
             Allows(access, PermissionFunctions.LotTracing, PermissionAction.Export, zoneId),
