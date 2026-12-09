@@ -26,7 +26,7 @@ public sealed record HarvestLotFigures(decimal InvoicedKg, decimal ReturnedKg, d
 
     /// <summary>
     /// The figures a screen shows for a lot. A lot still waiting for its port weighing has nothing to sell and nothing left: its estimate (cages times kg per cage) is never shown as a remaining or a difference,
-    /// so a list total never mixes estimates with weighed kg (owner decision 18/11/2026). Closed and old lots keep <see cref="Of(HarvestLot, LotSalesFigures)"/>.
+    /// so a list total never mixes estimates with weighed kg (owner decision 18/11/2026). A Closed lot has nothing left to sell: what was left at the close is counted once, in <see cref="LostKg"/>.
     /// </summary>
     public static HarvestLotFigures Shown(HarvestLot lot, LotSalesFigures sales) =>
         Shown(lot.StatusId, lot.EstimatedKg, lot.WeighedKg, lot.LeftoverKg, sales);
@@ -34,6 +34,11 @@ public sealed record HarvestLotFigures(decimal InvoicedKg, decimal ReturnedKg, d
     public static HarvestLotFigures Shown(int statusId, decimal estimatedKg, decimal? weighedKg, decimal? leftoverKg, LotSalesFigures sales)
     {
         var worked = Of(estimatedKg, weighedKg, leftoverKg, statusId != StatusIds.HarvestLot.Closed, sales);
+        if (statusId == StatusIds.HarvestLot.Closed)
+        {
+            return worked with { RemainingKg = 0m };
+        }
+
         return statusId == StatusIds.HarvestLot.AwaitingWeighing && weighedKg is null ? worked with { RemainingKg = 0m, DifferenceKg = 0m } : worked;
     }
 

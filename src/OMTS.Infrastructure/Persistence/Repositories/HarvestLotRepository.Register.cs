@@ -103,7 +103,7 @@ internal sealed partial class HarvestLotRepository
 
     /// <summary>
     /// Each lot with the kg of its invoices that are not cancelled and of its returns that stand (joined from one grouped read of each, never a subquery inside an aggregate), and the remaining kg of
-    /// <c>HarvestLotFigures.Shown</c>: none while the lot waits for its weighing, else the base kg less the invoiced kg plus what went back for sale less the disposed kg, never below 0, and the lost kg of the
+    /// <c>HarvestLotFigures.Shown</c>: none while the lot waits for its weighing, else the base kg less the invoiced kg plus what went back for sale less the disposed kg, never below 0 (0 for a Closed lot, whose leftover is in the lost kg), and the lost kg of the
     /// same rule. All of it is SQL.
     /// </summary>
     private IQueryable<LotWithSales> WithFigures(IQueryable<HarvestLot> lots)
@@ -171,7 +171,7 @@ internal sealed partial class HarvestLotRepository
                 Invoiced = x.Invoiced,
                 Returned = x.Returned,
                 Discarded = x.Discarded,
-                RemainingKg = x.StatusId == StatusIds.HarvestLot.AwaitingWeighing && x.WeighedKg == null ? 0m : x.Left > 0m ? x.Left : 0m,
+                RemainingKg = x.StatusId == StatusIds.HarvestLot.Closed || (x.StatusId == StatusIds.HarvestLot.AwaitingWeighing && x.WeighedKg == null) ? 0m : x.Left > 0m ? x.Left : 0m,
                 LostKg = x.WithDisposed > x.ClosedLost ? x.WithDisposed : x.ClosedLost,
             };
         return figures;

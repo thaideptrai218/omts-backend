@@ -21,6 +21,7 @@ public sealed record HarvestYieldQuery(DateOnly? From = null, DateOnly? To = nul
 /// <param name="LostKg">Leftover kg at the close plus the discarded kg: the shrinkage.</param>
 /// <param name="DifferenceKg">Estimated kg minus sold kg minus lost kg; below 0 when more was sold than estimated.</param>
 /// <param name="NotFinal">The lot is still for sale (Open or Reopened): its figures may still change.</param>
+/// <param name="WeighedKg">The kg weighed at the port; 0 while the lot has not been weighed.</param>
 public sealed record HarvestYieldLot(
     Guid Id,
     string LotCode,
@@ -41,7 +42,8 @@ public sealed record HarvestYieldLot(
     decimal DifferenceKg,
     bool NotFinal,
     decimal CageCount = 0m,
-    decimal RemainingKg = 0m);
+    decimal RemainingKg = 0m,
+    decimal WeighedKg = 0m);
 
 /// <summary>One raft, zone or cycle of the report: each figure is the total of the same figure of its lots (POST-1).</summary>
 /// <param name="Key">The id of the raft, zone or cycle.</param>
@@ -51,6 +53,7 @@ public sealed record HarvestYieldLot(
 /// <param name="CycleStatus">The cycle's status now ("Open" or "Closed"): an Open cycle can still get lots.</param>
 /// <param name="NotFinal">A lot of the group is still for sale (MSG-HARVEST-04).</param>
 /// <param name="Lots">The lots of the group, oldest harvest first.</param>
+/// <param name="WeighedKg">The weighed kg of the lots of the group (BR-HARVEST-07); 0 for a lot not weighed yet.</param>
 /// <param name="NurseryQuantityIn">Pieces put into the nursery for the cycles of the group, in proportion to their share of their batch; all four nursery figures are estimates (survivors are counted by eye) and null when no cycle of the group came from a nursery.</param>
 public sealed record HarvestYieldGroup(
     Guid Key,
@@ -81,11 +84,12 @@ public sealed record HarvestYieldGroup(
     decimal? NurseryQuantityIn = null,
     decimal? NurserySurvivors = null,
     decimal? NurseryLossPieces = null,
-    decimal? NurseryLossPercent = null);
+    decimal? NurseryLossPercent = null,
+    decimal WeighedKg = 0m);
 
 /// <summary>The totals of every lot of the report.</summary>
 /// <param name="HarvestedCages">The cages of every lot of the report.</param>
-public sealed record HarvestYieldTotals(int LotCount, decimal EstimatedKg, decimal SoldKg, decimal LostKg, decimal DifferenceKg, bool NotFinal, decimal HarvestedCages = 0m);
+public sealed record HarvestYieldTotals(int LotCount, decimal EstimatedKg, decimal SoldKg, decimal LostKg, decimal DifferenceKg, bool NotFinal, decimal HarvestedCages = 0m, decimal WeighedKg = 0m);
 
 /// <summary>HARVEST-04 step 3 (SCR-HARVEST-03).</summary>
 /// <param name="From">The period applied, defaults resolved.</param>
