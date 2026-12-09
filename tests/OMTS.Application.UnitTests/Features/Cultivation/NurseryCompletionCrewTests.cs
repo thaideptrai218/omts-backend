@@ -24,7 +24,7 @@ namespace OMTS.Application.UnitTests.Features.Cultivation;
 
 /// <summary>
 /// "Hoàn tất ươm" is its own work-day plan (the trip to fetch the nursery seed): the people to be checked out are the confirmed members of that plan on its work date, not the crew of the plan that started
-/// the batch. A completion with no plan has no crew to ask.
+/// the batch. Without a plan (gates off) there is no crew to ask.
 /// </summary>
 public sealed class NurseryCompletionCrewTests
 {
@@ -61,7 +61,7 @@ public sealed class NurseryCompletionCrewTests
         }
 
         /// <summary>The service with only what a refusal before the photos needs: the pictures, notices and views are never reached.</summary>
-        private NurseryCompletionService Service()
+        private NurseryCompletionService Service(bool requirePlan = true)
         {
             var user = new FakeCurrentUser(Guid.NewGuid());
             var clock = new FixedTimeProvider(Now);
@@ -75,12 +75,12 @@ public sealed class NurseryCompletionCrewTests
                 StubProxy.Create<IWorkEmployeeReader>(h => h["GetForWorkAsync"] = _ => (IReadOnlyList<Employee>)new List<Employee> { StartHand, FetchHand }), zoneAccess, audit,
                 new PayPeriodLock(StubProxy.Create<IPayrollRepository>(h => h["ListEndingOnOrAfterAsync"] = _ => (IReadOnlyList<Payroll>)new List<Payroll>()), new FakeStatusCatalog(), uow), uow, user, clock);
             return new NurseryCompletionService(
-                batches, null!, null!, null!, crew, new WorkDayPlanGates(Options.Create(new WorkPlanOptions()), plans, audit, uow, clock), null!, zoneAccess,
+                batches, null!, null!, null!, crew, new WorkDayPlanGates(Options.Create(new WorkPlanOptions { RequirePlan = requirePlan }), plans, audit, uow, clock), null!, zoneAccess,
                 new RowVersionGuard(StubProxy.Create<IAccountRepository>(_ => { }), uow), audit, uow, user, clock);
         }
 
-        public Task<Result<NurseryBatchSaved>> CompleteAsync(Guid? planId) =>
-            Service().CompleteAsync(Batch.Id, new CompleteNurseryRequest(50m, null, RowVersionGuard.Encode(Batch.RowVersion), WorkDayPlanId: planId), [], default);
+        public Task<Result<NurseryBatchSaved>> CompleteAsync(Guid? planId, bool requirePlan = true, bool ownerApproved = false, string? reason = null) =>
+            Service(requirePlan).CompleteAsync(Batch.Id, new CompleteNurseryRequest(50m, null, RowVersionGuard.Encode(Batch.RowVersion), WorkDayPlanId: planId, OwnerApproved: ownerApproved, ApprovalReason: reason), [], default);
 
         public void CheckOut(Employee employee, DateOnly day) =>
             Store.Add(new Attendance { EmployeeId = employee.Id, Date = day, CheckInAt = Now.AddHours(-3), CheckOutAt = Now.AddHours(-1) });
@@ -146,12 +146,35 @@ public sealed class NurseryCompletionCrewTests
     }
 
     [Fact]
-    public async Task A_completion_with_no_plan_checks_no_crew()
+    public async Task A_completion_with_no_plan_is_refused_while_plans_are_required()
     {
         var w = new World();
 
         var result = await w.CompleteAsync(null);
 
+        Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
+        Assert.Equal(WorkDayPlanGateRules.PlanRequired, Reason(result.Error));
+    }
+
+    [Fact]
+    public async Task A_completion_with_no_plan_checks_no_crew_while_the_plan_gates_are_off()
+    {
+        var w = new World();
+
+        var result = await w.CompleteAsync(null, requirePlan: false);
+
         AssertPassedTheCrewCheck(result.Error);
+    }
+
+    [Fact]
+    public async Task The_owner_completes_for_a_crew_still_in_with_a_reason()
+    {
+        var w = new World();
+
+        var withoutApproval = await w.CompleteAsync(w.Plan.Id);
+        var approved = await w.CompleteAsync(w.Plan.Id, ownerApproved: true, reason: "Người làm quên điểm danh ra về");
+
+        Assert.Equal(RecordCrewAttendance.ReasonCode, Reason(withoutApproval.Error));
+        AssertPassedTheCrewCheck(approved.Error);
     }
 }

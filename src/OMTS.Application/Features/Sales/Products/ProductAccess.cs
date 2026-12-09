@@ -13,19 +13,19 @@ public enum ProductReader
     /// <summary>Records sales invoices: a Zone Manager.</summary>
     Seller,
 
-    /// <summary>Only looks: views invoices, disposals or harvest lots, like the Accountant.</summary>
+    /// <summary>Only looks: views sales invoices, like the Accountant.</summary>
     Viewer,
 
     /// <summary>A trader: names only, no price and no stock.</summary>
     Trader,
 
-    /// <summary>Records harvests (HARVESTS Create or Edit) but holds no other product right: the plain list and detail of products In Use to pick the products of a lot, with no price and no stock.</summary>
+    /// <summary>Records harvests (HARVESTS Create or Edit) but does not sell or view invoices, like the Zone Manager: the plain list and detail of products In Use to pick the products of a lot or of a disposal, with no price and no stock, and the lots of a product to pick one for a disposal. Not the catalogue screen.</summary>
     Picker,
 }
 
 /// <summary>
 /// Who reads the products: the Owner reads all of them (SALE-11); who sells or sends requests lists those offered, the Zone Manager with their prices (SALE-05 step 1), the trader with no price (SALE-01 step 1,
-/// BR-SALE-01); the catalogue screen (stock, movements, lots, price history) is open to the Owner, the Zone Manager and whoever views invoices, disposals or harvest lots, like the Accountant. Writes are the Owner's (API filter).
+/// BR-SALE-01); the catalogue screen (stock, movements, lots, price history) is open to the Owner and to whoever sells or views sales invoices, like the Accountant; the Zone Manager picks products by name only. Writes are the Owner's (API filter).
 /// </summary>
 public sealed class ProductAccess(ICurrentUser currentUser, PermissionService permissions)
 {
@@ -53,8 +53,8 @@ public sealed class ProductAccess(ICurrentUser currentUser, PermissionService pe
             return ProductReader.Seller;
         }
 
-        var viewing = new[] { PermissionFunctions.SalesInvoices, PermissionFunctions.ProductDisposals, PermissionFunctions.HarvestLots };
-        if (viewing.Any(f => !access.PermittedZonesFor(f, PermissionAction.View).IsEmpty))
+        // Viewing disposals or harvest lots does not open the catalogue: the Zone Manager holds both and picks products by name only.
+        if (!access.PermittedZonesFor(PermissionFunctions.SalesInvoices, PermissionAction.View).IsEmpty)
         {
             return ProductReader.Viewer;
         }
@@ -96,4 +96,7 @@ public sealed class ProductAccess(ICurrentUser currentUser, PermissionService pe
 
     /// <summary>Whether the reader sees the catalogue screen: not a trader, not a caller with no right.</summary>
     public static bool IsCatalogueReader(ProductReader reader) => reader is ProductReader.Owner or ProductReader.Seller or ProductReader.Viewer;
+
+    /// <summary>Whether the reader sees the kg of a product on each harvest lot: the catalogue readers, and the picker who chooses the lot of a disposal line.</summary>
+    public static bool CanReadLots(ProductReader reader) => IsCatalogueReader(reader) || reader == ProductReader.Picker;
 }
