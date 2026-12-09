@@ -30,7 +30,7 @@ internal sealed record SalesInvoiceDecision(
 
 /// <summary>
 /// SALE-05 steps 4 to 6 as pure rules: the price of the order line unless the Cooperative Owner decided otherwise (BR-SALE-06, MSG-SALE-10), the total (never below 0), and the payment
-/// at the port (BR-SALE-07): the advance of the order pays first, then Pay later only with the Owner's agreement (MSG-SALE-12), cash above what is left subtracted from the debt only up to it
+/// at the port (BR-SALE-07): the advance of the order pays first, then Pay later only with the Owner's agreement (MSG-SALE-12, not asked of the Owner), cash above what is left subtracted from the debt only up to it
 /// (MSG-SALE-11). One question at a time is answered with a 409 whose <c>confirmationField</c> names the flag to send Yes or No in the same request again.
 /// </summary>
 internal static class SalesInvoiceDecisions
@@ -147,7 +147,7 @@ internal static class SalesInvoiceDecisions
                 return AppError.Conflict(UserMessages.CustomerOverDebtLimit(customerName, facts.DebtBefore, standing.DebtDays, standing.OverAmount, standing.OverDays));
             }
 
-            if (facts.Request?.PayLaterAgreed != true && !entries.PayLaterOwnerAgreed)
+            if (facts.Request?.PayLaterAgreed != true && !facts.ByOwner && !entries.PayLaterOwnerAgreed)
             {
                 return Question(
                     UserMessages.PayLaterNeedsOwnerAgreement(customerName, rest, facts.DebtBefore),

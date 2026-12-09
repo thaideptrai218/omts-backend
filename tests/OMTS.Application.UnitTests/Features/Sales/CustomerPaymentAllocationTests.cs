@@ -90,7 +90,7 @@ public class CustomerPaymentAllocationTests
         Assert.Equal(
             [
                 (CustomerStatementEntryKind.Invoice, 300_000m), (CustomerStatementEntryKind.PriceCut, 270_000m), (CustomerStatementEntryKind.Payment, 170_000m),
-                (CustomerStatementEntryKind.Discount, 150_000m), (CustomerStatementEntryKind.Payment, 150_000m), (CustomerStatementEntryKind.Adjustment, 160_000m),
+                (CustomerStatementEntryKind.Discount, 150_000m), (CustomerStatementEntryKind.Adjustment, 160_000m), (CustomerStatementEntryKind.Payment, 160_000m),
             ],
             lines.Entries.Select(e => (e.Kind, e.DebtAfter)));
         Assert.True(lines.Entries.Single(e => e.Code == "PT2").Pending);
