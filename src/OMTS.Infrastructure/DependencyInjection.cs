@@ -17,9 +17,11 @@ using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Common.Interfaces.Reports;
 using OMTS.Application.Common.Interfaces.Storage;
 using OMTS.Application.Features.Cultivation.Cycles;
+using OMTS.Application.Features.Notifications;
 using OMTS.Application.Features.Sales.Invoices;
 using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Application.Features.Sales.QualityClaims;
+using OMTS.Application.Features.Traceability.Origin;
 using OMTS.Infrastructure.AddressLookup;
 using OMTS.Infrastructure.Bootstrap;
 using OMTS.Infrastructure.HealthChecks;
@@ -91,6 +93,7 @@ public static class DependencyInjection
         services.AddScoped<ISentInvoiceQrCodeQuery, SentInvoiceQrCodeQuery>();
         services.AddScoped<IZoneRecipientQuery, ZoneRecipientQuery>();
         services.AddScoped<IMandatorySmsRecipientQuery, MandatorySmsRecipientQuery>();
+        services.AddScoped<INotificationZnsRecipientQuery, NotificationZnsRecipientQuery>();
         services.AddScoped<IVerificationCodeRepository, VerificationCodeRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<ICustomerReferences, CustomerReferences>();
@@ -351,7 +354,7 @@ public static class DependencyInjection
             EmailOptions.SmtpProvider => provider.GetRequiredService<SmtpEmailSender>(),
             var other => throw UnknownProvider(EmailOptions.SectionName, other),
         });
-        // Only fakes exist for SMS and push until their provider tickets. The fake is configured for Development
+        // Only a fake exists for SMS until its provider ticket; push goes out through ZNS (Zns). The fakes are configured for Development
         // only; elsewhere the default "None" fails every send, so nothing pretends a code or alert was delivered.
         services.AddSingleton<ISmsSender>(provider => provider.GetRequiredService<IOptions<SmsOptions>>().Value.Provider switch
         {
@@ -364,6 +367,7 @@ public static class DependencyInjection
         {
             PushOptions.FakeProvider => provider.GetRequiredService<FakePushSender>(),
             PushOptions.NoneProvider => ActivatorUtilities.CreateInstance<UnconfiguredPushSender>(provider),
+            PushOptions.ZnsProvider => ActivatorUtilities.CreateInstance<ZnsPushSender>(provider),
             var other => throw UnknownProvider(PushOptions.SectionName, other),
         });
 
@@ -545,6 +549,8 @@ public static class DependencyInjection
         services.AddOptions<ZnsOptions>().Bind(configuration.GetSection(ZnsOptions.SectionName));
         services.AddOptions<OMTS.Application.Features.WorkDayPlans.WorkInvitationZnsOptions>().Bind(configuration.GetSection(OMTS.Application.Features.WorkDayPlans.WorkInvitationZnsOptions.SectionName));
         services.AddOptions<OMTS.Application.Features.Verification.VerificationCodeZnsOptions>().Bind(configuration.GetSection(OMTS.Application.Features.Verification.VerificationCodeZnsOptions.SectionName));
+        services.AddOptions<NotificationZnsOptions>().Bind(configuration.GetSection(NotificationZnsOptions.SectionName));
+        services.AddOptions<ProvenanceZnsOptions>().Bind(configuration.GetSection(ProvenanceZnsOptions.SectionName));
         services.AddHttpClient<GraphZnsSender>((provider, http) =>
         {
             var zns = provider.GetRequiredService<IOptions<ZnsOptions>>().Value;

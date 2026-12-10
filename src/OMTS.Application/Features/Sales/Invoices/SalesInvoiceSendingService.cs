@@ -9,6 +9,7 @@ using OMTS.Application.Features.Audit.Models;
 using OMTS.Application.Features.Authorization;
 using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Notifications;
+using OMTS.Application.Features.Traceability.Origin;
 using OMTS.Application.Features.Traceability.Publishing;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Platform;
@@ -32,6 +33,7 @@ public sealed class SalesInvoiceSendingService(
     ISalesInvoiceRepository invoices,
     IProvenancePublisher provenance,
     SalesInvoiceMessages messages,
+    ProvenanceZns originZns,
     SalesInvoiceViews views,
     TraderMessageService traderMessages,
     ZoneAccessGuard zoneAccess,
@@ -95,6 +97,7 @@ public sealed class SalesInvoiceSendingService(
             var (sending, notSent) = await messages.QueueAsync(invoice, corrected: false, cancellationToken);
             if (await SavedAsync(attempt, cancellationToken))
             {
+                await originZns.QueueAsync(invoice);
                 return await AnswerAsync(invoice.Id, sending, notSent, InvoiceLotOriginView.Of(lots), cancellationToken);
             }
         }
@@ -127,6 +130,7 @@ public sealed class SalesInvoiceSendingService(
             unitOfWork.MarkChanged(invoice);
             if (await SavedAsync(attempt, cancellationToken))
             {
+                await originZns.QueueAsync(invoice);
                 return await AnswerAsync(invoice.Id, sending, notSent, [], cancellationToken);
             }
         }
