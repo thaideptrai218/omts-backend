@@ -56,7 +56,8 @@ public sealed class SalesOrderViews(
         var names = await accounts.GetDisplayNamesAsync(ids, cancellationToken);
         AccountRef? Ref(Guid? id) => id is { } value ? new AccountRef(value, names.GetValueOrDefault(value) ?? string.Empty) : null;
 
-        var lines = await WithKgPerCageAsync(LineViews(order, delivered), cancellationToken);
+        var kgPerCage = await KgPerCageAsync(order.Lines.Select(l => l.ProductId), cancellationToken);
+        var lines = LineViews(order, delivered, kgPerCage);
         var holds = SalesOrderRules.HoldsAdvance(order.StatusId);
         var advanceViews = advances.Select(a => new SalesOrderAdvanceView(
             a.Id, a.Code, a.Amount, a.Method, a.StatusId, statusCatalog.DisplayNameOf(a.StatusId), a.PaidAt, a.BankReference, Ref(a.CollectedByAccountId),
@@ -83,6 +84,7 @@ public sealed class SalesOrderViews(
         var ids = rows.SelectMany(r => new[] { r.Order.ReceivedByAccountId, r.Order.CreatedByAccountId }).Distinct().ToList();
         var names = ids.Count == 0 ? new Dictionary<Guid, string>() : await accounts.GetDisplayNamesAsync(ids, cancellationToken);
         var delivered = await progress.DeliveredByLineAsync(rows.Select(r => r.Order.Id).ToList(), cancellationToken);
+        var kgPerCage = await KgPerCageAsync(rows.SelectMany(r => r.Order.Lines).Select(l => l.ProductId), cancellationToken);
         var today = timeProvider.Today();
         return rows.Select(r =>
         {
@@ -91,33 +93,37 @@ public sealed class SalesOrderViews(
                 o.Id, o.Code, o.StatusId, statusCatalog.DisplayNameOf(o.StatusId), o.OrderedAt, o.PickupAt, SalesOrderRules.WaitingDays(o.StatusId, o.PickupDate, today),
                 o.CustomerId, o.Customer?.Code, o.Customer?.Name, o.Customer?.PhoneNumber, o.CustomerId is null, o.Source,
                 names.GetValueOrDefault(o.ReceivedByAccountId), names.GetValueOrDefault(o.CreatedByAccountId),
-                o.Total, r.InvoicedTotal, r.CustomerPaid, r.InvoiceCodes ?? [], Progress(LineViews(o, delivered)), RowVersionGuard.Encode(o.RowVersion));
+                o.Total, r.InvoicedTotal, r.CustomerPaid, r.InvoiceCodes ?? [], Progress(LineViews(o, delivered, kgPerCage)), RowVersionGuard.Encode(o.RowVersion));
         }).ToList();
     }
 
-    private static List<SalesOrderLineView> LineViews(SalesOrder order, IReadOnlyDictionary<Guid, decimal> delivered) =>
+    private static List<SalesOrderLineView> LineViews(SalesOrder order, IReadOnlyDictionary<Guid, decimal> delivered, IReadOnlyDictionary<Guid, decimal?> kgPerCage) =>
         order.Lines.OrderBy(l => l.LineNumber).Select(l => new SalesOrderLineView(
             l.Id, l.LineNumber, l.ProductId, l.Product?.Code ?? string.Empty, l.Product?.Name ?? string.Empty, l.UnitId, l.UnitCode, l.UnitName, l.Factor, l.Quantity,
             l.UnitPrice, l.ListPrice, l.Amount, delivered.GetValueOrDefault(l.Id), l.Note, l.Product?.SizeMinCm, l.Product?.SizeMaxCm,
-            l.VatRateId, l.VatRateName, l.VatPercent, l.VatAmount)).ToList();
+            l.VatRateId, l.VatRateName, l.VatPercent, l.VatAmount, kgPerCage.GetValueOrDefault(l.ProductId))).ToList();
 
-    /// <summary>Each line with the kg of one cage of its product (<see cref="HarvestLotProductLineService.CageKg"/>): what a harvest plan turns the order into cages with.</summary>
-    private async Task<List<SalesOrderLineView>> WithKgPerCageAsync(List<SalesOrderLineView> lines, CancellationToken cancellationToken)
+    /// <summary>The kg of one cage of each product (<see cref="HarvestLotProductLineService.CageKg"/>): what a harvest plan turns an order into cages with.</summary>
+    private async Task<IReadOnlyDictionary<Guid, decimal?>> KgPerCageAsync(IEnumerable<Guid> productIds, CancellationToken cancellationToken)
     {
-        if (lines.Count == 0)
+        var ids = productIds.Distinct().ToList();
+        if (ids.Count == 0)
         {
-            return lines;
+            return new Dictionary<Guid, decimal?>();
         }
 
         var average = (await cooperatives.GetCurrentAsync(cancellationToken))?.AverageKgPerCage;
-        var catalogue = (await products.GetByIdsAsync(lines.Select(l => l.ProductId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id);
-        return lines.Select(l => l with
-        {
-            KgPerCage = catalogue.TryGetValue(l.ProductId, out var product) ? (average is { } kg ? SalesOrderRequestLine.KgPerCage(product, kg) : HarvestLotProductLineService.CageFactor(product)) : null,
-        }).ToList();
+        return (await products.GetByIdsAsync(ids, cancellationToken))
+            .ToDictionary(p => p.Id, p => average is { } kg ? SalesOrderRequestLine.KgPerCage(p, kg) : HarvestLotProductLineService.CageFactor(p));
     }
 
     /// <summary>"x/y" per unit: what is delivered of what was ordered, the lines of one unit added up.</summary>
-    private static IReadOnlyList<SalesOrderProgressView> Progress(IEnumerable<SalesOrderLineView> lines) =>
-        lines.GroupBy(l => l.UnitId).Select(g => new SalesOrderProgressView(g.Key, g.First().UnitCode, g.First().UnitName, g.Sum(l => l.Quantity), g.Sum(l => l.DeliveredQuantity))).ToList();
+    internal static IReadOnlyList<SalesOrderProgressView> Progress(IEnumerable<SalesOrderLineView> lines) =>
+        lines.GroupBy(l => l.UnitId).Select(g => new SalesOrderProgressView(
+            g.Key, g.First().UnitCode, g.First().UnitName, g.Sum(l => l.Quantity), g.Sum(l => l.DeliveredQuantity), CagesOf(g.ToList()))).ToList();
+
+    private static decimal? CagesOf(IReadOnlyList<SalesOrderLineView> lines) =>
+        lines.Any(l => !HarvestLotProductLineService.IsCageUnit(l.UnitName) && l.KgPerCage is not > 0m)
+            ? null
+            : decimal.Round(lines.Sum(l => HarvestLotProductLineService.IsCageUnit(l.UnitName) ? l.Quantity : l.Quantity * l.Factor / l.KgPerCage!.Value), 2, MidpointRounding.AwayFromZero);
 }
