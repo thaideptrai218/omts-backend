@@ -132,7 +132,11 @@ public sealed record SalesOrderLineView(
     decimal? KgPerCage = null);
 
 /// <summary>What is delivered of what was ordered in one unit: "60/100 kg".</summary>
-public sealed record SalesOrderProgressView(Guid UnitId, string UnitCode, string UnitName, decimal Ordered, decimal Delivered);
+/// <param name="OrderedCages">
+/// What was ordered, in cages (the buyer orders cages and an order keeps them as kg): itself in Lồng, else the kg over the kg of one cage (<see cref="SalesOrderLineView.KgPerCage"/>), to a hundredth of a
+/// cage. Null when the kg of one cage is not known.
+/// </param>
+public sealed record SalesOrderProgressView(Guid UnitId, string UnitCode, string UnitName, decimal Ordered, decimal Delivered, decimal? OrderedCages = null);
 
 /// <summary>An advance paid on an order: a customer payment. <paramref name="Reserved"/> is true while the order holds it for its own invoices.</summary>
 public sealed record SalesOrderAdvanceView(
