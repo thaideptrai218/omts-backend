@@ -55,12 +55,13 @@ public sealed class SmsOptions
     public int MandatoryTimeoutSeconds { get; set; } = 5;
 }
 
-/// <summary>"Push" section. Only the fake exists until the real push provider ticket; "None" sends nothing.</summary>
+/// <summary>"Push" section: "Zns" rings phones through the Zalo Official Account, "Fake" keeps a dev inbox, "None" sends nothing.</summary>
 public sealed class PushOptions
 {
     public const string SectionName = "Push";
     public const string FakeProvider = "Fake";
     public const string NoneProvider = "None";
+    public const string ZnsProvider = "Zns";
 
     public string Provider { get; set; } = NoneProvider;
     public FakeSenderOptions Fake { get; set; } = new();

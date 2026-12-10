@@ -127,6 +127,7 @@ public static class DependencyInjection
         services.AddScoped<StatusChangeService>();
         services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
         services.AddScoped<MandatorySmsQueue>();
+        services.AddScoped<NotificationZns>();
         services.AddScoped<OwnerActorRecipientFilter>();
         services.AddScoped<NotificationInboxService>();
         services.AddScoped<RowVersionGuard>();
@@ -326,6 +327,7 @@ public static class DependencyInjection
         services.AddScoped<LotTraceService>();
         // ORIGIN-01 – the public provenance page of an invoice QR code (anonymous)
         services.AddScoped<ProvenancePageService>();
+        services.AddScoped<ProvenanceZns>();
         // TRACE-04 – withdraw the origin information of a lot and tell its traders
         services.AddScoped<WithdrawalNotices>();
         services.AddScoped<LotWithdrawalService>();

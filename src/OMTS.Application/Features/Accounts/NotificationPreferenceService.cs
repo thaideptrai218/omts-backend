@@ -102,7 +102,7 @@ public sealed class NotificationPreferenceService(
         }
     }
 
-    // App push devices were dropped (notifications go through Zalo ZNS/OA, whose sender is a later change): the field
+    // App push devices were dropped (notifications go through Zalo ZNS, Push:Provider Zns): the field
     // stays in the answer for older web and app builds and is always false.
     private static bool PushAllowed() => false;
 }

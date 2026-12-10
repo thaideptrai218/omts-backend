@@ -61,6 +61,13 @@ x-api-environment: &api-environment
   Zalo__Zns__RefreshToken: ${ZALO_ZNS_REFRESH_TOKEN:-}
   Zalo__Zns__VerificationCodeTemplateId: ${ZALO_ZNS_OTP_TEMPLATE_ID:-}
   Zalo__Zns__VerificationCodeParameter: ${ZALO_ZNS_OTP_PARAMETER:-otp}
+  # The other approved templates: origin of the lots a trader bought (680052), notifications to traders (679694) and to staff
+  # (679687). Each message is charged and reaches the real phone of the profile or account, so all are off until .env names
+  # them; the two notification templates also need PUSH_PROVIDER=Zns.
+  Zalo__Zns__OriginTemplateId: ${ZALO_ZNS_ORIGIN_TEMPLATE_ID:-}
+  Zalo__Zns__TraderNotificationTemplateId: ${ZALO_ZNS_TRADER_TEMPLATE_ID:-}
+  Zalo__Zns__StaffNotificationTemplateId: ${ZALO_ZNS_STAFF_TEMPLATE_ID:-}
+  Push__Provider: ${PUSH_PROVIDER:-None}
   # The key ring that protects those stored tokens lives on the volume: in the container it would be lost on every
   # deploy, and the API could no longer read the refresh token it saved (Zalo accepts each one only once).
   DataProtection__KeysPath: /app/App_Data/keys

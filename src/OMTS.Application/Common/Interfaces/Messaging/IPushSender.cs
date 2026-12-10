@@ -3,8 +3,8 @@ using OMTS.Application.Common.Models;
 namespace OMTS.Application.Common.Interfaces.Messaging;
 
 /// <summary>
-/// Push notification adapter (formerly API-02): delivers to the recipient account (the channel is Zalo ZNS/OA, which
-/// finds the person from the account); the real provider is a later ticket, a fake with a dev inbox is used meanwhile.
+/// Push notification adapter (formerly API-02): delivers to the recipient account. The channel is Zalo ZNS, which finds the
+/// person from the account (<c>Push:Provider</c> Zns); Development uses a fake with a dev inbox.
 /// </summary>
 public interface IPushSender
 {
