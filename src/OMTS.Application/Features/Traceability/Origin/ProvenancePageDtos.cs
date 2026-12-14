@@ -33,7 +33,7 @@ public enum ProvenanceMapSource
 
 /// <summary>
 /// SCR-ORIGIN-01, the public provenance page of one sales invoice. A whitelist (BR-ORIGIN-01, BR-ORIGIN-04, NFR-03): no customer, price, amount, payment, debt, quantity, return,
-/// claim, supplier, withdrawal reason or internal id; a test fixes the exact set of JSON properties.
+/// claim, supplier contact or personal tax number, withdrawal reason or internal id; a test fixes the exact set of JSON properties.
 /// </summary>
 /// <param name="Language">"vi" or "en": the language of <paramref name="Message"/>, of the lot messages and of the cooperative introduction.</param>
 /// <param name="Message">MSG-ORIGIN-02 or MSG-ORIGIN-04 in the page language; null when lots are listed.</param>
@@ -98,7 +98,11 @@ public sealed record ProvenanceOrigin(
     int? DaysOfFarming,
     IReadOnlyList<string> HarvestPhotoUrls,
     IReadOnlyList<string> RaftPhotoUrls,
-    ProvenanceFarm? Farm = null);
+    ProvenanceFarm? Farm = null,
+    IReadOnlyList<ProvenanceWeighing>? Weighings = null);
+
+/// <summary>A weighing sheet of the lot sold on this invoice: its code and when it was weighed, the time the goods went to the trader. No kg and no trader (BR-ORIGIN-04).</summary>
+public sealed record ProvenanceWeighing(string SheetCode, DateTimeOffset WeighedAt);
 
 /// <summary>
 /// How the lot was farmed, for the public detail page (owner decision of 03/12/2026): the size of the raft and its zone, and what was recorded on the lot's cycle up to the harvest. No quantity,
@@ -127,8 +131,14 @@ public sealed record ProvenanceCare(DateOnly Date, string Type, IReadOnlyList<st
 
 public sealed record ProvenanceWater(DateOnly Date, decimal Ph, decimal Salinity, decimal Temperature, bool WithinThreshold);
 
-public sealed record ProvenanceNursery(DateOnly StartDate, DateOnly? CompletedOn, IReadOnlyList<string> PhotoUrls);
+public sealed record ProvenanceNursery(DateOnly StartDate, DateOnly? CompletedOn, IReadOnlyList<string> PhotoUrls, string? Code = null, string? ZoneName = null);
 
 public sealed record ProvenanceMapPoint(decimal Latitude, decimal Longitude, ProvenanceMapSource Source);
 
-public sealed record ProvenanceSeeding(DateOnly SeedingDate, string SeedItemName, string SupplierName);
+/// <param name="SeedLotCode">The receipt code and line number of the seed lot (PN000123-1).</param>
+/// <param name="SupplierTaxCode">The tax code of an Organization supplier; null for a person, whose tax number is personal data.</param>
+/// <param name="SupplierAddress">The address of an Organization supplier; null for a person.</param>
+/// <param name="LaneNumbers">The lanes of the lot the session hung, in order.</param>
+public sealed record ProvenanceSeeding(
+    DateOnly SeedingDate, string SeedItemName, string SupplierName, string? SeedLotCode = null, DateOnly? ReceivedDate = null, string? SupplierTaxCode = null,
+    string? SupplierAddress = null, IReadOnlyList<int>? LaneNumbers = null);

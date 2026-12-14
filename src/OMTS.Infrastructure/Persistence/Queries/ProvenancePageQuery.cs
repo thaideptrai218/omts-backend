@@ -24,7 +24,10 @@ internal sealed class ProvenancePageQuery(OmtsDbContext db) : IProvenancePageQue
                     i.Code,
                     i.InvoiceDate,
                     i.StatusId == StatusIds.SalesInvoice.Cancelled,
-                    i.Lines.OrderBy(l => l.LineNumber).Select(l => new ProvenanceInvoiceLineRow(l.LineNumber, l.HarvestLotId, l.Product.Name)).ToList(),
+                    i.Lines.OrderBy(l => l.LineNumber).Select(l => new ProvenanceInvoiceLineRow(
+                        l.LineNumber, l.HarvestLotId, l.Product.Name,
+                        l.WeighingSheet == null ? null : l.WeighingSheet.Code,
+                        l.WeighingSheet == null ? null : l.WeighingSheet.WeighedAt)).ToList(),
                     i.Returns.Any(r => r.StatusId == StatusIds.SalesReturn.Recorded)),
             })
             .FirstOrDefaultAsync(cancellationToken);
@@ -77,10 +80,23 @@ internal sealed class ProvenancePageQuery(OmtsDbContext db) : IProvenancePageQue
                     seeded.SeedingRecord.SeedingDate,
                     ItemName = seeded.SeedingRecord.SeedLotLine.Item == null ? string.Empty : seeded.SeedingRecord.SeedLotLine.Item.Name,
                     SupplierName = seeded.SeedingRecord.SeedLotLine.Receipt.Supplier.Name,
+                    seeded.SeedingRecord.SeedLotLine.Receipt.Code,
+                    seeded.SeedingRecord.SeedLotLine.LineNumber,
+                    seeded.SeedingRecord.SeedLotLine.Receipt.ReceiptDate,
+                    IsOrganization = seeded.SeedingRecord.SeedLotLine.Receipt.Supplier.InvoiceBuyerType == InvoiceBuyerType.Organization,
+                    seeded.SeedingRecord.SeedLotLine.Receipt.Supplier.TaxCode,
+                    seeded.SeedingRecord.SeedLotLine.Receipt.Supplier.Address,
+                    seeded.SeedingRecord.SeedLotLine.Receipt.Supplier.Ward,
+                    seeded.SeedingRecord.SeedLotLine.Receipt.Supplier.Province,
+                    seeded.Lane.LaneNumber,
                 })
             .Distinct()
             .ToListAsync(cancellationToken);
-        return rows.Select(r => new ProvenanceSeedingRow(r.LotId, r.SeedingDate, r.ItemName, r.SupplierName)).ToList();
+        return rows.Select(r => new ProvenanceSeedingRow(
+                r.LotId, r.SeedingDate, r.ItemName, r.SupplierName,
+                new ProvenanceSeedSourceRow(r.Code, r.LineNumber, r.ReceiptDate, r.IsOrganization, r.TaxCode, r.Address, r.Ward, r.Province),
+                r.LaneNumber))
+            .ToList();
     }
 
     /// <summary>The rows of one lot are read on their own: an invoice names only a few lots.</summary>
@@ -128,7 +144,8 @@ internal sealed class ProvenancePageQuery(OmtsDbContext db) : IProvenancePageQue
             var nurseries = await db.NurseryBatches.AsNoTracking()
                 .Where(b => batchIds.Contains(b.Id) && b.StatusId != StatusIds.NurseryBatch.Cancelled)
                 .OrderBy(b => b.StartDate)
-                .Select(b => new ProvenanceNurseryRow(b.StartDate, b.CompletedOn, b.Photos.OrderBy(p => p.TypeId).ThenBy(p => p.SortOrder).Select(p => p.FileKey).ToList()))
+                .Select(b => new ProvenanceNurseryRow(
+                    b.StartDate, b.CompletedOn, b.Photos.OrderBy(p => p.TypeId).ThenBy(p => p.SortOrder).Select(p => p.FileKey).ToList(), b.Code, b.Zone.Name))
                 .ToListAsync(cancellationToken);
             farms.Add(new ProvenanceFarmRow(
                 lot.Id, lot.Area, lot.LengthM, lot.WidthM, lot.RaftLanes, lanes.Count,

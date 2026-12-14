@@ -27,7 +27,9 @@ public class ProvenancePageWhitelistTests
         "lots[].messageParams.cooperative_short_name", "lots[].messageParams.lot_code", "lots[].messageParams.withdrawal_date", "lots[].messageParams.cooperative_phone",
         "lots[].origin", "lots[].origin.harvestDate", "lots[].origin.raftCode", "lots[].origin.zoneName", "lots[].origin.map", "lots[].origin.map.latitude",
         "lots[].origin.map.longitude", "lots[].origin.map.source", "lots[].origin.seedings", "lots[].origin.seedings[].seedingDate", "lots[].origin.seedings[].seedItemName", "lots[].origin.seedings[].supplierName",
-        "lots[].origin.daysOfFarming", "lots[].origin.harvestPhotoUrls", "lots[].origin.raftPhotoUrls",
+        "lots[].origin.seedings[].seedLotCode", "lots[].origin.seedings[].receivedDate", "lots[].origin.seedings[].supplierTaxCode", "lots[].origin.seedings[].supplierAddress",
+        "lots[].origin.seedings[].laneNumbers", "lots[].origin.weighings",
+        "lots[].origin.daysOfFarming","lots[].origin.harvestPhotoUrls", "lots[].origin.raftPhotoUrls",
         "lots[].origin.farm", "lots[].origin.farm.zoneArea", "lots[].origin.farm.raftLengthM", "lots[].origin.farm.raftWidthM", "lots[].origin.farm.raftLaneCount", "lots[].origin.farm.lotLaneCount",
         "lots[].origin.farm.seedings", "lots[].origin.farm.seedings[].date", "lots[].origin.farm.seedings[].photoUrls", "lots[].origin.farm.care", "lots[].origin.farm.water", "lots[].origin.farm.nurseries",
         "productDetails", "productDetails[].name", "productDetails[].description", "productDetails[].sizeMinCm", "productDetails[].sizeMaxCm", "productDetails[].photoUrls");
