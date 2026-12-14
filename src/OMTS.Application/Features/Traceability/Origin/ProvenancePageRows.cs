@@ -8,7 +8,9 @@ namespace OMTS.Application.Features.Traceability.Origin;
 public sealed record ProvenanceInvoiceRow(string Code, DateOnly InvoiceDate, bool IsCancelled, IReadOnlyList<ProvenanceInvoiceLineRow> Lines, bool IsReturned = false);
 
 /// <summary>One line of the invoice: the lot and the product sold from it (no kg, no price: BR-ORIGIN-04).</summary>
-public sealed record ProvenanceInvoiceLineRow(int LineNumber, Guid HarvestLotId, string ProductName);
+/// <param name="SheetCode">The weighing sheet the line sells the kg of; null for a line with no sheet.</param>
+/// <param name="WeighedAt">When that sheet was weighed: the time the goods went to the trader.</param>
+public sealed record ProvenanceInvoiceLineRow(int LineNumber, Guid HarvestLotId, string ProductName, string? SheetCode = null, DateTimeOffset? WeighedAt = null);
 
 /// <summary>A lot of the invoice with what its origin information shows (BR-ORIGIN-03); photo keys are signed by the service.</summary>
 /// <param name="HarvestPhotoKeys">The harvest photos, by slot.</param>
@@ -32,7 +34,12 @@ public sealed record ProvenanceLotRow(
 }
 
 /// <summary>A seeding session of the lot's cycle on a lane of the lot: its date, the seed item of its seed lot and the supplier's name, never the quantity (BR-ORIGIN-03/04).</summary>
-public sealed record ProvenanceSeedingRow(Guid LotId, DateOnly SeedingDate, string SeedItemName, string SupplierName);
+public sealed record ProvenanceSeedingRow(
+    Guid LotId, DateOnly SeedingDate, string SeedItemName, string SupplierName, ProvenanceSeedSourceRow? Source = null, int? LaneNumber = null);
+
+/// <summary>The receipt line the seed came in on and the supplier fields the page may show; the page decides which of them are public.</summary>
+public sealed record ProvenanceSeedSourceRow(
+    string ReceiptCode, int LineNumber, DateOnly ReceivedDate, bool IsOrganization, string? TaxCode, string? Street, string? Ward, string? Province);
 
 /// <summary>What the detail page shows of how a Published lot was farmed; photo keys are signed by the service.</summary>
 public sealed record ProvenanceFarmRow(
@@ -54,4 +61,4 @@ public sealed record ProvenanceSeedingPhotoRow(DateOnly Date, IReadOnlyList<stri
 
 public sealed record ProvenanceCareRow(DateOnly Date, string Type, IReadOnlyList<string> PhotoKeys);
 
-public sealed record ProvenanceNurseryRow(DateOnly StartDate, DateOnly? CompletedOn, IReadOnlyList<string> PhotoKeys);
+public sealed record ProvenanceNurseryRow(DateOnly StartDate, DateOnly? CompletedOn, IReadOnlyList<string> PhotoKeys, string? Code = null, string? ZoneName = null);

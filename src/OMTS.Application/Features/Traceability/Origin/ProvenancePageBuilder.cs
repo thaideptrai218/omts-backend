@@ -1,6 +1,7 @@
 using OMTS.Application.Common;
 using OMTS.Application.Common.Messages;
 using OMTS.Application.Features.Cooperatives;
+using OMTS.Application.Features.Purchasing;
 using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Traceability.Origin;
@@ -38,7 +39,7 @@ public static class ProvenancePageBuilder
             .OrderBy(l => l.LineNumber)
             .GroupBy(l => l.HarvestLotId)
             .Where(g => byId.TryGetValue(g.Key, out var lot) && lot.OriginState != HarvestLotOriginState.NotPublished)
-            .Select(g => Lot(byId[g.Key], g.Select(l => l.ProductName).Distinct().ToList(), sessions[g.Key], photoUrls, cooperative, language, farmed.GetValueOrDefault(g.Key)))
+            .Select(g => Lot(byId[g.Key], g.Select(l => l.ProductName).Distinct().ToList(), sessions[g.Key], photoUrls, cooperative, language, farmed.GetValueOrDefault(g.Key), Weighings(g)))
             .ToList();
         var block = Cooperative(cooperative, language);
         var page = new ProvenancePageInvoice(invoice.Code, invoice.InvoiceDate);
@@ -66,7 +67,7 @@ public static class ProvenancePageBuilder
 
     private static ProvenanceLot Lot(
         ProvenanceLotRow lot, IReadOnlyList<string> products, IEnumerable<ProvenanceSeedingRow> sessions, IReadOnlyDictionary<string, string> photoUrls,
-        PublicCooperativePreview cooperative, string language, ProvenanceFarmRow? farm)
+        PublicCooperativePreview cooperative, string language, ProvenanceFarmRow? farm, IReadOnlyList<ProvenanceWeighing> weighings)
     {
         if (lot.OriginState == HarvestLotOriginState.Withdrawn)
         {
@@ -76,10 +77,12 @@ public static class ProvenancePageBuilder
             return new ProvenanceLot(lot.LotCode, products, lot.OriginState, withdrawalDate, message.Text, message.Code, message.Parameters, null);
         }
 
+        // One line per day, seed lot and supplier, with the lanes hung from it.
         var seedings = sessions
-            .Select(s => new ProvenanceSeeding(s.SeedingDate, s.SeedItemName, s.SupplierName))
-            .Distinct()
+            .GroupBy(s => (s.SeedingDate, s.SeedItemName, s.SupplierName, s.Source))
+            .Select(g => Seeding(g.Key.SeedingDate, g.Key.SeedItemName, g.Key.SupplierName, g.Key.Source, g.Select(s => s.LaneNumber)))
             .OrderBy(s => s.SeedingDate).ThenBy(s => s.SeedItemName, StringComparer.Ordinal).ThenBy(s => s.SupplierName, StringComparer.Ordinal)
+            .ThenBy(s => s.SeedLotCode, StringComparer.Ordinal)
             .ToList();
         var origin = new ProvenanceOrigin(
             lot.HarvestDate,
@@ -90,16 +93,40 @@ public static class ProvenancePageBuilder
             DaysOfFarming(lot.HarvestDate, seedings.Select(s => s.SeedingDate)),
             Urls(lot.HarvestPhotoKeys, photoUrls),
             Urls(lot.RaftPhotoKeys, photoUrls),
-            farm is null ? null : Farm(farm, photoUrls));
+            farm is null ? null : Farm(farm, photoUrls),
+            weighings);
         return new ProvenanceLot(lot.LotCode, products, lot.OriginState, null, null, null, null, origin);
     }
+
+    // A tax number or an address of a person is personal data: both are shown for an Organization supplier only.
+    private static ProvenanceSeeding Seeding(DateOnly date, string item, string supplier, ProvenanceSeedSourceRow? source, IEnumerable<int?> lanes)
+    {
+        var numbers = lanes.OfType<int>().Distinct().Order().ToList();
+        var organization = source is { IsOrganization: true } ? source : null;
+        var address = organization is null ? null : string.Join(", ", new[] { organization.Street, organization.Ward, organization.Province }.Where(p => !string.IsNullOrWhiteSpace(p)));
+        return new ProvenanceSeeding(
+            date, item, supplier,
+            source is null ? null : DocumentCodes.SeedLotCode(source.ReceiptCode, source.LineNumber),
+            source?.ReceivedDate,
+            string.IsNullOrWhiteSpace(organization?.TaxCode) ? null : organization.TaxCode,
+            string.IsNullOrEmpty(address) ? null : address,
+            numbers.Count == 0 ? null : numbers);
+    }
+
+    // The sheets the invoice sells from, each once: several lines can sell the kg of one sheet.
+    private static List<ProvenanceWeighing> Weighings(IEnumerable<ProvenanceInvoiceLineRow> lines) =>
+        lines.Where(l => l is { SheetCode: not null, WeighedAt: not null })
+            .Select(l => new ProvenanceWeighing(l.SheetCode!, l.WeighedAt!.Value))
+            .Distinct()
+            .OrderBy(w => w.WeighedAt).ThenBy(w => w.SheetCode, StringComparer.Ordinal)
+            .ToList();
 
     private static ProvenanceFarm Farm(ProvenanceFarmRow farm, IReadOnlyDictionary<string, string> photoUrls) => new(
         farm.ZoneArea, farm.RaftLengthM, farm.RaftWidthM, farm.RaftLaneCount, farm.LotLaneCount,
         farm.Seedings.Select(s => new ProvenanceSeedingPhotos(s.Date, Urls(s.PhotoKeys, photoUrls))).ToList(),
         farm.Care.Select(c => new ProvenanceCare(c.Date, c.Type, Urls(c.PhotoKeys, photoUrls))).ToList(),
         farm.Water,
-        farm.Nurseries.Select(n => new ProvenanceNursery(n.StartDate, n.CompletedOn, Urls(n.PhotoKeys, photoUrls))).ToList());
+        farm.Nurseries.Select(n => new ProvenanceNursery(n.StartDate, n.CompletedOn, Urls(n.PhotoKeys, photoUrls), n.Code, n.ZoneName)).ToList());
 
     private static List<string> Urls(IEnumerable<string> keys, IReadOnlyDictionary<string, string> photoUrls) =>
         keys.Where(photoUrls.ContainsKey).Select(k => photoUrls[k]).ToList();

@@ -70,6 +70,41 @@ public sealed class ProvenancePageBuilderTests
         Assert.Equal(["https://files/b"], origin.RaftPhotoUrls);
     }
 
+    // A tax number or an address of a person is personal data: only an Organization supplier shows them.
+    [Theory]
+    [InlineData(true, "0101234567", "DEMO street, DEMO ward, DEMO province")]
+    [InlineData(false, null, null)]
+    public void A_seeding_shows_its_seed_lot_and_the_suppliers_tax_code_and_address_for_an_organization_only(bool organization, string? taxCode, string? address)
+    {
+        var source = new ProvenanceSeedSourceRow("PN000123", 1, new DateOnly(2026, 5, 30), organization, "0101234567", "DEMO street", "DEMO ward", "DEMO province");
+        var date = new DateOnly(2026, 6, 1);
+
+        var lot = Assert.Single(Page(
+            ProvenanceLanguages.English,
+            lots: [LotRow(PublishedId, "KV01-B01-20261108", Published, null)],
+            seedings: [new(PublishedId, date, "Seed oyster", "Seed farm", source, 3), new(PublishedId, date, "Seed oyster", "Seed farm", source, 1)]).Lots);
+
+        var seeding = Assert.Single(lot.Origin!.Seedings);
+        Assert.Equal(("PN000123-1", new DateOnly(2026, 5, 30), taxCode, address), (seeding.SeedLotCode, seeding.ReceivedDate, seeding.SupplierTaxCode, seeding.SupplierAddress));
+        Assert.Equal([1, 3], seeding.LaneNumbers);
+    }
+
+    [Fact]
+    public void A_lot_shows_each_weighing_sheet_the_invoice_sells_from_once_and_none_for_a_line_without_one()
+    {
+        var weighedAt = new DateTimeOffset(2026, 11, 8, 1, 30, 0, TimeSpan.Zero);
+        var invoice = new ProvenanceInvoiceRow("HD000007", new DateOnly(2026, 11, 8), false,
+        [
+            new(1, PublishedId, "Oysters grade A", "KV01-B01-20261108-P1", weighedAt),
+            new(2, PublishedId, "Oysters grade B", "KV01-B01-20261108-P1", weighedAt),
+            new(3, PublishedId, "Oysters grade B"),
+        ]);
+
+        var page = ProvenancePageBuilder.Build(invoice, [LotRow(PublishedId, "KV01-B01-20261108", Published, null)], [], Urls, Cooperative(), ProvenanceLanguages.English);
+
+        Assert.Equal([new ProvenanceWeighing("KV01-B01-20261108-P1", weighedAt)], Assert.Single(page.Lots).Origin!.Weighings);
+    }
+
     [Theory]
     [InlineData(ProvenanceLanguages.English, "DEMO HTX withdrew the origin information of lot KV01-B01-20261101 on 08/11/2026. For details, please call DEMO-PHONE.")]
     [InlineData(ProvenanceLanguages.Vietnamese, "DEMO HTX đã thu hồi thông tin nguồn gốc của lô KV01-B01-20261101 vào ngày 08/11/2026. Để biết thêm chi tiết, vui lòng gọi DEMO-PHONE.")]
