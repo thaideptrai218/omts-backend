@@ -105,6 +105,17 @@ public sealed class ProvenancePageBuilderTests
         Assert.Equal([new ProvenanceWeighing("KV01-B01-20261108-P1", weighedAt)], Assert.Single(page.Lots).Origin!.Weighings);
     }
 
+    [Fact]
+    public void A_published_lot_carries_the_saved_boundary_of_its_zone_for_the_map()
+    {
+        const string boundary = "{\"type\":\"FeatureCollection\",\"features\":[]}";
+        var lot = LotRow(PublishedId, "KV01-B01-20261108", Published, null) with { ZoneBoundaryGeoJson = boundary };
+
+        var page = ProvenancePageBuilder.Build(Invoice(), [lot], [], Urls, Cooperative(), ProvenanceLanguages.English);
+
+        Assert.Equal(boundary, Assert.Single(page.Lots).Origin!.ZoneBoundaryGeoJson);
+    }
+
     [Theory]
     [InlineData(ProvenanceLanguages.English, "DEMO HTX withdrew the origin information of lot KV01-B01-20261101 on 08/11/2026. For details, please call DEMO-PHONE.")]
     [InlineData(ProvenanceLanguages.Vietnamese, "DEMO HTX đã thu hồi thông tin nguồn gốc của lô KV01-B01-20261101 vào ngày 08/11/2026. Để biết thêm chi tiết, vui lòng gọi DEMO-PHONE.")]

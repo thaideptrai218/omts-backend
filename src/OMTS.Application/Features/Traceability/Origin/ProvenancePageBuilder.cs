@@ -94,7 +94,8 @@ public static class ProvenancePageBuilder
             Urls(lot.HarvestPhotoKeys, photoUrls),
             Urls(lot.RaftPhotoKeys, photoUrls),
             farm is null ? null : Farm(farm, photoUrls),
-            weighings);
+            weighings,
+            lot.ZoneBoundaryGeoJson);
         return new ProvenanceLot(lot.LotCode, products, lot.OriginState, null, null, null, null, origin);
     }
 

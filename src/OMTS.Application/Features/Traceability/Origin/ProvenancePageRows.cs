@@ -28,7 +28,8 @@ public sealed record ProvenanceLotRow(
     decimal? ZoneLatitude,
     decimal? ZoneLongitude,
     IReadOnlyList<string> HarvestPhotoKeys,
-    IReadOnlyList<string> RaftPhotoKeys)
+    IReadOnlyList<string> RaftPhotoKeys,
+    string? ZoneBoundaryGeoJson = null)
 {
     public HarvestLotOriginState OriginState => HarvestLot.OriginStateOf(PublishedAt, WithdrawnAt);
 }
