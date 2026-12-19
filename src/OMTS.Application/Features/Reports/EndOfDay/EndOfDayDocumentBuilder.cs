@@ -329,6 +329,7 @@ public static class EndOfDayDocumentBuilder
         "App" => "Ứng dụng",
         "Phone" => "Điện thoại",
         "AtPort" => "Tại cảng",
+        "Web" => "Trên web",
         _ => channel,
     };
 

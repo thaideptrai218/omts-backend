@@ -242,6 +242,26 @@ public class SalesOrderApiTests(AuthApiFactory factory) : IClassFixture<AuthApiF
     }
 
     [Fact]
+    public async Task An_edit_keeps_the_stored_source_whatever_the_client_sends_and_needs_none()
+    {
+        var sale = await factory.SaleSetupAsync();
+        var client = sale.Owner.Client;
+        var unit = await client.BaseUnitIdAsync(sale.ProductId);
+        var order = (await client.CreateOrderAsync(OrderBody(null, sale.ProductId, unit, source: "Web"))).GetProperty("order");
+        Assert.Equal("Web", order.Text("source"));
+
+        var oldClient = OrderBody(null, sale.ProductId, unit, source: "AtPort").WithField("rowVersion", order.RowVersion());
+        var oldClientResponse = await client.PutAsJsonAsync($"{Route}/{order.Id()}", oldClient);
+        var edited = (await oldClientResponse.ReadAsync(HttpStatusCode.OK)).GetProperty("order");
+        var noSource = OrderBody(null, sale.ProductId, unit, source: "Web").WithField("rowVersion", edited.RowVersion());
+        noSource.Remove("source");
+        var noSourceResponse = await client.PutAsJsonAsync($"{Route}/{order.Id()}", noSource);
+
+        Assert.Equal("Web", edited.Text("source"));
+        Assert.Equal("Web", (await noSourceResponse.ReadAsync(HttpStatusCode.OK)).GetProperty("order").Text("source"));
+    }
+
+    [Fact]
     public async Task An_edit_of_a_walk_in_order_takes_no_advance()
     {
         var sale = await factory.SaleSetupAsync();

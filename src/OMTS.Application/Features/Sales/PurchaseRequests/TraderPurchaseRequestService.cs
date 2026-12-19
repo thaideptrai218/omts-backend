@@ -156,9 +156,8 @@ public sealed class TraderPurchaseRequestService(
                 request.PickupDate, request.Note, request.PlacedByAccountId,
             },
         });
-        // The Owner does not enter the order again: the request becomes a Draft order of the customer in the same save, from the app or,
-        // recorded by the Owner, from the phone.
-        await orderFromRequest.CreateDraftAsync(request, actorAccountId, recordedByOwner ? SalesOrderSource.Phone : SalesOrderSource.App, cancellationToken);
+        // The Owner does not enter the order again: the request becomes a Draft order of the customer in the same save; it came through Zalo, so its source is Phone.
+        await orderFromRequest.CreateDraftAsync(request, actorAccountId, cancellationToken);
         await notifications.NewRequestAsync(request, cancellationToken, recordedByOwner ? actorAccountId : null);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return (request, false);

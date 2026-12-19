@@ -100,9 +100,11 @@ public sealed record CycleStarted(CycleView Cycle, DateOnly? PreviousCloseDate, 
 /// <param name="SeedItemName">The seed the cycle farms (what a raft shows as "Đang nuôi"): the item of the batch's seed lot, or on a cycle started the old way the item of its main seeding lot; null when it has no seed yet.</param>
 /// <param name="SeedLot">The batch's seed lot, or on a cycle started the old way the seeding lot with the most seed (code and item).</param>
 /// <param name="SeedItemNames">The distinct seed item names of a cycle started the old way that was seeded from more than one item, the one with most seed first; null otherwise.</param>
+/// <param name="ProductName">The oyster kind the cycle farms (what a raft shows as "Đang nuôi"); null on a cycle that has no kind yet.</param>
 public sealed record CycleListItem(
     Guid Id, DateOnly StartDate, DateOnly? CloseDate, int StatusId, string Status, string RowVersion, bool ClosedEarly, Guid? NurseryBatchId = null,
-    string? NurseryCode = null, string? SeedItemName = null, CycleSeedLot? SeedLot = null, IReadOnlyList<string>? SeedItemNames = null)
+    string? NurseryCode = null, string? SeedItemName = null, CycleSeedLot? SeedLot = null, IReadOnlyList<string>? SeedItemNames = null,
+    string? ProductName = null)
 {
     /// <summary>The same item with the seed it farms (a null label leaves it as it is).</summary>
     public CycleListItem WithSeed(CycleSeedLabel? label) =>

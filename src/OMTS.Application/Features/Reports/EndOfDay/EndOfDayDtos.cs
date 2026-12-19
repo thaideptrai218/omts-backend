@@ -37,7 +37,7 @@ public sealed record EndOfDayQuery(
 
 /// <summary>
 /// The choices that were checked and applied, with the names to show them: the lists a concern does not use are empty. <c>People</c> holds the people of <c>ReceivedBy</c> and <c>CreatedBy</c>
-/// together. The enum lists hold the names of the values (PaymentMethods: Cash, VietQrInvoice, OtherTransfer, EWallet; Channels: App, Phone, AtPort; PaymentTerms: PayNow, PayLater;
+/// together. The enum lists hold the names of the values (PaymentMethods: Cash, VietQrInvoice, OtherTransfer, EWallet; Channels: App, Phone, AtPort, Web; PaymentTerms: PayNow, PayLater;
 /// Funds: Cash, Bank, EWallet; Sources: CustomerPayment, CustomerPaidBack, SupplierPayment, SupplierPaidBack, CashVoucher; PartyKinds: Customer, Supplier, Employee, Other).
 /// </summary>
 public sealed record EndOfDayChoices(

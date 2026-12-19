@@ -111,7 +111,7 @@ internal sealed class DemoSalesInvoiceStep : IDemoSeedStep
         using var acting = context.Get<AmbientActor>().Use(actor);
         var saved = DemoSeedContext.Ensure(
             await context.Get<SalesOrderService>().CreateAsync(
-                new SaveSalesOrderRequest(null, customerId, false, null, SalesOrderSource.AtPort, null, null, null, null, 0m, false, [new SalesOrderLineInput(productId, unitId, kg)]),
+                new SaveSalesOrderRequest(null, customerId, false, null, SalesOrderSource.Web, null, null, null, null, 0m, false, [new SalesOrderLineInput(productId, unitId, kg)]),
                 cancellationToken),
             $"order of the demo sale of zone {zoneCode}");
         return (saved.Order.Id, saved.Order.Lines[0].Id);

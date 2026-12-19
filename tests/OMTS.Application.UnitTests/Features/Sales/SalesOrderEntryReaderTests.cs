@@ -106,15 +106,64 @@ public class SalesOrderEntryReaderTests
     }
 
     [Fact]
-    public void The_source_is_required_unless_a_purchase_request_makes_it_app()
+    public void A_new_order_needs_a_defined_source()
     {
         Assert.Contains("Source", Invalid(Request(source: null)));
         Assert.Contains("Source", Invalid(Request(source: (SalesOrderSource)99)));
+    }
 
-        var (entries, invalid) = SalesOrderEntryReader.Read(Request(source: null, purchaseRequest: Guid.NewGuid()), isUpdate: false);
+    [Theory]
+    [InlineData(SalesOrderSource.Web)]
+    [InlineData(SalesOrderSource.Phone)]
+    [InlineData(SalesOrderSource.App)]
+    [InlineData(SalesOrderSource.AtPort)]
+    public void A_new_order_keeps_any_defined_source_it_names(SalesOrderSource source)
+    {
+        var (entries, invalid) = SalesOrderEntryReader.Read(Request(source: source), isUpdate: false);
+
         Assert.Empty(invalid);
-        Assert.Equal(SalesOrderSource.App, entries!.Source);
-        Assert.Contains("Source", Invalid(Request(source: SalesOrderSource.Phone, purchaseRequest: Guid.NewGuid())));
+        Assert.Equal(source, entries!.Source);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalesOrderSource.App)]
+    [InlineData(SalesOrderSource.Phone)]
+    [InlineData(SalesOrderSource.AtPort)]
+    [InlineData(SalesOrderSource.Web)]
+    public void An_order_from_a_purchase_request_came_through_zalo_whatever_the_client_names(SalesOrderSource? sent)
+    {
+        var (entries, invalid) = SalesOrderEntryReader.Read(Request(source: sent, purchaseRequest: Guid.NewGuid()), isUpdate: false);
+
+        Assert.Empty(invalid);
+        Assert.Equal(SalesOrderSource.Phone, entries!.Source);
+    }
+
+    [Fact]
+    public void A_purchase_request_with_a_source_that_is_not_a_value_is_refused() =>
+        Assert.Contains("Source", Invalid(Request(source: (SalesOrderSource)99, purchaseRequest: Guid.NewGuid())));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalesOrderSource.App)]
+    [InlineData(SalesOrderSource.AtPort)]
+    [InlineData(SalesOrderSource.Web)]
+    public void An_update_needs_no_source_and_ignores_the_one_sent(SalesOrderSource? sent)
+    {
+        var (entries, invalid) = SalesOrderEntryReader.Read(Request(source: sent, rowVersion: "AAAB"), isUpdate: true);
+
+        Assert.Empty(invalid);
+        Assert.Null(entries!.Source);
+    }
+
+    [Fact]
+    public void The_web_source_is_read_from_its_name()
+    {
+        var request = JsonSerializer.Deserialize<SaveSalesOrderRequest>(
+            $$"""{"customerId":"{{Customer}}","walkInCustomer":false,"source":"Web","discount":0,"lines":[{"productId":"{{Product}}","unitId":"{{Unit}}","quantity":1}]}""",
+            new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } });
+
+        Assert.Equal(SalesOrderSource.Web, SalesOrderEntryReader.Read(request!, isUpdate: false).Entries!.Source);
     }
 
     [Fact]

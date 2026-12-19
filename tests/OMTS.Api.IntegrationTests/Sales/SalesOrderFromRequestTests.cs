@@ -31,7 +31,7 @@ public class SalesOrderFromRequestTests(AuthApiFactory factory) : IClassFixture<
         var request = await trader.Client.PlaceAsync(sale.ProductId, cages: 3, pickupDate: Today.AddDays(3), note: "Fresh please");
 
         var order = await factory.QueryAsync(db => db.SalesOrders.AsNoTracking().Include(o => o.Lines).SingleAsync(o => o.PurchaseRequestId == request.Id()));
-        Assert.Equal((StatusIds.SalesOrder.Draft, SalesOrderSource.App, trader.Profile.Id, "Fresh please"), (order.StatusId, order.Source, order.CustomerId, order.Note));
+        Assert.Equal((StatusIds.SalesOrder.Draft, SalesOrderSource.Phone, trader.Profile.Id, "Fresh please"), (order.StatusId, order.Source, order.CustomerId, order.Note));
         var line = Assert.Single(order.Lines);
         Assert.Equal((unit, sale.ProductId), (line.UnitId, line.ProductId));
         Assert.True(line.Quantity > 0m);

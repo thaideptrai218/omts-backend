@@ -57,15 +57,20 @@ internal static class SalesOrderEntryReader
             invalid.Add("Purchase request");
         }
 
+        // The source comes from the client and is stored once: an order made from a purchase request came through Zalo whatever the client names, and an update keeps the stored source.
         var source = request.Source;
-        if (request.PurchaseRequestId is not null)
+        if (isUpdate)
         {
-            if (source is not (null or SalesOrderSource.App))
+            source = null;
+        }
+        else if (request.PurchaseRequestId is not null)
+        {
+            if (source is { } sent && !Enum.IsDefined(sent))
             {
                 invalid.Add("Source");
             }
 
-            source = SalesOrderSource.App;
+            source = SalesOrderSource.Phone;
         }
         else if (source is not { } named || !Enum.IsDefined(named))
         {

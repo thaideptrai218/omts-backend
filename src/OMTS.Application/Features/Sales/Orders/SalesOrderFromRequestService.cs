@@ -14,7 +14,7 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.Sales.Orders;
 
 /// <summary>
-/// A trader's purchase request sent from the Mini App also makes a Draft order (DH) at once, so the Owner does not enter it again. The order is for the customer of the request, from the source App, with one line: the
+/// A trader's purchase request sent from the Mini App also makes a Draft order (DH) at once, so the Owner does not enter it again. The order is for the customer of the request, from the source Phone (it came through Zalo), with one line: the
 /// estimated kg of the cages asked (see <see cref="SalesOrderRequestLine"/>), priced at the price per kg of the request, to be collected on the pickup date. The request is not answered by it: it stays Awaiting
 /// response until the Owner confirms the order (it becomes Ordered) or declines it, and the Owner declining it or the trader cancelling it cancels the Draft order too (<see cref="CancelDraftAsync"/>). The order and the request are saved by the caller's save, so one never exists
 /// without the other. "Người nhận đặt" is the first active Cooperative Owner, who is also told of the request.
@@ -57,8 +57,7 @@ public sealed class SalesOrderFromRequestService(
     /// Adds the Draft order of <paramref name="request"/> to the unit of work, leaving the request as it is (Awaiting response); the caller saves. Null when no order can be made: the product has no
     /// unit to count in, the line does not fit an amount, or the cooperative has no active Owner to receive it. The Owner then answers the request as before.
     /// </summary>
-    /// <param name="source">App for a request the trader sent, Phone for one the Owner recorded for a customer outside the app (OMTS-223).</param>
-    public async Task<SalesOrder?> CreateDraftAsync(PurchaseRequest request, Guid traderAccountId, SalesOrderSource source, CancellationToken cancellationToken)
+    public async Task<SalesOrder?> CreateDraftAsync(PurchaseRequest request, Guid traderAccountId, CancellationToken cancellationToken)
     {
         var receiver = (await owners.GetActiveOwnerIdsAsync(cancellationToken)).Cast<Guid?>().FirstOrDefault();
         var product = (await products.GetByIdsAsync([request.ProductId], cancellationToken)).FirstOrDefault();
@@ -85,7 +84,7 @@ public sealed class SalesOrderFromRequestService(
             Customer = request.Customer,
             PurchaseRequestId = request.Id,
             PurchaseRequest = request,
-            Source = source,
+            Source = SalesOrderSource.Phone,
             ReceivedByAccountId = receiver.Value,
             CreatedByAccountId = traderAccountId,
             Subtotal = amount,

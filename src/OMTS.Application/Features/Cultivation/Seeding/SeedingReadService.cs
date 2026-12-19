@@ -173,7 +173,8 @@ public sealed class SeedingReadService(
             .ToList();
         return new LaneProgressView(
             raft.Id, raft.Code, lane.Id, lane.LaneNumber, lane.StatusId, statusCatalog.DisplayNameOf(lane.StatusId), state,
-            cycle is null ? null : new CycleListItem(cycle.Id, cycle.StartDate, cycle.CloseDate, cycle.StatusId, statusCatalog.DisplayNameOf(cycle.StatusId), RowVersionGuard.Encode(cycle.RowVersion), cycle.ClosedEarly, cycle.NurseryBatchId)
+            cycle is null ? null : new CycleListItem(cycle.Id, cycle.StartDate, cycle.CloseDate, cycle.StatusId, statusCatalog.DisplayNameOf(cycle.StatusId), RowVersionGuard.Encode(cycle.RowVersion), cycle.ClosedEarly, cycle.NurseryBatchId,
+                ProductName: cycle.Product?.Name)
                 .WithSeed((await seedLabels.ReadAsync([cycle.Id], cancellationToken)).GetValueOrDefault(cycle.Id)),
             sessions,
             lots,
