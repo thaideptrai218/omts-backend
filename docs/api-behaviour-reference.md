@@ -285,7 +285,9 @@ to (BR-ACCOUNT-11); a module that sends a new type registers it there, and the d
   their origin information, `GET /api/sales-invoices/{id}/publish-check` shows them beforehand; the QR code only when a lot is
   Published; called again it answers the current
   result and sends nothing) and `POST /api/sales-invoices/{id}/resend` (only after `finish`, not while the latest sending
-  is Sending; a Sending row older than 2 minutes reads Not sent); a profile without a trader account gets a row with no
+  is Sending; a Sending row older than 2 minutes reads Not sent) and `POST /api/sales-invoices/{id}/publish-origin` (a
+  completed invoice without a QR code, offered as `PublishOrigin`: publishes the ready lots, creates the QR code when a lot is
+  Published, sends nothing; the invoice code lookup finds it from then on; `finish` keeps a QR code made this way); a profile without a trader account gets a row with no
   recipient, and a walk-in customer or a profile without a phone gets a Not sent row with no phone (error code
   `NO_CUSTOMER_PROFILE` / `NO_PHONE_NUMBER`, MSG-SALE-16). The withdrawal of a lot's origin information (TRACE-04, Owner
   only: `GET /api/harvest-lots/{id}/withdraw-preview`, `POST /api/harvest-lots/{id}/withdraw` with `{ reason }`) uses them

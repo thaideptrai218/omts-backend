@@ -44,6 +44,7 @@ public sealed class SalesInvoiceSendingService(
 {
     public const string FinishedAction = "SalesInvoice.SaleFinished";
     public const string WantsQrCodeField = "wantsQrCode";
+    public const string OriginPublishedAction = "SalesInvoice.OriginPublished";
 
     // MSG-GEN-09 "{record} is {status} and cannot be used for this action." for a Resend before the end of the sale.
     private const string NotFinished = "not finished";
@@ -79,7 +80,8 @@ public sealed class SalesInvoiceSendingService(
                 ? await provenance.PublishInvoiceLotsAsync(invoice.Code, invoice.Lines.Select(l => l.HarvestLotId).Distinct().ToList(), cancellationToken)
                 : [];
             var now = timeProvider.GetUtcNow();
-            if (lots.Any(l => l.State == HarvestLotOriginState.Published))
+            // Publish origin may have created the QR code before the end of the sale: it is kept, never replaced.
+            if (invoice.QrToken is null && lots.Any(l => l.State == HarvestLotOriginState.Published))
             {
                 invoice.QrToken = Base64Url(RandomNumberGenerator.GetBytes(QrTokenBytes));
                 invoice.QrCreatedAt = now;
@@ -99,6 +101,49 @@ public sealed class SalesInvoiceSendingService(
             {
                 await originZns.QueueAsync(invoice);
                 return await AnswerAsync(invoice.Id, sending, notSent, InvoiceLotOriginView.Of(lots), cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The invoice has no QR code (the trader said No, or no lot could be published at the end of the sale): publishes the lots of the invoice that are Not published and ready, and creates
+    /// the QR code when a lot is Published. Sends nothing. Called again once the invoice has its QR code, it answers that code.
+    /// </summary>
+    public async Task<Result<SalesInvoiceOriginPublished>> PublishOriginAsync(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var invoice = await invoices.GetForSendingAsync(invoiceId, cancellationToken);
+            if (await RefusedAsync(invoice, cancellationToken) is { } refused)
+            {
+                return refused;
+            }
+
+            if (invoice!.QrToken is not null)
+            {
+                var current = await ViewOfAsync(invoice.Id, cancellationToken);
+                return new SalesInvoiceOriginPublished(current, current.QrUrl, []);
+            }
+
+            var lots = await provenance.PublishInvoiceLotsAsync(invoice.Code, invoice.Lines.Select(l => l.HarvestLotId).Distinct().ToList(), cancellationToken);
+            var published = lots.Where(l => l.State == HarvestLotOriginState.Published).Select(l => l.LotCode).Order().ToList();
+            if (published.Count > 0)
+            {
+                invoice.QrToken = Base64Url(RandomNumberGenerator.GetBytes(QrTokenBytes));
+                invoice.QrCreatedAt = timeProvider.GetUtcNow();
+                audit.Record(new AuditEntry(OriginPublishedAction, SalesInvoiceWriter.RecordType)
+                {
+                    RecordId = invoice.Id,
+                    RecordCode = invoice.Code,
+                    ZoneId = invoice.ZoneId,
+                    After = new { QrCodeCreated = true, PublishedLots = published },
+                });
+            }
+
+            if (await SavedAsync(attempt, cancellationToken))
+            {
+                var view = await ViewOfAsync(invoice.Id, cancellationToken);
+                return new SalesInvoiceOriginPublished(view, view.QrUrl, InvoiceLotOriginView.Of(lots));
             }
         }
     }

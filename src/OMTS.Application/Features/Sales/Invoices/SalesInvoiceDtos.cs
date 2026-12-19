@@ -184,6 +184,10 @@ public sealed record InvoicePublishCheck(Guid InvoiceId, string InvoiceCode, IRe
 public sealed record SalesInvoiceSent(
     SalesInvoiceView Invoice, int DeliveryStatusId, string DeliveryStatus, string? QrUrl, IReadOnlyList<InvoiceLotOriginView> Lots, string? Message, string? MessageCode, string? FailureCode = null);
 
+/// <summary>The answer of Publish origin: the invoice as it now is and its QR code link, null when no lot of the invoice could be published.</summary>
+/// <param name="Lots">The origin state of each lot, with what a Not published lot misses; empty when the invoice already had its QR code.</param>
+public sealed record SalesInvoiceOriginPublished(SalesInvoiceView Invoice, string? QrUrl, IReadOnlyList<InvoiceLotOriginView> Lots);
+
 /// <summary>The answer of SALE-05: the invoice, the change to give back (SALE-05.6 step 2) and MSG-SALE-06.</summary>
 /// <param name="SubtractedFromDebt">The cash above the total that lowered the customer debt (MSG-SALE-11).</param>
 /// <param name="Order">The order after this save; null for an invoice with no order.</param>

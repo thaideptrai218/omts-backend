@@ -78,7 +78,8 @@ public sealed class SalesInvoiceViews(
         var debtEffect = DebtEffect(invoice, allocation);
         var allocatedPayments = AllocatedPayments(invoice, allocation);
         var allowedActions = SalesInvoiceAllowedActions.Of(
-            new SalesInvoiceActionFacts(invoice.StatusId, latest, SaleFinished: invoice.QrDecidedAt is not null, HasSalesReturn: SalesInvoiceAllowedActions.HasSalesReturn(invoice)),
+            new SalesInvoiceActionFacts(invoice.StatusId, latest, SaleFinished: invoice.QrDecidedAt is not null, HasSalesReturn: SalesInvoiceAllowedActions.HasSalesReturn(invoice),
+                MissingQrCode: invoice.QrToken is null),
             await RightsAsync(invoice.ZoneId, cancellationToken));
         return new SalesInvoiceView(
             invoice.Id,

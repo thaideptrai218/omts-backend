@@ -163,6 +163,16 @@ public sealed class SalesInvoicesController(
     public async Task<IActionResult> Finish(Guid id, FinishSalesInvoiceRequest request, CancellationToken cancellationToken) =>
         (await sending.FinishAsync(id, request, cancellationToken)).ToActionResult(Ok);
 
+    /// <summary>
+    /// For an invoice without a QR code: publishes the lots that are Not published and ready, and creates the QR code when a lot is Published. 200 with the QR link, or a null link and
+    /// what each lot misses; 409 MSG-GEN-09 for a Cancelled invoice. Sends nothing.
+    /// </summary>
+    [HttpPost("{id:guid}/publish-origin")]
+    [RequirePermission(PermissionFunctions.SalesInvoices, PermissionAction.Create, PermissionScope.AnyZone)]
+    [ProducesResponseType<SalesInvoiceOriginPublished>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PublishOrigin(Guid id, CancellationToken cancellationToken) =>
+        (await sending.PublishOriginAsync(id, cancellationToken)).ToActionResult(Ok);
+
     /// <summary>SALE-06.1: sends the invoice again at its latest values; 409 MSG-GEN-09 while the latest sending is Sending or for a Cancelled invoice.</summary>
     [HttpPost("{id:guid}/resend")]
     [RequirePermission(PermissionFunctions.SalesInvoices, PermissionAction.Create, PermissionScope.AnyZone)]
