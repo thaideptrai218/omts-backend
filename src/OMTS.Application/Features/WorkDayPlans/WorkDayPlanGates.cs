@@ -92,14 +92,14 @@ public sealed class WorkDayPlanGates(IOptions<WorkPlanOptions> options, IWorkDay
     }
 
     /// <summary>
-    /// The plan a nursery batch is completed from (the survivors are recorded from a plan of action Complete for that batch, BR-NURSERY-02). With no plan: 409 PLAN_REQUIRED while the gates are on, else (null, null) and the
-    /// batch completes the old way. 400 when the plan does not exist; 409 PLAN_MISMATCH for a plan of another action, zone or batch.
+    /// The plan a nursery batch is completed from, when one is named. A completion is a plain record that the nursing is over, so it never needs a plan, even while the gates are on: with no plan (null, null).
+    /// 400 when the named plan does not exist; 409 PLAN_MISMATCH for a plan of another action, zone or batch.
     /// </summary>
     public async Task<(WorkDayPlan? Plan, AppError? Error)> ForNurseryCompletionAsync(Guid? planId, NurseryBatch batch, CancellationToken cancellationToken)
     {
         if (planId is null)
         {
-            return Required ? (null, WorkDayPlanGateRules.NoPlan(WorkDayPlanKind.Nursery)) : (null, null);
+            return (null, null);
         }
 
         var plan = await plans.GetForEditAsync(planId.Value, cancellationToken);
