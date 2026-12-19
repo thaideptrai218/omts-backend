@@ -117,6 +117,19 @@ public sealed class ProvenancePageBuilderTests
     }
 
     [Theory]
+    [InlineData(" Vân Đồn, Quảng Ninh ", "Vân Đồn, Quảng Ninh")]
+    [InlineData("  ", null)]
+    [InlineData(null, null)]
+    public void A_published_lot_carries_the_place_of_its_zone(string? saved, string? shown)
+    {
+        var lot = LotRow(PublishedId, "KV01-B01-20261108", Published, null) with { ZoneLocation = saved };
+
+        var page = ProvenancePageBuilder.Build(Invoice(), [lot], [], Urls, Cooperative(), ProvenanceLanguages.English);
+
+        Assert.Equal(shown, Assert.Single(page.Lots).Origin!.ZoneLocation);
+    }
+
+    [Theory]
     [InlineData(ProvenanceLanguages.English, "DEMO HTX withdrew the origin information of lot KV01-B01-20261101 on 08/11/2026. For details, please call DEMO-PHONE.")]
     [InlineData(ProvenanceLanguages.Vietnamese, "DEMO HTX đã thu hồi thông tin nguồn gốc của lô KV01-B01-20261101 vào ngày 08/11/2026. Để biết thêm chi tiết, vui lòng gọi DEMO-PHONE.")]
     public void A_withdrawn_lot_shows_the_warning_with_the_business_date_and_no_origin(string language, string text)
