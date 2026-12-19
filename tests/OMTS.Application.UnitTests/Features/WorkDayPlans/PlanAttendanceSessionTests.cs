@@ -327,7 +327,7 @@ public sealed partial class PlanAttendanceSessionTests
         cache.Set(cache.KeyFor(w.Owner.Id), new AccountAccess(w.Owner.Id, SubjectType.CooperativeOwner, false, []));
         var permissions = new PermissionService(accounts, StubProxy.Create<IAccessGrantRepository>(_ => { }), StubProxy.Create<IFarmingZoneRepository>(_ => { }), cache);
         var access = new WorkDayPlanAccess(new WorkPlanAccessService(user, permissions), plansStub, accounts, StubProxy.Create<IZoneRecipientQuery>(_ => { }));
-        var views = new WorkDayPlanViews(accounts, plansStub, access, w.Clock, w.Store, w.Sessions);
+        var views = new WorkDayPlanViews(accounts, plansStub, access, w.Clock, w.Store, w.Store, w.Sessions);
         return new WorkDayPlanAttendanceService(
             plansStub, w.Store, access, views, recording, codes, employees, user, w.Clock, w.Sessions, cooperatives, new AttendanceLocationResolver(zalo, accounts), accounts, audit, uow, w.Hasher, w.Throttle);
     }

@@ -234,7 +234,7 @@ public sealed class PayrollQueryService(
             if (!hoursOf.TryGetValue(paid.Date, out var day))
             {
                 hoursOf[paid.Date] = day = WorkHoursCalculator.Calculate(
-                    record.CheckInAt, record.CheckOutAt, periodsOf[paid.Date], AttendanceSettingsVersion.EffectiveOn(data.Settings, paid.Date));
+                    record, periodsOf[paid.Date], AttendanceSettingsVersion.EffectiveOn(data.Settings, paid.Date));
             }
 
             var raftIds = day.Periods.Where(p => p.JobTypeId == paid.JobTypeId && p.RaftId is not null).Select(p => p.RaftId!.Value).Distinct().ToList();

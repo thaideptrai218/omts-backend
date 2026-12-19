@@ -102,11 +102,11 @@ public static class WorkDayPlanRules
 
     /// <summary>
     /// Whether the planned times of two plans overlap. A plan with no start time is taken as the whole day, one with no end as running to the end of its day, so two plans are only said to be apart when both
-    /// have times that do not touch. Plans of different days never overlap.
+    /// have times that do not touch. Plans of different days never overlap, and neither does a completed or cancelled plan: its people are free again.
     /// </summary>
     public static bool Overlaps(WorkDayPlan a, WorkDayPlan b)
     {
-        if (a.WorkDate != b.WorkDate)
+        if (a.WorkDate != b.WorkDate || IsOver(a) || IsOver(b))
         {
             return false;
         }
@@ -120,6 +120,8 @@ public static class WorkDayPlanRules
         var bEnd = b.ExpectedEndAt ?? DateTimeOffset.MaxValue;
         return aStart < bEnd && bStart < aEnd;
     }
+
+    public static bool IsOver(WorkDayPlan plan) => plan.Status is WorkDayPlanStatus.Completed or WorkDayPlanStatus.Cancelled;
 
     /// <summary>The deadline an invitation may have: the wanted time, never after the plan starts.</summary>
     public static DateTimeOffset EffectiveDeadline(WorkDayPlan plan, DateTimeOffset wanted) =>

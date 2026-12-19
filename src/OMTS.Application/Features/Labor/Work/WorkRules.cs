@@ -54,10 +54,11 @@ internal static class WorkRules
         periods.GroupBy(p => p.EmployeeId)
             .Select(g =>
             {
-                var ordered = g.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
+                var ordered = WorkPeriods.Ordered(g);
                 var first = ordered[0];
-                var current = ordered[^1];
                 attendance.TryGetValue(first.EmployeeId, out var record);
+                // A person at work shows the plan they are on, not a later plan of the day.
+                var current = (record is { CheckInAt: not null, CheckOutAt: null } ? WorkPeriods.Counted(record, ordered) : ordered)[^1];
                 return new AssignmentView(
                     first.Id, first.EmployeeId, first.Employee.FullName, current.ZoneId, current.RaftId, current.Raft?.Code,
                     current.JobTypeId, current.JobType.Name, first.Date, record?.CheckInAt, record?.CheckOutAt)

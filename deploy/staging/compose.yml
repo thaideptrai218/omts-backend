@@ -4,7 +4,7 @@
 # Never put real credentials in this file; they live in the untracked /opt/omts/.env on the staging host. OMTS_IMAGE in
 # that .env is written by deploy.sh (deploy/staging/deploy.sh) and names the image that runs.
 # The host may run other projects (the Vietnamese VPS does): every long-running service has a memory cap (no extra
-# swap), a raised OOM score, so under memory pressure the kernel stops OMTS first, and rotated logs on the shared disk.
+# swap, except a little for the API so a peak slows it instead of killing it), a raised OOM score, so under memory pressure the kernel stops OMTS first, and rotated logs on the shared disk.
 name: omts-staging
 
 x-logging: &logging
@@ -16,6 +16,11 @@ x-logging: &logging
 x-api-environment: &api-environment
   ASPNETCORE_ENVIRONMENT: Staging
   DOTNET_ENVIRONMENT: Staging
+  # A small host: the API runs within its 512 MB cap. W^X maps every piece of compiled code twice (about 150 MB of shared
+  # memory counted against the cap); workstation GC with conserve memory keeps the heap small instead of one heap per core.
+  DOTNET_EnableWriteXorExecute: "0"
+  DOTNET_gcServer: "0"
+  DOTNET_GCConserveMemory: "5"
   # Off unless SWAGGER_ENABLED=true; then /swagger asks for its own Basic login (password 16+ characters, e.g.
   # openssl rand -hex 16, in .env). On without a usable login, the API does not start.
   Swagger__Enabled: ${SWAGGER_ENABLED:-false}
@@ -125,9 +130,9 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Express
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}
-      # 1024 leaves room for the API on a ~3 GB host (Express caps its buffer pool near 1410 MB anyway); raise it
-      # only after watching docker stats.
-      MSSQL_MEMORY_LIMIT_MB: ${MSSQL_MEMORY_LIMIT_MB:-1024}
+      # 896 leaves room for the API on a ~3 GB host without pushing SQL Server's own pages to swap (at 1024 about
+      # 700 MB of them were swapped out); Express caps its buffer pool near 1410 MB anyway. Raise it only after watching docker stats.
+      MSSQL_MEMORY_LIMIT_MB: ${MSSQL_MEMORY_LIMIT_MB:-896}
       MSSQL_COLLATION: SQL_Latin1_General_CP1_CI_AS
     ports:
       - "127.0.0.1:1433:1433"
@@ -161,7 +166,7 @@ services:
         condition: service_healthy
         required: false
     mem_limit: 512m
-    memswap_limit: 512m
+    memswap_limit: 768m
     oom_score_adj: 500
     logging: *logging
     restart: unless-stopped

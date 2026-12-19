@@ -81,7 +81,7 @@ public sealed class NurseryCompletionService(
         IEnumerable<CrewDay> completionCrew = plan is null ? [] : WorkDayPlanGateRules.CrewOf(plan).Select(e => new CrewDay(e.Id, plan.WorkDate));
         if (await crewAttendance.CheckCompletionAsync(
                 completionCrew, new CompletionApproval(request.OwnerApproved, request.ApprovalReason),
-                new RecordRef(nameof(NurseryBatch), batch.Id, batch.Code, batch.ZoneId), cancellationToken) is { } openAttendance)
+                new RecordRef(nameof(NurseryBatch), batch.Id, batch.Code, batch.ZoneId), cancellationToken, plan) is { } openAttendance)
         {
             return openAttendance;
         }

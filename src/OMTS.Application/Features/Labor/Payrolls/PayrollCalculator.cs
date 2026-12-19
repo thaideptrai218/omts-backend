@@ -140,7 +140,7 @@ public static class PayrollCalculator
             }
 
             var settings = AttendanceSettingsVersion.EffectiveOn(data.Settings, record.Date);
-            var day = WorkHoursCalculator.Calculate(record.CheckInAt, record.CheckOutAt, assignedPeriods, settings);
+            var day = WorkHoursCalculator.Calculate(record, assignedPeriods, settings);
             foreach (var job in day.Jobs.Where(j => j.Minutes > 0))
             {
                 var jobType = data.JobTypes.GetValueOrDefault(job.JobTypeId);

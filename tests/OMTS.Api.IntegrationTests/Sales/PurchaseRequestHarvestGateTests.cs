@@ -181,10 +181,13 @@ public class PurchaseRequestHarvestGateTests(AuthApiFactory factory) : IClassFix
         return raft;
     }
 
+    private static DateTimeOffset At(DateOnly day, int hour) => new(day.ToDateTime(new TimeOnly(hour, 0)), TimeSpan.FromHours(7));
+
     private static Task<HttpResponseMessage> PlanHarvestOfAsync(HttpClient client, Guid? requestId, Guid raftId, DateOnly? workDate = null) =>
         client.PostAsJsonAsync("/api/work-day-plans", new
         {
             kind = "Harvest", workDate = workDate ?? Today.AddDays(1), raftId, requiredPeople = 2, purchaseRequestId = requestId, clientOperationId = Guid.NewGuid(),
+            startsAt = At(workDate ?? Today.AddDays(1), 7), expectedEndAt = At(workDate ?? Today.AddDays(1), 13),
         });
 
     // A harvest plan serving the order, with one line whose work day plan has the given status.

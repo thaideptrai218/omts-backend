@@ -290,7 +290,10 @@ public sealed class EmployeeRequestService(
             return Cannot(isCheckIn ? "the check-in would not be before the check-out" : "the check-out would not be after the check-in");
         }
 
-        if (periods.Any(p => p.StartsAt is { } start && (isCheckIn ? start <= time : start >= time)))
+        // A check-in starts the plan of the refused scan the request answers, else the one that covers the time; plans of the day not started yet move behind it. A check-out ends only what was started.
+        var scanned = isCheckIn && request.ScanAttemptId is { } scanId ? (await scans.GetAttemptAsync(scanId, cancellationToken))?.WorkDayPlanId : null;
+        var startedOn = isCheckIn ? periods.FirstOrDefault(p => scanned is not null && p.WorkDayPlanId == scanned) ?? AttendanceRecordingService.ToStart(periods, time) : null;
+        if ((isCheckIn ? periods.Where(p => p.WorkDayPlanId is null) : WorkPeriods.Started(record, periods)).Any(p => p.StartsAt is { } start && (isCheckIn ? start <= time : start >= time)))
         {
             return Cannot("a job period of the day would be outside the check-in and the check-out");
         }
@@ -319,8 +322,13 @@ public sealed class EmployeeRequestService(
 
         if (isCheckIn)
         {
+            if (startedOn?.WorkDayPlanId is not null)
+            {
+                WorkPeriods.Start(startedOn, time, record, periods);
+            }
+
             (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) = (time, AttendanceMethod.Request, account, request.Reason);
-            record.SessionPlanId = null;
+            record.SessionPlanId = startedOn?.WorkDayPlanId;
         }
         else
         {

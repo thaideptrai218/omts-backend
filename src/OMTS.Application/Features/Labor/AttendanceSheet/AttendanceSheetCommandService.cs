@@ -123,9 +123,15 @@ public sealed class AttendanceSheetCommandService(
         }
 
         var record = await attendances.GetAsync(target.Employee.Id, target.Day, cancellationToken);
+        if (record is not null && !HasStarted(target, record))
+        {
+            // The times of the day belong to another plan: this card has none to clear.
+            record = null;
+        }
+
         if (record is not null)
         {
-            if (SharedWithAnotherPlan(target) is { } shared)
+            if (SharedWithAnotherPlan(target, record) is { } shared)
             {
                 return shared;
             }
@@ -190,7 +196,8 @@ public sealed class AttendanceSheetCommandService(
         var record = await attendances.GetAsync(target.Employee.Id, target.Day, cancellationToken);
         var typed = WorkRules.ParseTime(request.At);
         var at = typed is { } time ? WorkRules.At(target.Day, time) : target.Day == BusinessClock.ToBusinessDate(now) ? now : (DateTimeOffset?)null;
-        var ordered = target.Periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
+        // Only the periods worked: a plan of later in the day is not where the person is, and is the one to start when it is the plan they move to.
+        var ordered = WorkPeriods.Started(record, target.Periods);
         var check = new FieldCheck();
         check.Check(!string.IsNullOrWhiteSpace(request.At) ? typed is not null : at is not null, "Time");
         check.Check(plan.JobTypeId is not null, "Work day plan");
@@ -212,11 +219,19 @@ public sealed class AttendanceSheetCommandService(
 
         var account = currentUser.AccountId ?? throw new InvalidOperationException("Attendance is marked by a logged-in user.");
         var from = ordered[^1];
-        assignments.Add(new WorkAssignment
+        var waiting = target.Periods.Except(ordered).ToList();
+        var destinationPeriod = waiting.FirstOrDefault(p => p.WorkDayPlanId == plan.Id);
+        if (destinationPeriod is null)
         {
-            EmployeeId = target.Employee.Id, Date = target.Day, RaftId = plan.RaftId, ZoneId = plan.ZoneId, JobTypeId = plan.JobTypeId!.Value, StartsAt = at,
-            AssignedByAccountId = account, Method = AttendanceMethod.Correction, CorrectionReason = $"Chuyển sang kế hoạch {plan.Code}", WorkDayPlanId = plan.Id,
-        });
+            destinationPeriod = new WorkAssignment
+            {
+                EmployeeId = target.Employee.Id, Date = target.Day, RaftId = plan.RaftId, ZoneId = plan.ZoneId, JobTypeId = plan.JobTypeId!.Value, AssignedByAccountId = account, WorkDayPlanId = plan.Id,
+            };
+            assignments.Add(destinationPeriod);
+        }
+
+        (destinationPeriod.StartsAt, destinationPeriod.Method, destinationPeriod.CorrectionReason) = (at, AttendanceMethod.Correction, $"Chuyển sang kế hoạch {plan.Code}");
+        WorkPeriods.PushBehind(at!.Value, waiting.Where(p => !ReferenceEquals(p, destinationPeriod)));
         // The person is now working on the other plan: its code is the one to check out of.
         record!.SessionPlanId = plan.Id;
         unitOfWork.MarkChanged(record);
@@ -290,9 +305,16 @@ public sealed class AttendanceSheetCommandService(
         return members.Any(m => m.EmployeeId == employee.Id && m.IsConfirmed) ? plan : AppError.Invalid("Plan member");
     }
 
-    /// <summary>The attendance record is one per day, so a card cannot lose it while the employee has job periods on another plan.</summary>
-    private static AppError? SharedWithAnotherPlan(Target target) =>
-        target.Plan is { } plan && target.Periods.Any(p => p.WorkDayPlanId != plan.Id)
+    /// <summary>Whether the times of the record are (also) those of this card: a card of the day, a day without job periods, or a plan the employee started.</summary>
+    private static bool HasStarted(Target target, Attendance record) =>
+        target.Plan is not { } plan || target.Periods.Count == 0 || record.CheckInAt is null || WorkPeriods.Started(record, target.Periods).Any(p => p.WorkDayPlanId == plan.Id);
+
+    private static bool WorkedElsewhere(Target target, Attendance? record) =>
+        target.Plan is { } plan && record is not null && WorkPeriods.Started(record, target.Periods).Any(p => p.WorkDayPlanId != plan.Id);
+
+    /// <summary>The attendance record is one per day, so a card cannot lose it while the employee also worked on another plan.</summary>
+    private static AppError? SharedWithAnotherPlan(Target target, Attendance record) =>
+        target.Plan is { } plan && WorkedElsewhere(target, record)
             ? Refused($"Nhân viên còn làm kế hoạch khác trong ngày nên chưa thể bỏ chấm công của {plan.Code}.", "SHARED_WITH_ANOTHER_PLAN")
             : null;
 
@@ -337,16 +359,19 @@ public sealed class AttendanceSheetCommandService(
         }
 
         var record = await attendances.GetAsync(target.Employee.Id, day, cancellationToken);
+        // The times the card shows: those of its own plan, not of another plan of the day.
+        var elsewhere = WorkedElsewhere(target, record);
+        (DateTimeOffset? CheckIn, DateTimeOffset? CheckOut) shown = elsewhere ? WorkPeriods.TimesOf(target.Plan!.Id, record, target.Periods) : (record?.CheckInAt, record?.CheckOutAt);
         // A new check-in time on the card of a plan that is not locked would start it live: the person in charge locks the plan first. A past day cannot be locked any more, so what was worked
         // then is entered as before and starts the plan.
-        if (checkIn is not null && day >= timeProvider.Today() && !SameMinute(checkIn, record?.CheckInAt) && target.Plan is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } notLocked)
+        if (checkIn is not null && day >= timeProvider.Today() && !SameMinute(checkIn, shown.CheckIn) && target.Plan is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } notLocked)
         {
             return WorkDayPlanGateRules.NotLocked(notLocked);
         }
 
         (DateTimeOffset? Start, DateTimeOffset? End) expected = target.Plan is null ? (null, null) : AttendanceSheetBuilder.PlannedTimes(target.Plan);
-        var inChanged = !SameMinute(checkIn, record?.CheckInAt) && !SameMinute(checkIn, expected.Start);
-        var outChanged = !SameMinute(checkOut, record?.CheckOutAt) && !SameMinute(checkOut, expected.End);
+        var inChanged = !SameMinute(checkIn, shown.CheckIn) && !SameMinute(checkIn, expected.Start);
+        var outChanged = !SameMinute(checkOut, shown.CheckOut) && !SameMinute(checkOut, expected.End);
         if ((inChanged || outChanged) && note is null)
         {
             return AppError.Invalid("Reason");
@@ -354,9 +379,9 @@ public sealed class AttendanceSheetCommandService(
 
         // A time typed in after a scan of the same person for the same plan was refused needs a reason, so the person in charge says why the refusal does not stand.
         if (note is null && target.Plan is { } scanned
-            && (checkIn is not null && !SameMinute(checkIn, record?.CheckInAt) || checkOut is not null && !SameMinute(checkOut, record?.CheckOutAt))
+            && (checkIn is not null && !SameMinute(checkIn, shown.CheckIn) || checkOut is not null && !SameMinute(checkOut, shown.CheckOut))
             && (await scans.ListRefusedOfPlanAsync(target.Employee.Id, scanned.Id, cancellationToken)).Any(
-                a => AttendanceScanReasons.IsSuspicious(a.ReasonCode) && (a.IsCheckIn ? checkIn is not null && !SameMinute(checkIn, record?.CheckInAt) : checkOut is not null && !SameMinute(checkOut, record?.CheckOutAt))))
+                a => AttendanceScanReasons.IsSuspicious(a.ReasonCode) && (a.IsCheckIn ? checkIn is not null && !SameMinute(checkIn, shown.CheckIn) : checkOut is not null && !SameMinute(checkOut, shown.CheckOut))))
         {
             return AppError.Invalid("Reason");
         }
@@ -369,14 +394,37 @@ public sealed class AttendanceSheetCommandService(
             attendances.Add(record);
         }
 
-        if (!SameMinute(record.CheckInAt, checkIn))
+        if (elsewhere)
         {
+            if (PutOnOwnSession(target, record, checkIn, checkOut, method, account, note) is { } overlaps)
+            {
+                return overlaps;
+            }
+        }
+        else if (!SameMinute(record.CheckInAt, checkIn))
+        {
+            if (checkIn is { } startedAt && record.CheckInAt is null && target.Plan is { } first && WorkPeriods.Ordered(target.Periods).FirstOrDefault(p => p.WorkDayPlanId == first.Id) is { } own)
+            {
+                WorkPeriods.Start(own, startedAt, record, target.Periods);
+            }
+            else if (checkIn is { } movedTo && record.CheckInAt is not null)
+            {
+                // A changed check-in: the plans of the day still to come stay behind it.
+                var started = WorkPeriods.Started(record, target.Periods);
+                if (started.FirstOrDefault() is { StartsAt: not null } opening)
+                {
+                    opening.StartsAt = movedTo;
+                }
+
+                WorkPeriods.PushBehind(movedTo, target.Periods.Except(started));
+            }
+
             (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) = (checkIn, checkIn is null ? null : method, account, note);
             // The card says which plan the time is for; a cleared time has no session.
             record.SessionPlanId = checkIn is null ? null : target.Plan?.Id;
         }
 
-        if (!SameMinute(record.CheckOutAt, checkOut))
+        if (!elsewhere && !SameMinute(record.CheckOutAt, checkOut))
         {
             (record.CheckOutAt, record.CheckOutMethod, record.CheckOutRecordedByAccountId, record.CheckOutReason) = (checkOut, checkOut is null ? null : method, account, note);
         }
@@ -401,9 +449,97 @@ public sealed class AttendanceSheetCommandService(
 
         audit.Record(new AuditEntry(MarkedAction, RecordType)
         {
-            RecordId = target.Employee.Id, RecordCode = target.Employee.Code, ZoneId = target.Plan?.ZoneId, Before = before is null ? null : new { Date = day, before.CheckInAt, before.CheckOutAt },
-            After = new { Date = day, PlanCode = target.Plan?.Code, record.CheckInAt, record.CheckOutAt, record.CheckInMethod, record.CheckOutMethod, Method = method }, Reason = note,
+            RecordId = target.Employee.Id, RecordCode = target.Employee.Code, ZoneId = target.Plan?.ZoneId, Before = before is null ? null : new { Date = day, CheckInAt = shown.CheckIn, CheckOutAt = shown.CheckOut },
+            After = new { Date = day, PlanCode = target.Plan?.Code, CheckInAt = checkIn, CheckOutAt = checkOut, record.CheckInMethod, record.CheckOutMethod, Method = method }, Reason = note,
         });
+        return null;
+    }
+
+    /// <summary>One session of the day while a card is edited: a period with its real start and end.</summary>
+    private sealed record Session(WorkAssignment Period)
+    {
+        public DateTimeOffset? Start { get; set; }
+        public DateTimeOffset? End { get; set; }
+    }
+
+    /// <summary>
+    /// The times of one card on a day the employee also worked on another plan: they go to the sessions of this plan (a new one when the plan was not started), and the sessions of the other plans keep their times.
+    /// Refused when the times cross another session of the day, or when an earlier session has no check-out. The record keeps the first check-in and the last check-out of the day. Nothing is saved.
+    /// </summary>
+    private AppError? PutOnOwnSession(Target target, Attendance record, DateTimeOffset? checkIn, DateTimeOffset? checkOut, AttendanceMethod method, Guid account, string? note)
+    {
+        var plan = target.Plan!;
+        if (checkIn is not { } start)
+        {
+            return Refused($"Nhân viên còn làm kế hoạch khác trong ngày nên thẻ của {plan.Code} phải có giờ vào.", "SHARED_WITH_ANOTHER_PLAN");
+        }
+
+        var started = WorkPeriods.Started(record, target.Periods);
+        var sessions = started.Select((p, i) => new Session(p)
+        {
+            Start = i == 0 ? record.CheckInAt : p.StartsAt,
+            End = p.EndsAt ?? (i + 1 < started.Count ? started[i + 1].StartsAt : record.CheckOutAt),
+        }).ToList();
+        var own = sessions.Where(s => s.Period.WorkDayPlanId == plan.Id).ToList();
+        if (own.Count == 0)
+        {
+            var period = target.Periods.Except(started).FirstOrDefault(p => p.WorkDayPlanId == plan.Id);
+            if (period is null)
+            {
+                if (plan.JobTypeId is not { } jobType)
+                {
+                    return AppError.Invalid("Work day plan");
+                }
+
+                period = new WorkAssignment
+                {
+                    EmployeeId = target.Employee.Id, Date = target.Day, RaftId = plan.RaftId, ZoneId = plan.ZoneId, JobTypeId = jobType, AssignedByAccountId = account, WorkDayPlanId = plan.Id, StartsAt = start,
+                };
+                assignments.Add(period);
+            }
+
+            own.Add(new Session(period));
+            sessions.Add(own[0]);
+        }
+
+        own[0].Start = start;
+        own[^1].End = checkOut;
+        sessions = sessions.OrderBy(s => s.Start).ToList();
+        for (var i = 0; i < sessions.Count; i++)
+        {
+            var last = i == sessions.Count - 1;
+            if (sessions[i].End <= sessions[i].Start || !last && (sessions[i].End is not { } end || end > sessions[i + 1].Start))
+            {
+                return Refused($"Giờ của {plan.Code} trùng với giờ làm kế hoạch khác trong ngày, hoặc kế hoạch làm trước đó chưa có giờ ra. Kiểm tra giờ vào, giờ ra của các thẻ trong ngày.", "OVERLAPS_ANOTHER_PLAN");
+            }
+        }
+
+        var (dayStart, dayEnd) = (sessions[0].Start, sessions[^1].End);
+        for (var i = 0; i < sessions.Count; i++)
+        {
+            var period = sessions[i].Period;
+            // The first period of the day has no start time; one that was not the first gets its real start, which is the check-in of the record.
+            if (i > 0 || period.StartsAt is not null)
+            {
+                period.StartsAt = sessions[i].Start;
+            }
+
+            period.EndsAt = i < sessions.Count - 1 ? sessions[i].End : null;
+        }
+
+        if (!SameMinute(record.CheckInAt, dayStart))
+        {
+            (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) = (dayStart, method, account, note);
+        }
+
+        if (!SameMinute(record.CheckOutAt, dayEnd))
+        {
+            (record.CheckOutAt, record.CheckOutMethod, record.CheckOutRecordedByAccountId, record.CheckOutReason) = (dayEnd, dayEnd is null ? null : method, account, note);
+        }
+
+        record.SessionPlanId = sessions[^1].Period.WorkDayPlanId;
+        unitOfWork.MarkChanged(record);
+        WorkPeriods.PushBehind(sessions[^1].Start!.Value, target.Periods.Where(p => sessions.All(s => !ReferenceEquals(s.Period, p))));
         return null;
     }
 
@@ -426,7 +562,7 @@ public sealed class AttendanceSheetCommandService(
     }
 
     /// <summary>
-    /// The card becomes an absence (tracking only): the mark is added or changed. A day that has attendance loses it, unless the employee also has job periods on another plan, which that record belongs to too.
+    /// The card becomes an absence (tracking only): the mark is added or changed. A day that has attendance loses it, unless the employee also worked on another plan, which that record belongs to too.
     /// The one who took the place must be on the plan. Nothing is saved.
     /// </summary>
     private async Task<AppError?> ApplyAbsentAsync(Target target, AbsenceKind kind, string? reason, Guid? substituteId, CancellationToken cancellationToken)
@@ -448,9 +584,15 @@ public sealed class AttendanceSheetCommandService(
         }
 
         var record = await attendances.GetAsync(target.Employee.Id, target.Day, cancellationToken);
+        if (record is not null && !HasStarted(target, record))
+        {
+            // Absent from this plan on a day worked on another one: that work stays.
+            record = null;
+        }
+
         if (record is not null)
         {
-            if (SharedWithAnotherPlan(target) is { } shared)
+            if (SharedWithAnotherPlan(target, record) is { } shared)
             {
                 return shared;
             }

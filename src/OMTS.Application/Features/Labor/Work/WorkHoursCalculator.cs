@@ -30,6 +30,10 @@ public sealed record DayHours(IReadOnlyList<WorkedPeriod> Periods, IReadOnlyList
 /// </summary>
 public static class WorkHoursCalculator
 {
+    /// <summary>The hours of a day as its attendance record says it was worked: a plan of the day the person has not started takes no time.</summary>
+    public static DayHours Calculate(Attendance? record, IEnumerable<WorkAssignment> periods, AttendanceSettingsVersion? settings) =>
+        Calculate(record?.CheckInAt, record?.CheckOutAt, WorkPeriods.Counted(record, periods), settings);
+
     /// <param name="periods">The job periods of the day, in any order; the first has no start time.</param>
     /// <param name="settings">The attendance settings in force on the day; null means no break and no rounding.</param>
     public static DayHours Calculate(

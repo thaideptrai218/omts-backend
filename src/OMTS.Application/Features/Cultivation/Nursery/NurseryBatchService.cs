@@ -43,6 +43,7 @@ public sealed class NurseryBatchService(
     RecordCrewService crews,
     RecordCrewAssignmentService crewAssignments,
     WorkDayPlanGates planGates,
+    RecordCrewAttendance crewAttendance,
     ZoneAccessGuard zoneAccess,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -191,6 +192,8 @@ public sealed class NurseryBatchService(
         if (plan is not null)
         {
             planGates.Complete(plan, "Lô ươm đã được tạo từ kế hoạch.");
+            // The work of the plan ends with the batch, so its people still checked in on it are checked out on the same save.
+            await crewAttendance.EndPlanShiftsAsync(plan, crew ?? [], new RecordRef(nameof(NurseryBatch), batch.Id, batch.Code, zone.Id), cancellationToken);
         }
 
         audit.Record(NurseryValues.Entry(NurseryValues.Created, batch) with { After = NurseryValues.Snapshot(batch) });

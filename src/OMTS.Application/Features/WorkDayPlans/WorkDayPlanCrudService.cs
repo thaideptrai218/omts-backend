@@ -17,6 +17,7 @@ using OMTS.Domain.Entities.Labor;
 using OMTS.Domain.Entities.Purchasing;
 using OMTS.Domain.Enums;
 using OMTS.Application.Features.Labor;
+using OMTS.Application.Features.Workforce;
 using OMTS.Application.Common.Messages;
 
 namespace OMTS.Application.Features.WorkDayPlans;
@@ -44,6 +45,7 @@ public sealed class WorkDayPlanCrudService(
     WorkDayPlanNotifier notifier,
     WorkDayPlanSeedingChecks seedingChecks,
     WorkDayPlanNurseryChecks nurseryChecks,
+    RecordCrewAttendance crewAttendance,
     RowVersionGuard rowVersions,
     ICurrentUser user,
     AuditLogService audit,
@@ -296,6 +298,13 @@ public sealed class WorkDayPlanCrudService(
             return AppError.InvalidFields(["Work shift"]);
         }
 
+        // A new plan says when its work starts and ends (a work shift gives both): the công of its people and the plans they can also take that day are read from the two times.
+        var noTimes = MissingTimes(request, shift.Shift);
+        if (noTimes.Count > 0)
+        {
+            return AppError.InvalidFields(noTimes);
+        }
+
         // A plan of a field kind stores the job type In Use that holds the kind; the plan made for a purchase request keeps none, as the older staffing plans of a request are told apart by having one.
         if (request.Kind is { } madeFor && madeFor != WorkDayPlanKind.Other && purchase is null)
         {
@@ -473,6 +482,20 @@ public sealed class WorkDayPlanCrudService(
         if (!harvest)
         {
             invalid.AddRange(SourceInvalid(plan.Kind, action, request, sourceOptional));
+        }
+
+        // A time once set is changed, not cleared; a plan made before the times were required may stay without them, and so may the plan of a line of a harvest plan.
+        if (!harvest && request.WorkShiftId is null)
+        {
+            if (plan.StartsAt is not null && request.StartsAt is null)
+            {
+                invalid.Add("Starts at");
+            }
+
+            if (plan.ExpectedEndAt is not null && request.ExpectedEndAt is null)
+            {
+                invalid.Add("Expected end at");
+            }
         }
 
         if (invalid.Count > 0 || !harvest && place is null)
@@ -727,6 +750,7 @@ public sealed class WorkDayPlanCrudService(
         }
 
         Complete(plan);
+        await crewAttendance.EndPlanShiftsAsync(plan, null, new RecordRef(RecordType, plan.Id, plan.Code, plan.ZoneId), cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await views.DetailAsync(plan, cancellationToken);
     }
@@ -954,6 +978,22 @@ public sealed class WorkDayPlanCrudService(
         {
             yield return "Expected end at";
         }
+    }
+
+    private static List<string> MissingTimes(SaveWorkDayPlanRequest request, WorkShift? shift)
+    {
+        var missing = new List<string>();
+        if (shift is null && request.StartsAt is null)
+        {
+            missing.Add("Starts at");
+        }
+
+        if (shift is null && request.ExpectedEndAt is null)
+        {
+            missing.Add("Expected end at");
+        }
+
+        return missing;
     }
 
     /// <summary>The account in charge: the caller by default; the Owner may name a Zone Manager of the zone; a Zone Manager names itself.</summary>

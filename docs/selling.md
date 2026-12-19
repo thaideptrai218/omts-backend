@@ -108,7 +108,7 @@ hoạch** và yêu cầu đã chọn sẵn (mobile: `/manage/work-plans?create=H
 
 ```json
 { "kind": "Harvest", "purchaseRequestId": "…", "raftId": "…", "workDate": "2026-12-01", "requiredPeople": 3,
-  "responsibleAccountId": "…", "startsAt": null, "expectedEndAt": null, "note": null, "clientOperationId": "…" }
+  "responsibleAccountId": "…", "startsAt": "2026-12-01T07:00:00+07:00", "expectedEndAt": "2026-12-01T13:00:00+07:00", "note": null, "clientOperationId": "…" }
 ```
 
 | Luật | Lỗi |
