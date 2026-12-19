@@ -76,8 +76,8 @@ public class SalesInvoice : AuditableEntity, IHasStatus
     public Status Status { get; set; } = null!;
 
     /// <summary>
-    /// The QR code of the invoice (BR-TRACE-02, BR-ORIGIN-01): 128 random bits, base64url, that cannot be guessed. Created at the end of the sale only when the trader wanted it
-    /// and at least one lot of the invoice was Published; never created later, kept on a correction and after a cancellation.
+    /// The QR code of the invoice (BR-TRACE-02, BR-ORIGIN-01): 128 random bits, base64url, that cannot be guessed. Created at the end of the sale when the trader wanted it
+    /// and at least one lot of the invoice was Published, or later by Publish origin once a lot can be published; created once, kept on a correction and after a cancellation.
     /// </summary>
     public string? QrToken { get; set; }
     public DateTimeOffset? QrCreatedAt { get; set; }

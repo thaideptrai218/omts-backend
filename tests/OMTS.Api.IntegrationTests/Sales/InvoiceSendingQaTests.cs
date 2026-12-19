@@ -112,4 +112,30 @@ public class InvoiceSendingQaTests
             builder.UseSetting(PublicBaseUrlKey, publicBaseUrl);
         }
     }
+
+    // An invoice finished without a QR code (the lot was published later, or the trader said No) gets one later: its code is then found by the public lookup.
+    [Fact]
+    public async Task Publish_origin_gives_a_finished_invoice_its_qr_code_once_and_the_lookup_finds_it()
+    {
+        using var api = new AuthApiFactory();
+        var sale = await api.SaleSetupAsync();
+        var invoice = await sale.Owner.Client.SoldAsync(sale, sale.LotId);
+        var finished = await sale.Owner.Client.FinishedAsync(invoice.Id(), wantsQrCode: false);
+        Assert.Null(finished.Text("qrUrl"));
+        var code = invoice.Text("code")!;
+        Assert.Equal(HttpStatusCode.NotFound, (await api.CreateClient().GetAsync($"/api/public/trace-lookup/{code}")).StatusCode);
+        await api.PublishAsync(sale.LotId);
+        var read = await (await sale.Owner.Client.GetAsync($"/api/sales-invoices/{invoice.Id()}")).ReadAsync(HttpStatusCode.OK);
+        Assert.Contains("PublishOrigin", read.GetProperty("allowedActions").EnumerateArray().Select(a => a.GetString()));
+
+        var published = await (await sale.Owner.Client.PostAsync($"/api/sales-invoices/{invoice.Id()}/publish-origin", null)).ReadAsync(HttpStatusCode.OK);
+
+        var qrUrl = published.Text("qrUrl")!;
+        Assert.True(IsWebLink(qrUrl));
+        Assert.DoesNotContain("PublishOrigin", published.GetProperty("invoice").GetProperty("allowedActions").EnumerateArray().Select(a => a.GetString()));
+        var again = await (await sale.Owner.Client.PostAsync($"/api/sales-invoices/{invoice.Id()}/publish-origin", null)).ReadAsync(HttpStatusCode.OK);
+        Assert.Equal(qrUrl, again.Text("qrUrl"));
+        var lookup = await (await api.CreateClient().GetAsync($"/api/public/trace-lookup/{code}")).ReadAsync(HttpStatusCode.OK);
+        Assert.EndsWith(lookup.Text("qrToken")!, qrUrl);
+    }
 }

@@ -26,13 +26,17 @@ public enum SalesInvoiceAction
 
     /// <summary>SALE-09.2: the invoice as a file.</summary>
     Print,
+
+    /// <summary>A finished sale without a QR code: publish the origin of its lots now and create the QR code, so the provenance page and the invoice code lookup work.</summary>
+    PublishOrigin,
 }
 
 /// <summary>The state of the invoice that decides what can be done with it.</summary>
 /// <param name="LatestDeliveryStatusId">The status of the latest sending, a stale Sending already read as Not sent (BR-SALE-09).</param>
 /// <param name="SaleFinished">The end of the sale has answered the QR question: before it nothing has been sent, so there is nothing to send again.</param>
 /// <param name="HasSalesReturn">A sales return that is not cancelled (BR-CLAIM-03).</param>
-public sealed record SalesInvoiceActionFacts(int StatusId, int LatestDeliveryStatusId, bool SaleFinished, bool HasSalesReturn);
+/// <param name="MissingQrCode">The invoice has no QR code yet, so its provenance page cannot be opened.</param>
+public sealed record SalesInvoiceActionFacts(int StatusId, int LatestDeliveryStatusId, bool SaleFinished, bool HasSalesReturn, bool MissingQrCode = false);
 
 /// <summary>What the caller may do in the zone of the invoice (GFR-02, §I.4.4).</summary>
 /// <param name="MaySell">SALES_INVOICES Create in the zone: the Zone Manager of the zone and the Owner.</param>
@@ -123,6 +127,11 @@ public static class SalesInvoiceAllowedActions
         if (rights.MayPrint)
         {
             actions.Add(SalesInvoiceAction.Print);
+        }
+
+        if (rights.MaySell && facts.StatusId == StatusIds.SalesInvoice.Completed && facts.MissingQrCode)
+        {
+            actions.Add(SalesInvoiceAction.PublishOrigin);
         }
 
         return actions;

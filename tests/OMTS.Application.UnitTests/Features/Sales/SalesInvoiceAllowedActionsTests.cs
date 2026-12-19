@@ -13,8 +13,8 @@ public class SalesInvoiceAllowedActionsTests
     private static readonly SalesInvoiceCallerRights Accountant = new(IsCooperativeOwner: false, MaySell: false, MayCreateReturn: false, MayPrint: true);
 
     private static SalesInvoiceActionFacts Facts(
-        int status = StatusIds.SalesInvoice.Completed, int delivery = StatusIds.MessageDelivery.Sent, bool finished = true, bool hasReturn = false) =>
-        new(status, delivery, finished, hasReturn);
+        int status = StatusIds.SalesInvoice.Completed, int delivery = StatusIds.MessageDelivery.Sent, bool finished = true, bool hasReturn = false, bool missingQr = false) =>
+        new(status, delivery, finished, hasReturn, missingQr);
 
     private static void Check(SalesInvoiceCallerRights rights, SalesInvoiceActionFacts facts, params SalesInvoiceAction[] expected) =>
         Assert.Equal(expected, SalesInvoiceAllowedActions.Of(facts, rights));
@@ -89,5 +89,15 @@ public class SalesInvoiceAllowedActionsTests
 
         Check(printOnly, Facts(), Print);
         Check(returnOnly, Facts(), CreateReturn);
+    }
+
+    // An invoice without a QR code can get one later; whoever sells in the zone publishes it, and a cancelled invoice never gets one.
+    [Fact]
+    public void Publish_origin_is_offered_to_sellers_on_a_completed_invoice_without_a_qr_code()
+    {
+        Check(Manager, Facts(missingQr: true), Resend, CreateReturn, Print, PublishOrigin);
+        Check(Manager, Facts(missingQr: true, finished: false), CreateReturn, Print, PublishOrigin);
+        Check(Accountant, Facts(missingQr: true), Print);
+        Check(Owner, Facts(status: StatusIds.SalesInvoice.Cancelled, missingQr: true), Print);
     }
 }
