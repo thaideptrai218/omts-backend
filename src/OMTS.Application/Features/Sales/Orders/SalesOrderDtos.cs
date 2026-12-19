@@ -64,11 +64,11 @@ public sealed record SalesOrderAdvanceInput(
 
 /// <summary>
 /// Saves an order. The customer is chosen or the buyer is a walk-in (<paramref name="WalkInCustomer"/> with no <paramref name="CustomerId"/>), never assumed. A purchase request (Owner only) makes the order
-/// come from the app. <paramref name="Code"/>: 1–30 ASCII letters, digits, "-", "_" or "."; unique regardless of case; empty = the next DH code (or the stored one on an update).
+/// come through Zalo (stored as Phone). <paramref name="Code"/>: 1–30 ASCII letters, digits, "-", "_" or "."; unique regardless of case; empty = the next DH code (or the stored one on an update).
 /// An order has no zone: the harvest plan decides which zones harvest for it (a <c>zoneId</c> sent is ignored). The advance is a new payment, taken in the same save when the order is created or updated; add more with the
 /// advance endpoint. An update replaces the lines and needs the row version read.
 /// </summary>
-/// <param name="Source">Required, except that an order made from a purchase request is always App and a Zone Manager's is always AtPort.</param>
+/// <param name="Source">Set by the client, never picked: Web for an order made on the web, Phone for one that came through Zalo; App and AtPort still stored and accepted from older clients. Required when the order is created, except that an order made from a purchase request is always stored as Phone whatever is sent. Optional and ignored on an update: the stored source is kept.</param>
 /// <param name="ReceivedById">Who took the order ("Người nhận đặt"); the caller by default (the stored one on an update). Only the Owner may name another person.</param>
 /// <param name="OrderedAt">When the order was placed, never later than now; now by default (the stored time on an update). Only the Owner may send it; from any other account it is ignored, as are the collector and the time of the advance.</param>
 /// <param name="PickupAt">When the buyer will collect the goods.</param>

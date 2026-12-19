@@ -13,10 +13,10 @@ internal sealed class CultivationCycleRepository(OmtsDbContext db) : ICultivatio
         db.CultivationCycles.AsNoTracking().Include(c => c.Raft).ThenInclude(r => r.Zone).Include(c => c.Product).FirstOrDefaultAsync(c => c.Id == cycleId, cancellationToken);
 
     public async Task<IReadOnlyList<CultivationCycle>> ListByRaftAsync(Guid raftId, CancellationToken cancellationToken) =>
-        await db.CultivationCycles.AsNoTracking().Where(c => c.RaftId == raftId).OrderByDescending(c => c.StartDate).ToListAsync(cancellationToken);
+        await db.CultivationCycles.AsNoTracking().Include(c => c.Product).Where(c => c.RaftId == raftId).OrderByDescending(c => c.StartDate).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<CultivationCycle>> ListByZoneAsync(Guid zoneId, CancellationToken cancellationToken) =>
-        await db.CultivationCycles.AsNoTracking().Where(c => c.Raft.ZoneId == zoneId).ToListAsync(cancellationToken);
+        await db.CultivationCycles.AsNoTracking().Include(c => c.Product).Where(c => c.Raft.ZoneId == zoneId).ToListAsync(cancellationToken);
 
     public Task<DateOnly?> LastCloseDateAsync(Guid raftId, CancellationToken cancellationToken) =>
         db.CultivationCycles.AsNoTracking().Where(c => c.RaftId == raftId).MaxAsync(c => c.CloseDate, cancellationToken);

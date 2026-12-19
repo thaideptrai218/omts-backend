@@ -84,7 +84,8 @@ public sealed class CultivationCycleViews(
 
     /// <summary>The item of a cycle list; <paramref name="seed"/> names the seed it farms (see <see cref="CycleSeedLabels"/>), left out when the caller has none.</summary>
     public CycleListItem ListItem(CultivationCycle cycle, CycleSeedLabel? seed = null) => new CycleListItem(
-        cycle.Id, cycle.StartDate, cycle.CloseDate, cycle.StatusId, statusCatalog.DisplayNameOf(cycle.StatusId), RowVersionGuard.Encode(cycle.RowVersion), cycle.ClosedEarly, cycle.NurseryBatchId).WithSeed(seed);
+        cycle.Id, cycle.StartDate, cycle.CloseDate, cycle.StatusId, statusCatalog.DisplayNameOf(cycle.StatusId), RowVersionGuard.Encode(cycle.RowVersion), cycle.ClosedEarly, cycle.NurseryBatchId,
+        ProductName: cycle.Product?.Name).WithSeed(seed);
 
     /// <summary>CYCLE-01 PRE-3, as the writes answer it: an Open cycle, with neither its raft nor its zone Discontinued.</summary>
     public static bool CanEdit(CultivationCycle? cycle, Raft raft, bool zoneInUse) =>

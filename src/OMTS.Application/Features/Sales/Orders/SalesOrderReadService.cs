@@ -127,7 +127,7 @@ public sealed class SalesOrderReadService(
             request.StatusId,
             [line],
             pickup,
-            Domain.Enums.SalesOrderSource.App,
+            Domain.Enums.SalesOrderSource.Phone,
             request.Note);
     }
 

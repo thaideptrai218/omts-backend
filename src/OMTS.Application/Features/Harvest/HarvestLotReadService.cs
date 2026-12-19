@@ -78,7 +78,8 @@ public sealed class HarvestLotReadService(
         return new HarvestLotsScreen(
             raft.Id,
             raft.Code,
-            open is null ? null : new CycleListItem(open.Id, open.StartDate, open.CloseDate, open.StatusId, statusCatalog.DisplayNameOf(open.StatusId), RowVersionGuard.Encode(open.RowVersion), open.ClosedEarly, open.NurseryBatchId)
+            open is null ? null : new CycleListItem(open.Id, open.StartDate, open.CloseDate, open.StatusId, statusCatalog.DisplayNameOf(open.StatusId), RowVersionGuard.Encode(open.RowVersion), open.ClosedEarly, open.NurseryBatchId,
+                ProductName: open.Product?.Name)
                 .WithSeed((await seedLabels.ReadAsync([open.Id], cancellationToken)).GetValueOrDefault(open.Id)),
             cooperative.AverageKgPerCage,
             lanes.Any(l => l.CanHarvest),

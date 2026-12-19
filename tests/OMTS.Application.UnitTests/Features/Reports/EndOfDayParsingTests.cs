@@ -18,6 +18,15 @@ public class EndOfDayParsingTests
         Assert.Empty(invalid);
     }
 
+    [Fact]
+    public void The_web_channel_is_a_name_of_a_source()
+    {
+        var invalid = new List<string>();
+
+        Assert.Equal([SalesOrderSource.Web, SalesOrderSource.AtPort], EndOfDayService.ParseEnums<SalesOrderSource>(["web", "AtPort"], "channels", invalid));
+        Assert.Empty(invalid);
+    }
+
     [Theory]
     [InlineData("Cheque")]
     [InlineData("7")]

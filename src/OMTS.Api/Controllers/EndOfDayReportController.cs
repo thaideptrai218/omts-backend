@@ -22,7 +22,7 @@ public sealed class EndOfDayReportController(EndOfDayService report, EndOfDayExp
     /// time <c>yyyy-MM-ddTHH:mm</c>, both included (<c>to</c> up to the end of its minute); today 00:00 to 23:59 when none is given, and <c>date</c> (yyyy-MM-dd) alone is the whole of that day.
     /// A period that ends before it starts or is longer than 366 days is 400 MSG-GEN-01 naming "to". <c>zoneIds</c> (repeated) limits the sales, the goods and the lots; money has no zone and is
     /// empty for a user limited to some zones. The other lists are repeated and belong to one concern (the others leave them alone): sales <c>customerIds</c>, <c>receivedBy</c> (who took the
-    /// order), <c>createdBy</c>, <c>paymentMethods</c> (Cash, VietQrInvoice, OtherTransfer, EWallet: documents with a payment by one of them), <c>channels</c> (App, Phone, AtPort; an invoice or a
+    /// order), <c>createdBy</c>, <c>paymentMethods</c> (Cash, VietQrInvoice, OtherTransfer, EWallet: documents with a payment by one of them), <c>channels</c> (App, Phone, AtPort, Web; an invoice or a
     /// return by its order), <c>paymentTerms</c> (PayNow, PayLater; invoices and the returns of such invoices, no orders); money <c>funds</c> (Cash, Bank, EWallet), <c>sources</c>
     /// (CustomerPayment, CustomerPaidBack, SupplierPayment, SupplierPaidBack, CashVoucher), <c>typeIds</c>, <c>partyKinds</c> (Customer, Supplier, Employee, Other), <c>createdBy</c>; goods
     /// <c>productIds</c>, <c>categoryIds</c> (a category includes what is below it), <c>customerIds</c>, <c>createdBy</c>; summary <c>createdBy</c>. A value that is not one of the names, or an

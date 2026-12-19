@@ -260,7 +260,6 @@ public sealed class SalesOrderService(
         order.Code = code;
         order.CustomerId = plan.Customer?.Id;
         order.Customer = plan.Customer;
-        order.Source = order.PurchaseRequestId is not null ? SalesOrderSource.App : entries.Source!.Value;
         order.ReceivedByAccountId = plan.ReceivedBy;
         order.OrderedAt = plan.OrderedAt;
         order.OrderDate = BusinessClock.ToBusinessDate(plan.OrderedAt);
@@ -448,12 +447,6 @@ public sealed class SalesOrderService(
         if (entries.OrderedAt is { } at && at > now + PurchaseReceiptValidator.ClockTolerance)
         {
             invalid.Add("Ordered at");
-        }
-
-        if (!owner && entries.Source != SalesOrderSource.AtPort && entries.Source != stored?.Source)
-        {
-            // A Zone Manager takes the buyers at the port; it may leave the source of an order it did not take as it is.
-            invalid.Add("Source");
         }
 
         Customer? customer = null;

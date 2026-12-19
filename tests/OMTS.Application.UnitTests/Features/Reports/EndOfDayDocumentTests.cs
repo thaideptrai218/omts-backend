@@ -71,6 +71,17 @@ public class EndOfDayDocumentTests
     }
 
     [Fact]
+    public void The_filter_line_names_every_channel_of_an_order()
+    {
+        var period = Period("2026-11-19T00:00", "2026-11-19T23:59");
+        var choices = Choices() with { Channels = ["Web", "Phone", "App", "AtPort"] };
+
+        var document = EndOfDayDocumentBuilder.Build(Report(EndOfDayConcern.Sales, period, choices, Sales()), period, "HTX", Made, ReportOrientation.Portrait, false);
+
+        Assert.Contains("Kênh bán: Trên web, Điện thoại, Ứng dụng, Tại cảng", document.FilterLines);
+    }
+
+    [Fact]
     public void The_sales_table_has_a_group_per_kind_with_a_row_per_document()
     {
         var period = Period("2026-11-19T00:00", "2026-11-19T23:59");
