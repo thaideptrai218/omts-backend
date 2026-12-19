@@ -90,6 +90,7 @@ public sealed record ProvenanceLot(
 /// <param name="HarvestPhotoUrls">Signed read URLs (10 minutes): ask the page again rather than keeping them.</param>
 /// <param name="RaftPhotoUrls">Signed read URLs (10 minutes).</param>
 /// <param name="ZoneBoundaryGeoJson">The licensed boundary of the lot's zone as saved (a GeoJSON FeatureCollection), drawn on the public map around the raft; null when the zone has none.</param>
+/// <param name="ZoneLocation">The place the zone is in, as the cooperative entered it: where the product comes from; null when none was entered.</param>
 public sealed record ProvenanceOrigin(
     DateOnly HarvestDate,
     string RaftCode,
@@ -101,7 +102,8 @@ public sealed record ProvenanceOrigin(
     IReadOnlyList<string> RaftPhotoUrls,
     ProvenanceFarm? Farm = null,
     IReadOnlyList<ProvenanceWeighing>? Weighings = null,
-    string? ZoneBoundaryGeoJson = null);
+    string? ZoneBoundaryGeoJson = null,
+    string? ZoneLocation = null);
 
 /// <summary>A weighing sheet of the lot sold on this invoice: its code and when it was weighed, the time the goods went to the trader. No kg and no trader (BR-ORIGIN-04).</summary>
 public sealed record ProvenanceWeighing(string SheetCode, DateTimeOffset WeighedAt);

@@ -57,7 +57,8 @@ internal sealed class ProvenancePageQuery(OmtsDbContext db) : IProvenancePageQue
                     l.Raft.Zone.Longitude,
                     l.Photos.OrderBy(p => p.SortOrder).Select(p => p.FileKey).ToList(),
                     l.Raft.Photos.OrderBy(p => p.SortOrder).Select(p => p.FileKey).ToList(),
-                    l.Raft.Zone.BoundaryGeoJson))
+                    l.Raft.Zone.BoundaryGeoJson,
+                    l.Raft.Zone.Location))
                 .ToListAsync(cancellationToken);
     }
 
