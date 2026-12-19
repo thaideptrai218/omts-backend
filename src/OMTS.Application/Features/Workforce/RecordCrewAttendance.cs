@@ -57,7 +57,8 @@ public sealed class RecordCrewAttendance(
     public const string OverrideAudit = "Record.CompletedWithOpenAttendance";
     public const string AutoCheckOutAudit = "Attendance.CheckedOutOnCompletion";
 
-    private sealed record State(bool Assigned, Attendance? Record, int? PaidMinutes);
+    /// <param name="Session">The plan the shift of the day is on, with its status; null when it is on no plan.</param>
+    private sealed record State(bool Assigned, Attendance? Record, int? PaidMinutes, WorkDayPlan? Session);
 
     /// <summary>The crew of one record as its view shows it: the work time and the attendance status of each member on the day of the record.</summary>
     public async Task<IReadOnlyList<CrewMemberView>> ViewAsync(IEnumerable<IRecordEmployee> crew, DateOnly day, CancellationToken cancellationToken)
@@ -80,8 +81,10 @@ public sealed class RecordCrewAttendance(
     /// Null when the record may be completed. Completing ends the shift (owner decision of 03/12/2026): an employee still checked in, on a shift no older than the longest one, is checked out now, on the same
     /// save as the completion. Whoever is left (never checked in, a forgotten older shift, a locked pay period) refuses it with 409 MSG-LABOR-37, <c>reasonCode</c> <c>ATTENDANCE_OPEN</c>, <c>employees</c> and
     /// <c>confirmFlag</c> <c>ownerApproved</c>; the Cooperative Owner, and only the Owner, completes anyway with <paramref name="approval"/> and a reason, which the audit log keeps. A refusal checks nobody out.
+    /// A person at work on another plan of the day that is not over has left this record: that shift goes on there, so it neither ends nor refuses the completion.
     /// </summary>
-    public async Task<AppError?> CheckCompletionAsync(IEnumerable<CrewDay> crew, CompletionApproval? approval, RecordRef record, CancellationToken cancellationToken)
+    /// <param name="plan">The work-day plan this completion ends, when it has one.</param>
+    public async Task<AppError?> CheckCompletionAsync(IEnumerable<CrewDay> crew, CompletionApproval? approval, RecordRef record, CancellationToken cancellationToken, WorkDayPlan? plan = null)
     {
         var days = crew.Distinct().ToList();
         if (days.Count == 0)
@@ -90,7 +93,7 @@ public sealed class RecordCrewAttendance(
         }
 
         var states = await ReadAsync(days, cancellationToken);
-        var open = days.Where(d => states[d] is { Assigned: true } s && s.Record?.CheckOutAt is null).ToList();
+        var open = days.Where(d => states[d] is { Assigned: true } s && s.Record?.CheckOutAt is null && !WorksElsewhere(s, plan)).ToList();
         var now = WorkRules.Now(timeProvider);
         var ending = new List<CrewDay>();
         foreach (var d in open)
@@ -143,13 +146,13 @@ public sealed class RecordCrewAttendance(
     }
 
     /// <summary>
-    /// A harvest lot recorded from the line of a harvest plan completes the work-day plan of that line, so the shift on that plan ends on the same save (owner decision of 09/12/2026): each person of
-    /// <paramref name="crew"/> still checked in on <paramref name="plan"/>, on a shift no older than the longest one and outside a locked pay period, is checked out now. Nobody is refused and nothing else
+    /// Completing a work-day plan ends the shift on it on the same save, whatever ends it (a harvest lot, lanes left out, a nursery batch, a seeding session, "Hoàn thành", or a cancellation): each person of
+    /// <paramref name="crew"/> (everybody assigned to the plan when none is named) still checked in on <paramref name="plan"/>, on a shift no older than the longest one and outside a locked pay period, is checked out now. Nobody is refused and nothing else
     /// changes: a person who never checked in stays without a time, and a person whose open shift is on another plan of the day stays checked in there.
     /// </summary>
-    public async Task EndPlanShiftsAsync(WorkDayPlan plan, IEnumerable<Employee> crew, RecordRef record, CancellationToken cancellationToken)
+    public async Task EndPlanShiftsAsync(WorkDayPlan plan, IEnumerable<Employee>? crew, RecordRef record, CancellationToken cancellationToken)
     {
-        var ids = crew.Select(e => e.Id).Distinct().ToList();
+        var ids = (crew?.Select(e => e.Id) ?? (await assignments.ListOfPlansAsync([plan.Id], cancellationToken)).Select(a => a.EmployeeId)).Distinct().ToList();
         if (ids.Count == 0)
         {
             return;
@@ -162,15 +165,12 @@ public sealed class RecordCrewAttendance(
         var ending = new List<CrewDay>();
         foreach (var id in ids)
         {
-            if (records.GetValueOrDefault(id) is not { CheckInAt: { } checkIn, CheckOutAt: null } attendance || !(now > checkIn && now - checkIn <= WorkRules.MaxShift))
+            if (records.GetValueOrDefault(id) is not { CheckInAt: not null, CheckOutAt: null } attendance || !MayEnd(attendance, periods[id], now))
             {
                 continue;
             }
 
-            // The plan the open shift is on: the one the check-in named, else the latest job period of the day, as the attendance recording reads it.
-            var session = attendance.SessionPlanId
-                ?? periods[id].OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).LastOrDefault()?.WorkDayPlanId;
-            if (session == plan.Id)
+            if (WorkPeriods.SessionPlanOf(attendance, periods[id]) == plan.Id)
             {
                 ending.Add(new CrewDay(id, day));
             }
@@ -181,6 +181,18 @@ public sealed class RecordCrewAttendance(
             await CheckOutAsync(ending, now, record, cancellationToken);
         }
     }
+
+    /// <summary>Whether the open shift is young enough to end now: the longest shift is counted from the start of the session, not from an earlier plan of the day.</summary>
+    private static bool MayEnd(Attendance attendance, IEnumerable<WorkAssignment> periods, DateTimeOffset now)
+    {
+        var started = WorkPeriods.Started(attendance, periods);
+        var start = started.Count > 1 && started[^1].StartsAt is { } session ? session : attendance.CheckInAt!.Value;
+        return now > start && now - start <= WorkRules.MaxShift;
+    }
+
+    private static bool WorksElsewhere(State state, WorkDayPlan? completing) =>
+        state is { Record.CheckInAt: not null, Session: { } session } && session.Id != completing?.Id
+        && session.Status is not (WorkDayPlanStatus.Completed or WorkDayPlanStatus.Cancelled);
 
     /// <summary>Puts the check-out of the people whose shift ends with this completion on the unit of work; the completion saves it.</summary>
     private async Task CheckOutAsync(IReadOnlyList<CrewDay> ending, DateTimeOffset now, RecordRef record, CancellationToken cancellationToken)
@@ -217,10 +229,12 @@ public sealed class RecordCrewAttendance(
             {
                 var record = records.GetValueOrDefault(d.EmployeeId);
                 // The same paid time as the attendance board and payroll (L14): break taken off, rounded down. With no job period (no assignment) there is nothing to price, so the raw time stays.
-                int? paid = record is { CheckInAt: { } i, CheckOutAt: { } o } && periods.Contains(d.EmployeeId)
-                    ? WorkHoursCalculator.Calculate(i, o, periods[d.EmployeeId], inForce).Jobs.Sum(j => j.Minutes)
+                int? paid = record is { CheckInAt: not null, CheckOutAt: not null } && periods.Contains(d.EmployeeId)
+                    ? WorkHoursCalculator.Calculate(record, periods[d.EmployeeId], inForce).Jobs.Sum(j => j.Minutes)
                     : null;
-                states[d] = new State(periods.Contains(d.EmployeeId), record, paid);
+                var sessionId = record is null ? null : WorkPeriods.SessionPlanOf(record, periods[d.EmployeeId]);
+                var session = sessionId is null ? null : periods[d.EmployeeId].FirstOrDefault(p => p.WorkDayPlanId == sessionId)?.WorkDayPlan;
+                states[d] = new State(periods.Contains(d.EmployeeId), record, paid, session);
             }
         }
 

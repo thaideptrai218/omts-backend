@@ -63,7 +63,7 @@ internal static class AttendanceSheetBuilder
         Employee employee, DateOnly day, Attendance? record, IReadOnlyList<WorkAssignment> periods, IReadOnlyList<WorkDayPlan> plans, IReadOnlyList<AttendanceAbsence> absences,
         bool onLeave, AttendanceSettingsVersion? settings, DateOnly today, DateTimeOffset now, AttendanceEvidenceIndex evidence, out decimal dayCong, out int dayMinutes)
     {
-        var hours = WorkHoursCalculator.Calculate(record?.CheckInAt, record?.CheckOutAt, periods, settings);
+        var hours = WorkHoursCalculator.Calculate(record, periods, settings);
         var shares = Shares(hours, settings);
         dayCong = hours.Jobs.Sum(j => AttendanceSettingsVersion.ShiftsOf(settings, j.Minutes));
         dayMinutes = hours.Jobs.Sum(j => j.Minutes);
@@ -71,7 +71,7 @@ internal static class AttendanceSheetBuilder
         var wholeDay = absences.FirstOrDefault(a => a.WorkDayPlanId is null);
         foreach (var plan in plans.OrderBy(p => p.StartsAt).ThenBy(p => p.Code, StringComparer.Ordinal))
         {
-            var (checkIn, checkOut) = TimesOf(plan.Id, record, periods);
+            var (checkIn, checkOut) = WorkPeriods.TimesOf(plan.Id, record, periods);
             var (plannedStart, plannedEnd) = PlannedTimes(plan);
             var absence = absences.FirstOrDefault(a => a.WorkDayPlanId == plan.Id) ?? wholeDay;
             var status = StatusOf(absence, onLeave, checkIn, checkOut, day, plannedStart, today, now);
@@ -157,31 +157,6 @@ internal static class AttendanceSheetBuilder
             end ??= shiftStart.AddMinutes(shift.DurationMinutes);
         }
 
-        return (start, end);
-    }
-
-    /// <summary>
-    /// The check-in and check-out a plan shows: its own job periods of the day (from the start of the first to the end of the last, as <see cref="WorkHoursCalculator"/> cuts them); with no
-    /// job period on the day at all, the times of the attendance record. A plan the employee was moved off keeps only its own periods.
-    /// </summary>
-    private static (DateTimeOffset? CheckIn, DateTimeOffset? CheckOut) TimesOf(Guid planId, Attendance? record, IReadOnlyList<WorkAssignment> periods)
-    {
-        if (periods.Count == 0)
-        {
-            return (record?.CheckInAt, record?.CheckOutAt);
-        }
-
-        var own = periods.Select((p, i) => (Period: p, Index: i)).Where(x => x.Period.WorkDayPlanId == planId).ToList();
-        if (own.Count == 0)
-        {
-            return (null, null);
-        }
-
-        var firstOwn = own[0];
-        var lastOwn = own[^1];
-        var start = firstOwn.Index == 0 ? record?.CheckInAt : firstOwn.Period.StartsAt ?? record?.CheckInAt;
-        var next = lastOwn.Index + 1 < periods.Count ? periods[lastOwn.Index + 1].StartsAt : null;
-        var end = lastOwn.Period.EndsAt ?? next ?? record?.CheckOutAt;
         return (start, end);
     }
 

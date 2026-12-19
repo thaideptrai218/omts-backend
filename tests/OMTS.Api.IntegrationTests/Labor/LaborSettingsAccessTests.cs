@@ -107,7 +107,15 @@ public class LaborSettingsAccessTests(AuthApiFactory factory) : IClassFixture<Au
     {
         var staff = await StaffAsync(factory, role, allZones);
 
-        await AssertAllForbiddenAsync(await AllSettingsCallsAsync(staff));
+        // A Zone Manager reads the công table to plan the work of a day; changing it stays with the Owner.
+        var calls = await AllSettingsCallsAsync(staff);
+        if (role == StaffRole.ZoneManager)
+        {
+            Assert.Equal(HttpStatusCode.OK, calls[0].StatusCode);
+            calls = calls[1..];
+        }
+
+        await AssertAllForbiddenAsync(calls);
     }
 
     [Fact]

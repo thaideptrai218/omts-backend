@@ -151,8 +151,8 @@ public sealed class WorkAssignmentService(
     }
 
     /// <summary>
-    /// Takes the assignment of a member who is taken off a work-day plan, as <see cref="RemoveAsync"/> does (the zone right, the day not past, nobody checked in, the pay period open: MSG-LABOR-07
-    /// for a person who checked in). Nothing is saved.
+    /// Takes the assignment of a member who is taken off a work-day plan, as <see cref="RemoveAsync"/> does (the zone right, the day not past, the pay period open, and MSG-LABOR-07 for a person who
+    /// started work on this plan; work on another plan of the day does not hold them here). Nothing is saved.
     /// </summary>
     public async Task<AppError?> StageRemovePlanAssignmentAsync(WorkAssignment assignment, CancellationToken cancellationToken)
     {
@@ -161,9 +161,21 @@ public sealed class WorkAssignmentService(
             return AppError.Forbidden;
         }
 
-        if (await RefuseChangeAsync(assignment, cancellationToken) is { } refused)
+        if (assignment.Date < timeProvider.Today())
         {
-            return refused;
+            return AppError.Invalid("Date (today or later)");
+        }
+
+        var record = await attendances.GetAsync(assignment.EmployeeId, assignment.Date, cancellationToken);
+        if (record?.CheckInAt is not null
+            && WorkPeriods.Started(record, await assignments.ListOfEmployeesAsync([assignment.EmployeeId], assignment.Date, cancellationToken)).Any(p => p.Id == assignment.Id))
+        {
+            return AlreadyCheckedIn(assignment.Employee);
+        }
+
+        if (await payPeriods.CheckAsync(assignment.Date, cancellationToken) is { } locked)
+        {
+            return locked;
         }
 
         assignments.Remove(assignment);
@@ -211,7 +223,7 @@ public sealed class WorkAssignmentService(
 
         var elsewhere = people
             .Where(e => !Finished(e))
-            .Select(e => (Employee: e, First: existing[e.Id].FirstOrDefault(w => w.StartsAt is null)))
+            .Select(e => (Employee: e, First: WorkPeriods.Ordered(existing[e.Id]).FirstOrDefault()))
             .Where(x => x.First is not null && !place.Holds(x.First))
             .ToList();
         // The people of a work-day plan are moved through the plan, so its members and its count stay right.
@@ -247,7 +259,7 @@ public sealed class WorkAssignmentService(
                 continue;
             }
 
-            var first = existing[employee.Id].FirstOrDefault(w => w.StartsAt is null);
+            var first = WorkPeriods.Ordered(existing[employee.Id]).FirstOrDefault();
             if (first is null)
             {
                 var created = new WorkAssignment { EmployeeId = employee.Id, Date = date, RaftId = place.Raft?.Id, ZoneId = place.ZoneId, JobTypeId = jobType.Id, AssignedByAccountId = account };
@@ -281,7 +293,7 @@ public sealed class WorkAssignmentService(
 
     /// <summary>
     /// The assignment of each person of a work-day plan. A person may be on several plans of the same day as long as the planned times do not overlap (<see cref="WorkDayPlanRules.Overlaps"/>): another plan with
-    /// overlapping or unknown times is 409 MSG-GEN-09 BUSY_ELSEWHERE and nobody is taken off the other plan. Work assigned outside the plans follows the rules of <see cref="AssignAsync"/> (a person checked in on it is
+    /// overlapping or unknown times that is not over is 409 MSG-GEN-09 BUSY_ELSEWHERE and nobody is taken off the other plan. Work assigned outside the plans follows the rules of <see cref="AssignAsync"/> (a person checked in on it is
     /// refused with MSG-LABOR-07, one on another raft is moved only with <paramref name="moveExisting"/>, MSG-LABOR-06). The first assignment of the day has no start time; the assignment for a second plan starts at the
     /// planned start of its plan, and a plan that starts before the first one takes the place without a start time, which needs a save of its own because the unique index of the first assignment is checked statement by
     /// statement and the order of one save is not promised. Nothing else is saved.
@@ -351,14 +363,8 @@ public sealed class WorkAssignmentService(
         {
             var rows = existing[employee.Id].ToList();
             var own = rows.FirstOrDefault(w => w.WorkDayPlanId == plan.Id);
-            var loose = rows.FirstOrDefault(w => w.StartsAt is null && w.WorkDayPlanId is null);
-            if (own is null && Finished(employee) && rows.All(w => w.WorkDayPlanId is null))
-            {
-                placed.Add(ReopenDay(employee, attended[employee.Id], rows, date, place, jobType, plan.Id, account));
-                AddWorkingZone(employee, place.ZoneId);
-                continue;
-            }
-
+            // Work already done that day outside the plans (or on a cancelled plan) stays as it is; the plan gets a period of its own, started by its own check-in.
+            var loose = Finished(employee) ? null : rows.FirstOrDefault(w => w.StartsAt is null && w.WorkDayPlanId is null);
             var current = own ?? loose;
             if (current is not null)
             {
@@ -382,10 +388,17 @@ public sealed class WorkAssignmentService(
             }
 
             DateTimeOffset? startsAt = null;
-            if (rows.FirstOrDefault(w => w.StartsAt is null) is { } firstRow)
+            var day = attended.GetValueOrDefault(employee.Id);
+            if (rows.Count > 0 && day?.CheckInAt is not null)
+            {
+                // The day has work on it already: the new plan comes after that work, whatever its planned start.
+                startsAt = WorkPeriods.PlannedStart(plan.StartsAt, day, WorkRules.Now(timeProvider));
+            }
+            else if (rows.FirstOrDefault(w => w.StartsAt is null) is { } firstRow)
             {
                 // A second plan of the day: its assignment starts at its planned start; one that starts before the first plan takes the place without a start time.
-                var planned = plan.StartsAt ?? throw new InvalidOperationException("A plan with no start time overlaps every other plan of its day.");
+                // With no start time (the other plans are over) it comes after them.
+                var planned = plan.StartsAt ?? WorkRules.Now(timeProvider);
                 if (firstRow.WorkDayPlan?.StartsAt is { } firstStart && planned < firstStart)
                 {
                     firstRow.StartsAt = firstStart;
@@ -436,7 +449,9 @@ public sealed class WorkAssignmentService(
                 continue;
             }
 
-            var target = rows.OrderBy(StartKey).ThenBy(r => r.Id).First();
+            // Once the person has checked in, the order is the order of the work done, not of the planned starts.
+            var attended = await attendances.GetAsync(employeeId, date, cancellationToken) is { CheckInAt: not null };
+            var target = attended ? WorkPeriods.Ordered(rows)[0] : rows.OrderBy(StartKey).ThenBy(r => r.Id).First();
             var current = rows.FirstOrDefault(r => r.StartsAt is null);
             if (ReferenceEquals(current, target))
             {
@@ -478,7 +493,8 @@ public sealed class WorkAssignmentService(
     private WorkAssignment ReopenDay(Employee employee, Attendance record, List<WorkAssignment> periods, DateOnly date, Place place, JobType jobType, Guid? workDayPlanId, Guid account)
     {
         WorkAssignment period;
-        var last = periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).LastOrDefault();
+        var worked = WorkPeriods.Counted(record, periods);
+        var last = worked.LastOrDefault();
         var before = new { record.CheckInAt, record.CheckOutAt, Place = last is null ? null : PlaceOf(last).Code, Job = last?.JobType.Name };
         if (last is null)
         {
@@ -496,8 +512,10 @@ public sealed class WorkAssignmentService(
                 WorkDayPlanId = workDayPlanId ?? (sameWork ? last.WorkDayPlanId : null),
             };
             assignments.Add(period);
+            WorkPeriods.PushBehind(period.StartsAt!.Value, periods.Except(worked));
         }
 
+        record.SessionPlanId = period.WorkDayPlanId;
         (record.CheckOutAt, record.CheckOutMethod, record.CheckOutRecordedByAccountId, record.CheckOutReason) = (null, null, null, null);
         unitOfWork.MarkChanged(record);
         audit.Record(new AuditEntry("Attendance.Reopened", nameof(Attendance))
@@ -647,8 +665,8 @@ public sealed class WorkAssignmentService(
         var changed = 0;
         foreach (var id in ids)
         {
-            var ordered = periods[id].OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
             attended.TryGetValue(id, out var record);
+            var ordered = record?.CheckInAt is null ? WorkPeriods.Ordered(periods[id]) : WorkPeriods.Counted(record, periods[id]);
             // A member of the crew has work today and is not checked out (LABOR-02.1 step 2).
             if (ordered.Count == 0 || record?.CheckOutAt is not null)
             {

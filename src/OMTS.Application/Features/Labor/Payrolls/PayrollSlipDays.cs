@@ -111,7 +111,7 @@ public static class PayrollSlipDays
             PayslipDayStatus status;
             if (record!.IsComplete)
             {
-                var day = WorkHoursCalculator.Calculate(record.CheckInAt, record.CheckOutAt, periods, AttendanceSettingsVersion.EffectiveOn(data.Settings, date));
+                var day = WorkHoursCalculator.Calculate(record, periods, AttendanceSettingsVersion.EffectiveOn(data.Settings, date));
                 foreach (var job in day.Jobs.Where(j => j.Minutes > 0))
                 {
                     var name = data.JobTypes.GetValueOrDefault(job.JobTypeId)?.Name ?? string.Empty;

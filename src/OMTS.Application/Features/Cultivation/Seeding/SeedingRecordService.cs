@@ -44,6 +44,7 @@ public sealed class SeedingRecordService(
     RecordCrewService crews,
     RecordCrewAssignmentService crewAssignments,
     WorkDayPlanGates planGates,
+    RecordCrewAttendance crewAttendance,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
@@ -290,6 +291,9 @@ public sealed class SeedingRecordService(
         if (planned is not null)
         {
             planGates.Complete(planned.Plan, "Phiên thả giống đã được ghi nhận từ kế hoạch.");
+            // The work of the plan ends with the session, so its people still checked in on it are checked out on the same save.
+            await crewAttendance.EndPlanShiftsAsync(
+                planned.Plan, planned.Crew, new RecordRef(nameof(SeedingRecord), record.Id, planned.Plan.Code, cycle.Raft.ZoneId), cancellationToken);
         }
 
         audit.Record(SeedingValues.Entry(SeedingValues.Created, record) with { After = SeedingValues.Snapshot(record) });

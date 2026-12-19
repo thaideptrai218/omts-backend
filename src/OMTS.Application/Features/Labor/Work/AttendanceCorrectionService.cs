@@ -117,6 +117,8 @@ public sealed class AttendanceCorrectionService(
         var before = Snapshot(record, existing);
         record = ApplyTimes(employee, day, record, request, reason, account);
         ApplyPeriods(employee, day, existing, inputs, zoneOfRaft, reason, account, request.CheckInAt, request.CheckOutAt);
+        // Every period of a correction was worked, so the session of the day is on the plan of the last one.
+        record.SessionPlanId = record.CheckInAt is null || inputs.Count == 0 ? null : existing.ElementAtOrDefault(inputs.Count - 1)?.WorkDayPlanId;
         audit.Record(new AuditEntry("Attendance.Corrected", nameof(Attendance))
         {
             RecordId = record.Id, RecordCode = employee.Code, Before = before, After = Snapshot(record, inputs), Reason = reason,
@@ -255,8 +257,6 @@ public sealed class AttendanceCorrectionService(
         {
             (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) =
                 (request.CheckInAt, request.CheckInAt is null ? null : AttendanceMethod.Correction, account, reason);
-            // The Owner corrected the day's times: which plan the session was checked in on is read again from the job periods.
-            record.SessionPlanId = null;
         }
 
         if (record.CheckOutAt != request.CheckOutAt)
@@ -341,7 +341,7 @@ public sealed class AttendanceCorrectionService(
         var record = await attendances.GetAsync(employee.Id, day, cancellationToken);
         var periods = await assignments.ListOfEmployeeAsync(employee.Id, day, day, cancellationToken);
         var hours = WorkHoursCalculator.Calculate(
-            record?.CheckInAt, record?.CheckOutAt, periods, AttendanceSettingsVersion.EffectiveOn(await settings.ListAsync(cancellationToken), day));
+            record, periods, AttendanceSettingsVersion.EffectiveOn(await settings.ListAsync(cancellationToken), day));
         var names = periods.ToDictionary(p => p.JobTypeId, p => p.JobType.Name);
         return new AttendanceDayView(
             employee.Id, employee.FullName, WorkRules.TypeOn(employee, day), day, record?.CheckInAt, record?.CheckOutAt,

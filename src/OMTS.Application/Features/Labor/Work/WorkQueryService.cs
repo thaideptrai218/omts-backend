@@ -61,7 +61,7 @@ public sealed class WorkQueryService(
                 return row;
             }
 
-            var hours = WorkHoursCalculator.Calculate(start, end, byEmployee[row.EmployeeId], inForce);
+            var hours = WorkHoursCalculator.Calculate(record, byEmployee[row.EmployeeId], inForce);
             var gross = (int)Math.Floor((end - start).TotalMinutes);
             return row with { WorkedMinutes = hours.Jobs.Sum(j => j.Minutes), BreakMinutes = Math.Max(0, gross - hours.Periods.Sum(p => p.Minutes)) };
         }).ToList();
@@ -197,7 +197,7 @@ public sealed class WorkQueryService(
             return new MyAttendanceDayView(record.Date, record.CheckInAt, record.CheckOutAt, [], [], record.IsComplete);
         }
 
-        var hours = WorkHoursCalculator.Calculate(record.CheckInAt, record.CheckOutAt, periods, AttendanceSettingsVersion.EffectiveOn(versions, record.Date));
+        var hours = WorkHoursCalculator.Calculate(record, periods, AttendanceSettingsVersion.EffectiveOn(versions, record.Date));
         var names = periods.GroupBy(p => p.JobTypeId).ToDictionary(g => g.Key, g => g.First().JobType.Name);
         var rafts = periods.Where(p => p.Raft is not null).GroupBy(p => p.RaftId!.Value).ToDictionary(g => g.Key, g => g.First().Raft!.Code);
         return new MyAttendanceDayView(

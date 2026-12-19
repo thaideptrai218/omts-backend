@@ -11,6 +11,7 @@ using OMTS.Application.Features.Authorization.Models;
 using OMTS.Application.Features.Employees;
 using OMTS.Application.Features.Labor;
 using OMTS.Application.Features.Labor.Work;
+using OMTS.Application.Features.Workforce;
 using OMTS.Domain.Constants;
 using OMTS.Domain.Entities.Identity;
 using OMTS.Domain.Entities.Labor;
@@ -40,6 +41,7 @@ public sealed class WorkDayPlanStaffingService(
     WorkDayPlanNotifier notifier,
     WorkInvitationZns zns,
     PayPeriodLock payPeriods,
+    RecordCrewAttendance crewAttendance,
     RowVersionGuard rowVersions,
     ICurrentUser user,
     AuditLogService audit,
@@ -752,7 +754,7 @@ public sealed class WorkDayPlanStaffingService(
     // ---- Warnings for the picker ----
 
     /// <summary>
-    /// What the day looks like for these employees, for the picker to warn (never to block): approved leave, an assignment on a raft or plan, or already checked in. The caller needs WORK_ASSIGNMENTS Create in some zone (the API checks).
+    /// What the day looks like for these employees, for the picker to warn (never to block): approved leave, an assignment on a raft or on a plan that is not over, or checked in and still at work. The caller needs WORK_ASSIGNMENTS Create in some zone (the API checks).
     /// </summary>
     public async Task<Result<IReadOnlyList<WorkDayAvailabilityRow>>> AvailabilityAsync(DateOnly date, IReadOnlyCollection<Guid>? employeeIds, CancellationToken cancellationToken)
     {
@@ -763,8 +765,9 @@ public sealed class WorkDayPlanStaffingService(
         }
 
         var onLeave = (await leaves.ListApprovedLeaveAsync(ids, date, cancellationToken)).Select(l => l.EmployeeId).ToHashSet();
-        var periods = (await assignments.ListOfEmployeesAsync(ids, date, cancellationToken)).Where(a => a.StartsAt is null).ToDictionary(a => a.EmployeeId);
-        var attended = (await attendances.ListOfEmployeesAsync(ids, date, cancellationToken)).Where(a => a.CheckInAt is not null).Select(a => a.EmployeeId).ToHashSet();
+        var periods = (await assignments.ListOfEmployeesAsync(ids, date, cancellationToken))
+            .Where(a => a.WorkDayPlan is not { } p || !WorkDayPlanRules.IsOver(p)).GroupBy(a => a.EmployeeId).ToDictionary(g => g.Key, g => WorkPeriods.Ordered(g)[0]);
+        var attended = (await attendances.ListOfEmployeesAsync(ids, date, cancellationToken)).Where(a => a.CheckInAt is not null && a.CheckOutAt is null).Select(a => a.EmployeeId).ToHashSet();
         return Result<IReadOnlyList<WorkDayAvailabilityRow>>.Success(ids.Select(id =>
         {
             periods.TryGetValue(id, out var first);
@@ -832,10 +835,12 @@ public sealed class WorkDayPlanStaffingService(
         }
 
         // The people of the plan must not meet another plan of theirs at the new time (a running plan keeps its times, so it is not asked).
+        var attendedThatDay = new Dictionary<Guid, Attendance>();
         if (!running)
         {
             var asked = new WorkDayPlan { Code = plan.Code, WorkDate = newDate, StartsAt = newStartsAt, ExpectedEndAt = newEndsAt };
             var everyone = linked.Select(a => a.EmployeeId).Distinct().ToList();
+            attendedThatDay = (await attendances.ListOfEmployeesAsync(everyone, newDate, cancellationToken)).ToDictionary(a => a.EmployeeId);
             var meeting = (await assignments.ListOfEmployeesAsync(everyone, newDate, cancellationToken))
                 .Where(a => a.WorkDayPlanId is { } other && other != plan.Id && (a.WorkDayPlan is null || WorkDayPlanRules.Overlaps(asked, a.WorkDayPlan))).ToList();
             if (meeting.Count > 0)
@@ -866,10 +871,10 @@ public sealed class WorkDayPlanStaffingService(
 
             if (!running && newStartsAt is { } start)
             {
-                // A second plan's assignment starts at the plan's start; the first of a day has none and is picked again below.
+                // A second plan's assignment starts at the plan's start, after any completed work of the day; the first of a day has none and is picked again below.
                 if (assignment.StartsAt is not null || moved && wasFirst)
                 {
-                    assignment.StartsAt = start;
+                    assignment.StartsAt = WorkPeriods.PlannedStart(start, attendedThatDay.GetValueOrDefault(assignment.EmployeeId), WorkRules.Now(timeProvider));
                 }
             }
             else if (moved && wasFirst)
@@ -912,19 +917,30 @@ public sealed class WorkDayPlanStaffingService(
         .Select(m => m.Employee.AccountId).OfType<Guid>().Distinct().ToList();
 
     /// <summary>
-    /// The plan is cancelled: the assignments of today or later with no check-in are removed, the others stay as the record of the work (without the link), the earliest assignment left of each person's day becomes
+    /// The plan is cancelled: the people at work on it are checked out now, the assignments of today or later nobody started are removed, the others stay as the record of the work (without the link), the earliest assignment left of each person's day becomes
     /// its first (this saves what is pending, so it belongs in a transaction), and the people on the plan are told.
     /// </summary>
     public async Task ReleaseAssignmentsAsync(WorkDayPlan plan, CancellationToken cancellationToken)
     {
         await notifier.CancelledForMembersAsync(plan, AccountsOnPlan(plan), cancellationToken);
         var linked = (await assignments.ListOfPlansAsync([plan.Id], cancellationToken)).Where(a => a.WorkDayPlanId == plan.Id).ToList();
+        await crewAttendance.EndPlanShiftsAsync(plan, null, new RecordRef(RecordType, plan.Id, plan.Code, plan.ZoneId), cancellationToken);
         var today = timeProvider.Today();
+        var startedIds = new HashSet<Guid>();
+        foreach (var day in linked.GroupBy(a => a.Date))
+        {
+            var ids = day.Select(a => a.EmployeeId).Distinct().ToList();
+            var records = (await attendances.ListOfEmployeesAsync(ids, day.Key, cancellationToken)).ToDictionary(a => a.EmployeeId);
+            foreach (var person in (await assignments.ListOfEmployeesAsync(ids, day.Key, cancellationToken)).GroupBy(a => a.EmployeeId))
+            {
+                startedIds.UnionWith(WorkPeriods.Started(records.GetValueOrDefault(person.Key), person).Select(p => p.Id));
+            }
+        }
+
         var promote = new List<(Guid EmployeeId, DateOnly Date)>();
         foreach (var assignment in linked)
         {
-            var checkedIn = (await attendances.GetAsync(assignment.EmployeeId, assignment.Date, cancellationToken)) is { CheckInAt: not null };
-            if (checkedIn || assignment.Date < today)
+            if (startedIds.Contains(assignment.Id) || assignment.Date < today)
             {
                 assignment.WorkDayPlanId = null;
                 continue;

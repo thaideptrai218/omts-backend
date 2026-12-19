@@ -67,7 +67,8 @@ public sealed class AttendanceRecordingService(
         // The row names the first job period of the day; the worker may have been moved since. Attendance belongs to the zone of the CURRENT period, so that is the zone checked (a1 to a3 of the
         // review of 13/11/2026), the same period the crew start reads.
         var periods = await assignments.ListOfEmployeesAsync([assignment.EmployeeId], assignment.Date, cancellationToken);
-        var current = periods.Count == 0 ? assignment : periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last();
+        var dayRecord = await attendances.GetAsync(assignment.EmployeeId, assignment.Date, cancellationToken);
+        var current = (dayRecord?.CheckInAt is null ? ToStart(periods, WorkRules.Now(timeProvider)) : WorkPeriods.Counted(dayRecord, periods).LastOrDefault()) ?? assignment;
         var currentZone = current.ZoneId;
         if (!await zones.AllowsAsync(PermissionFunctions.Attendance, PermissionAction.Create, currentZone, cancellationToken))
         {
@@ -119,8 +120,8 @@ public sealed class AttendanceRecordingService(
             if (record?.CheckInAt is not null)
             {
                 var periods = await assignments.ListOfEmployeesAsync([employee.Id], assignment.Date, cancellationToken);
-                var ordered = periods.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
-                var session = record.SessionPlanId ?? ordered.LastOrDefault()?.WorkDayPlanId;
+                var ordered = WorkPeriods.Ordered(periods);
+                var session = WorkPeriods.SessionPlanOf(record, ordered);
                 var sessionRow = ordered.LastOrDefault(p => p.WorkDayPlanId == session);
                 if (isCheckIn && session != planId)
                 {
@@ -162,15 +163,26 @@ public sealed class AttendanceRecordingService(
 
         var time = WorkRules.Now(timeProvider);
         var before = Snapshot(record);
-        previous ??= periods.Where(p => p.Id != target.Id).LastOrDefault();
+        var started = WorkPeriods.Started(record, periods);
+        previous ??= started.LastOrDefault();
         if (previous is not null)
         {
             previous.EndsAt ??= record.CheckOutAt;
         }
 
-        if (target.StartsAt is not null)
+        if (started.Any(p => p.Id == target.Id))
         {
-            target.StartsAt = time;
+            // Back on a plan worked earlier today: that session keeps its times, this one is a period of its own.
+            assignments.Add(new WorkAssignment
+            {
+                EmployeeId = target.EmployeeId, Date = target.Date, RaftId = target.RaftId, ZoneId = target.ZoneId, JobTypeId = target.JobTypeId, WorkDayPlanId = target.WorkDayPlanId, StartsAt = time,
+                AssignedByAccountId = target.AssignedByAccountId,
+            });
+            WorkPeriods.PushBehind(time, periods.Except(started));
+        }
+        else
+        {
+            WorkPeriods.Start(periods.FirstOrDefault(p => p.Id == target.Id) ?? target, time, record, periods);
         }
 
         (record.CheckOutAt, record.CheckOutMethod, record.CheckOutRecordedByAccountId, record.CheckOutReason) = (null, null, null, null);
@@ -265,7 +277,7 @@ public sealed class AttendanceRecordingService(
         var raftId = request.RaftId;
         var crew = await assignments.ListOfEmployeesAsync(ids, today, cancellationToken);
         var onRaft = crew.GroupBy(p => p.EmployeeId)
-            .Where(g => g.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last() is var last
+            .Where(g => ToStart(g.ToList(), startsAt!.Value) is { } last
                 && (onZone ? last.RaftId is null && last.ZoneId == request.ZoneId : last.RaftId == raftId))
             .Select(g => g.Key).ToHashSet();
         if (ids.Any(i => !onRaft.Contains(i)))
@@ -280,7 +292,7 @@ public sealed class AttendanceRecordingService(
         }
 
         // The crew starts only when every person is on a work-day plan that has its people: all or none, as the check-in is.
-        var latest = crew.GroupBy(p => p.EmployeeId).Select(g => g.OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).Last()).ToList();
+        var latest = crew.GroupBy(p => p.EmployeeId).Select(g => ToStart(g.ToList(), startsAt!.Value)!).ToList();
         if (await planGates.CheckInAsync(latest, cancellationToken) is { } noPlan)
         {
             return noPlan;
@@ -356,7 +368,7 @@ public sealed class AttendanceRecordingService(
         }
 
         // Nothing starts a plan that is not locked: not this check-in, not a crew start, whoever records it.
-        if (isCheckIn && await NotLockedPlanAsync(planId is { } startedPlan ? [startedPlan] : await PlanCoveringAsync(employee.Id, day, time, cancellationToken), cancellationToken) is { } notLocked)
+        if (isCheckIn && await NotOpenPlanAsync(planId is { } startedPlan ? [startedPlan] : await PlanCoveringAsync(employee.Id, day, time, cancellationToken), cancellationToken) is { } notLocked)
         {
             return notLocked;
         }
@@ -370,8 +382,16 @@ public sealed class AttendanceRecordingService(
 
         if (isCheckIn)
         {
+            // The plan the person starts on: the one named, else the one that covers the time.
+            var periods = await assignments.ListOfEmployeesAsync([employee.Id], day, cancellationToken);
+            var startedOn = planId is { } named ? WorkPeriods.Ordered(periods).FirstOrDefault(p => p.WorkDayPlanId == named) : ToStart(periods, time);
+            if (startedOn?.WorkDayPlanId is not null)
+            {
+                WorkPeriods.Start(startedOn, time, record, periods);
+            }
+
             (record.CheckInAt, record.CheckInMethod, record.CheckInRecordedByAccountId, record.CheckInReason) = (time, method, account, reason);
-            record.SessionPlanId = planId;
+            record.SessionPlanId = planId ?? startedOn?.WorkDayPlanId;
         }
         else
         {
@@ -384,7 +404,7 @@ public sealed class AttendanceRecordingService(
         });
         if (isCheckIn)
         {
-            await StartPlansAsync(planId is { } onPlan ? [onPlan] : await PlanCoveringAsync(employee.Id, day, time, cancellationToken), cancellationToken);
+            await StartPlansAsync(record.SessionPlanId is { } onPlan ? [onPlan] : [], cancellationToken);
         }
 
         if (save)
@@ -405,19 +425,30 @@ public sealed class AttendanceRecordingService(
     /// </summary>
     internal async Task<IReadOnlyList<Guid>> PlanCoveringAsync(Guid employeeId, DateOnly day, DateTimeOffset at, CancellationToken cancellationToken)
     {
-        var periods = (await assignments.ListOfEmployeesAsync([employeeId], day, cancellationToken)).OrderBy(p => p.StartsAt is null ? 0 : 1).ThenBy(p => p.StartsAt).ToList();
-        var covering = periods.LastOrDefault(p => p.StartsAt is null || p.StartsAt <= at) ?? periods.FirstOrDefault();
-        return covering?.WorkDayPlanId is { } planId ? [planId] : [];
+        var periods = await assignments.ListOfEmployeesAsync([employeeId], day, cancellationToken);
+        return ToStart(periods, at)?.WorkDayPlanId is { } planId ? [planId] : [];
     }
 
-    /// <summary>409 PLAN_NOT_LOCKED for the first of these plans that is still Staffing or Ready (a check-in would start it); null when none is.</summary>
-    private async Task<AppError?> NotLockedPlanAsync(IReadOnlyList<Guid> planIds, CancellationToken cancellationToken)
+    /// <summary>The period a check-in at <paramref name="at"/> starts: the one that covers the time among the plans that are not over, else among all.</summary>
+    internal static WorkAssignment? ToStart(IReadOnlyCollection<WorkAssignment> periods, DateTimeOffset at) =>
+        WorkPeriods.Covering(periods.Where(p => p.WorkDayPlan is not { } plan || !WorkDayPlanRules.IsOver(plan)), at) ?? WorkPeriods.Covering(periods, at);
+
+    /// <summary>409 PLAN_NOT_LOCKED for the first of these plans that is still Staffing or Ready (a check-in would start it), PLAN_CLOSED for a completed one; null when none is.</summary>
+    private async Task<AppError?> NotOpenPlanAsync(IReadOnlyList<Guid> planIds, CancellationToken cancellationToken)
     {
         foreach (var planId in planIds)
         {
-            if (await workPlans.GetForEditAsync(planId, cancellationToken) is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready } plan)
+            var plan = await workPlans.GetForEditAsync(planId, cancellationToken);
+            if (plan is { Status: WorkDayPlanStatus.Staffing or WorkDayPlanStatus.Ready })
             {
                 return WorkDayPlanGateRules.NotLocked(plan);
+            }
+
+            if (plan is { Status: WorkDayPlanStatus.Completed })
+            {
+                return WorkDayPlanStaffingService.Refused(
+                    $"Kế hoạch {plan.Code} đã hoàn thành nên không chấm vào được nữa. Nếu người này đã làm, hãy ghi giờ trong Bảng chấm công.", WorkDayPlanGateRules.PlanClosed,
+                    new Dictionary<string, object?> { ["workDayPlanId"] = plan.Id });
             }
         }
 

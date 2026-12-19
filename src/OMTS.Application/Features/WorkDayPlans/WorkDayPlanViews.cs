@@ -3,6 +3,7 @@ using OMTS.Application.Common;
 using OMTS.Application.Common.Concurrency;
 using OMTS.Application.Common.Interfaces.Persistence;
 using OMTS.Application.Features.Authorization.Models;
+using OMTS.Application.Features.Labor.Work;
 using OMTS.Application.Features.Purchasing;
 using OMTS.Application.Features.Sales.PurchaseRequests;
 using OMTS.Domain.Entities.Labor;
@@ -11,7 +12,7 @@ using OMTS.Domain.Enums;
 namespace OMTS.Application.Features.WorkDayPlans;
 
 /// <summary>Builds the answers of the work-day plans, with the buttons the caller may press.</summary>
-public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRepository plans, WorkDayPlanAccess access, TimeProvider timeProvider, IAttendanceRepository? attendances = null, IAttendanceSessionRepository? sessions = null)
+public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRepository plans, WorkDayPlanAccess access, TimeProvider timeProvider, IAttendanceRepository? attendances = null, IWorkAssignmentRepository? assignments = null, IAttendanceSessionRepository? sessions = null)
 {
     /// <summary>The plan with its members and outsider lines.</summary>
     public async Task<WorkDayPlanItem> DetailAsync(WorkDayPlan plan, CancellationToken cancellationToken) =>
@@ -27,6 +28,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         var vouchers = new Dictionary<Guid, string>();
         IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records = new Dictionary<Guid, WorkDayPlanRecordRow>();
         var attended = new Dictionary<(Guid EmployeeId, DateOnly Day), Attendance>();
+        var work = Enumerable.Empty<WorkAssignment>().ToLookup(a => (a.EmployeeId, a.Date));
         var evidence = AttendanceEvidenceIndex.Empty;
         if (detail)
         {
@@ -41,6 +43,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             records = await plans.RecordsOfAsync(list.Select(p => p.Id).ToList(), cancellationToken);
             if (attendances is not null)
             {
+                var periods = new List<WorkAssignment>();
                 foreach (var day in list.GroupBy(p => p.WorkDate))
                 {
                     var employees = day.SelectMany(p => p.Members.Select(m => m.EmployeeId)).Distinct().ToList();
@@ -48,7 +51,14 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
                     {
                         attended[(record.EmployeeId, day.Key)] = record;
                     }
+
+                    if (assignments is not null && employees.Count > 0)
+                    {
+                        periods.AddRange(await assignments.ListOfEmployeesAsync(employees, day.Key, cancellationToken));
+                    }
                 }
+
+                work = periods.ToLookup(a => (a.EmployeeId, a.Date));
             }
 
             if (sessions is not null)
@@ -59,12 +69,13 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         }
 
         var today = timeProvider.Today();
-        return list.Select(p => ViewOf(p, who, detail, names, vouchers, records, attended, evidence, today)).ToList();
+        return list.Select(p => ViewOf(p, who, detail, names, vouchers, records, attended, work, evidence, today)).ToList();
     }
 
     private static WorkDayPlanItem ViewOf(
         WorkDayPlan p, AccountAccess? who, bool detail, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers,
-        IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records, IReadOnlyDictionary<(Guid EmployeeId, DateOnly Day), Attendance> attended, AttendanceEvidenceIndex evidence, DateOnly today)
+        IReadOnlyDictionary<Guid, WorkDayPlanRecordRow> records, IReadOnlyDictionary<(Guid EmployeeId, DateOnly Day), Attendance> attended,
+        ILookup<(Guid EmployeeId, DateOnly Date), WorkAssignment> work, AttendanceEvidenceIndex evidence, DateOnly today)
     {
         var confirmed = p.Members.Count(m => m.IsConfirmed);
         var outsiders = p.OutsiderHires.Sum(h => h.People);
@@ -93,7 +104,7 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
             p.RequiredPeople,
             new WorkDayPlanStaffingView(p.RequiredPeople, confirmed, outsiders, present, Math.Max(0, p.RequiredPeople - present), p.Members.Count(m => m.State == WorkDayMemberState.Invited), present >= p.RequiredPeople, WorkDayPlanRules.ShortWarning(p)),
             p.Note, p.CompletedAt, p.CancelledAt, p.CancelReason, allowed, p.CreatedAt, RowVersionGuard.Encode(p.RowVersion),
-            detail ? p.Members.OrderBy(m => m.Employee.FullName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Id).Select(m => MemberOf(m, p, names, attended.GetValueOrDefault((m.EmployeeId, p.WorkDate)), evidence)).ToList() : null,
+            detail ? p.Members.OrderBy(m => m.Employee.FullName, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Id).Select(m => MemberOf(m, p, names, attended.GetValueOrDefault((m.EmployeeId, p.WorkDate)), work[(m.EmployeeId, p.WorkDate)].ToList(), evidence)).ToList() : null,
             detail ? p.OutsiderHires.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).Select(h => OutsiderOf(h, names, vouchers)).ToList() : null,
             records.TryGetValue(p.Id, out var record) ? new WorkDayPlanRecordRef(record.Kind, record.Id, record.Code, record.CycleId) : null,
             p.SourceNurseryBatch is { } source ? new WorkDayPlanBatchRef(source.Id, source.Code) : null,
@@ -121,17 +132,28 @@ public sealed class WorkDayPlanViews(IAccountRepository accounts, IWorkDayPlanRe
         return item?.Product is { } product ? new WorkDayPlanProductRef(product.Id, product.Name) : null;
     }
 
-    private static WorkDayMemberView MemberOf(WorkDayPlanMember m, WorkDayPlan plan, IReadOnlyDictionary<Guid, string> names, Attendance? attendance, AttendanceEvidenceIndex evidence)
+    /// <summary>A member with the check-in and check-out of this plan: work on another plan of the day is not shown here.</summary>
+    private static WorkDayMemberView MemberOf(
+        WorkDayPlanMember m, WorkDayPlan plan, IReadOnlyDictionary<Guid, string> names, Attendance? attendance, IReadOnlyCollection<WorkAssignment> periods, AttendanceEvidenceIndex evidence)
     {
+        var (checkIn, checkOut) = WorkPeriods.TimesOf(plan.Id, attendance, periods);
+        var (scanIn, scanOut) = (
+            checkIn is null ? null : evidence.EvidenceOf(m.EmployeeId, plan.Id, plan.WorkDate, isCheckIn: true), checkOut is null ? null : evidence.EvidenceOf(m.EmployeeId, plan.Id, plan.WorkDate, isCheckIn: false));
+        var checkInMethod = MethodOf(checkIn, attendance?.CheckInAt, attendance?.CheckInMethod, scanIn);
+        var checkOutMethod = MethodOf(checkOut, attendance?.CheckOutAt, attendance?.CheckOutMethod, scanOut);
         var refused = evidence.RefusedOf(m.EmployeeId, plan.Id, plan.WorkDate);
         return new(
         m.Id, m.EmployeeId, m.Employee.Code, m.Employee.FullName, m.Employee.PhoneNumber, m.State, m.InvitedAt, m.Deadline, m.RespondedAt, m.Reason,
         m.ConfirmedByAccountId is { } by ? names.GetValueOrDefault(by) : null, m.Employee.AccountId is not null, m.WorkAssignmentId, RowVersionGuard.Encode(m.RowVersion),
-        attendance?.CheckInAt, attendance?.CheckOutAt, attendance?.CheckInMethod, attendance?.CheckOutMethod, m.Employee.Account?.ZaloAccountId is not null,
-            AttendanceEvidenceIndex.Backed(evidence.EvidenceOf(m.EmployeeId, plan.Id, plan.WorkDate, isCheckIn: true), attendance?.CheckInAt, attendance?.CheckInAt, attendance?.CheckInMethod),
-            AttendanceEvidenceIndex.Backed(evidence.EvidenceOf(m.EmployeeId, plan.Id, plan.WorkDate, isCheckIn: false), attendance?.CheckOutAt, attendance?.CheckOutAt, attendance?.CheckOutMethod),
+        checkIn, checkOut, checkInMethod, checkOutMethod, m.Employee.Account?.ZaloAccountId is not null,
+            AttendanceEvidenceIndex.Backed(scanIn, checkIn, attendance?.CheckInAt, attendance?.CheckInMethod),
+            AttendanceEvidenceIndex.Backed(scanOut, checkOut, attendance?.CheckOutAt, attendance?.CheckOutMethod),
             refused.Count > 0, refused);
     }
+
+    /// <summary>The method of the record when the plan shows its time; a time of an earlier or later session of the day is a scan when one backs it, else recorded by hand.</summary>
+    private static AttendanceMethod? MethodOf(DateTimeOffset? shown, DateTimeOffset? recorded, AttendanceMethod? method, AttendanceEvidence? scan) =>
+        shown is null ? null : shown == recorded ? method : scan is { Accepted: true } ? AttendanceMethod.PlanCode : AttendanceMethod.Manual;
 
     private static PlanOutsiderHireView OutsiderOf(PlanOutsiderHire h, IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<Guid, string> vouchers) => new(
         h.Id, h.People, h.RatePerSession, h.Amount, h.PayeeName, h.Note, h.IsPaid, h.CashVoucherId, h.CashVoucherId is { } v ? vouchers.GetValueOrDefault(v) : null,

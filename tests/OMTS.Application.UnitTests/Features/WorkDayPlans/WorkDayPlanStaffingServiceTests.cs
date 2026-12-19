@@ -300,9 +300,12 @@ public sealed partial class WorkDayPlanStaffingServiceTests
             StubProxy.Create<IEmployeeRequestRepository>(_ => { }),
             StubProxy.Create<IJobTypeRepository>(h => h["FindInUseByPlanKindAsync"] = _ => f.Job),
             new EmployeeCallerAccess(user, permissions, clock), work, access, views, settler, notifier, zns, payPeriods,
+            new RecordCrewAttendance(
+                f.Store, f.Store, StubProxy.Create<IAttendanceSettingsRepository>(h => h["ListAsync"] = _ => (IReadOnlyList<AttendanceSettingsVersion>)new List<AttendanceSettingsVersion>()),
+                StubProxy.Create<IWorkEmployeeReader>(h => h["GetForWorkAsync"] = a => (IReadOnlyList<Employee>)employees.Where(e => ((IReadOnlyCollection<Guid>)a[0]!).Contains(e.Id)).ToList()), guard, audit, payPeriods, uow, user, clock),
             new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
         var crud = new WorkDayPlanCrudService(
-            plansStub, null!, null!, null!, null!, null!, null!, accountsStub, access, views, null!, staffing, settler, notifier, null!, null!, new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
+            plansStub, null!, null!, null!, null!, null!, null!, accountsStub, access, views, null!, staffing, settler, notifier, null!, null!, null!, new RowVersionGuard(accountsStub, uow), user, audit, uow, clock);
         return new Services(staffing, new WorkDayPlanHarvestLink(plansStub, null!, access, staffing, crud, settler, StubProxy.Create<IJobTypeRepository>(h => h["FindInUseByPlanKindAsync"] = _ => f.Job), user, audit, uow), new WorkDayPlanExpiryService(plansStub, notifier, audit, uow, clock));
     }
 

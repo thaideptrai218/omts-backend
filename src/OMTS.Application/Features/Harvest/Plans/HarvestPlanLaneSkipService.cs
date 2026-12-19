@@ -4,7 +4,10 @@ using OMTS.Application.Common.Messages;
 using OMTS.Application.Common.Results;
 using OMTS.Application.Features.Audit;
 using OMTS.Application.Features.Audit.Models;
+using OMTS.Application.Features.Workforce;
 using OMTS.Domain.Entities.Harvest;
+using OMTS.Domain.Entities.Labor;
+using OMTS.Domain.Enums;
 
 namespace OMTS.Application.Features.Harvest.Plans;
 
@@ -18,6 +21,7 @@ public sealed class HarvestPlanLaneSkipService(
     HarvestPlanViews views,
     HarvestPlanProgress progress,
     HarvestPlanNotifier notifier,
+    RecordCrewAttendance crewAttendance,
     IStatusCatalog statusCatalog,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -63,6 +67,12 @@ public sealed class HarvestPlanLaneSkipService(
 
         var numbers = lanes.Select(l => l.Lane.LaneNumber).Order().ToList();
         progress.Settle(plan, allDoneBefore);
+        // Leaving out the last lanes completes the work-day plan of the line: its people still checked in on it are checked out on the same save.
+        if (line.WorkDayPlan is { Status: WorkDayPlanStatus.Completed } work)
+        {
+            await crewAttendance.EndPlanShiftsAsync(work, null, new RecordRef(nameof(WorkDayPlan), work.Id, work.Code, line.Raft.ZoneId), cancellationToken);
+        }
+
         audit.Record(new AuditEntry("HarvestPlan.LanesSkipped", HarvestPlanService.RecordType)
         {
             RecordId = plan.Id,
