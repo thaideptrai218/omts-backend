@@ -32,6 +32,10 @@ public sealed class PurchaseRequestHarvestPlans(
     public async Task<bool> HasOlderStaffingAsync(PurchaseRequest request, CancellationToken cancellationToken) =>
         request.ShiftInvitations.Count > 0 || await workDayPlans.ForPurchaseAsync(request.Id, cancellationToken) is not null;
 
+    /// <summary>The request has a harvest planned: its own work day plan, or a harvest plan (KHT) of its order that is not cancelled.</summary>
+    public async Task<bool> HasPlanAsync(PurchaseRequest request, CancellationToken cancellationToken) =>
+        await workDayPlans.HarvestForPurchaseAsync(request.Id, cancellationToken) is not null || (await PlansAsync(request, cancellationToken)).Count > 0;
+
     /// <summary>
     /// Null when the request may be accepted: its harvest work day plan has enough people, or else a harvest plan that is not cancelled serves its order and the work day plan of
     /// every line of it has enough people. Otherwise 400 MSG-GEN-01 on <see cref="WorkPlanField"/>, saying which is missing.

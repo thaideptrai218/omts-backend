@@ -17,7 +17,8 @@ namespace OMTS.Application.Features.Sales.PurchaseRequests;
 /// <summary>
 /// SALE-03 – only the Cooperative Owner responds (API filter), once, while the request is Awaiting response or Awaiting staff
 /// (BR-SALE-02). Owner decision of 29/11/2026: the harvest of the request is planned first (a harvest plan serving its order), and the Owner accepts only once every work day
-/// plan of that harvest has enough people (<see cref="PurchaseRequestHarvestPlans"/>). The response is saved first; the trader is told afterwards, and a message that is not
+/// plan of that harvest has enough people (<see cref="PurchaseRequestHarvestPlans"/>). Owner decision of 22/12/2026: a request with no harvest planned is also accepted from
+/// weighed lots with enough kg left, which the Owner chooses (<see cref="PurchaseRequestLotStock"/>). The response is saved first; the trader is told afterwards, and a message that is not
 /// accepted undoes nothing (GFR-06).
 /// </summary>
 public sealed class PurchaseRequestResponseService(
@@ -27,6 +28,7 @@ public sealed class PurchaseRequestResponseService(
     IPurchaseRequestFulfilment fulfilment,
     PurchaseStaffingService staffing,
     PurchaseRequestHarvestPlans harvestPlans,
+    PurchaseRequestLotStock lotStock,
     SalesOrderFromRequestService orderFromRequest,
     INotificationDispatcher dispatcher,
     TraderMessageService traderMessages,
@@ -79,7 +81,19 @@ public sealed class PurchaseRequestResponseService(
         }
 
         // Owner decision of 29/11/2026: the harvest is planned first, and the request is accepted once every work day plan of it has enough people.
-        if (await harvestPlans.AcceptRefusalAsync(request!, cancellationToken) is { } unplanned)
+        // Owner decision of 22/12/2026: without a harvest planned, the lots chosen must hold the kg instead.
+        IReadOnlyList<string>? lotCodes = null;
+        if (entry.HarvestLotIds is { Count: > 0 } lotIds && !await harvestPlans.HasPlanAsync(request!, cancellationToken))
+        {
+            var chosen = await lotStock.CheckAsync(request!, entry.AcceptedCages!.Value, lotIds, cancellationToken);
+            if (!chosen.IsSuccess)
+            {
+                return chosen.Error!;
+            }
+
+            lotCodes = chosen.Value;
+        }
+        else if (await harvestPlans.AcceptRefusalAsync(request!, cancellationToken) is { } unplanned)
         {
             return unplanned;
         }
@@ -100,7 +114,7 @@ public sealed class PurchaseRequestResponseService(
                 $"{request.Code}: đơn đã đủ người, không cần trả lời lời mời ca ngày {request.WorkDate:dd/MM/yyyy} nữa.",
                 nameof(PurchaseRequest), request.Code, false, cancellationToken, request.Id);
         }
-        return await SaveResponseAsync(request, StatusIds.PurchaseRequest.Accepted, note, "PurchaseRequest.Accepted", PurchaseRequestRules.AllowsResponse, cancellationToken);
+        return await SaveResponseAsync(request, StatusIds.PurchaseRequest.Accepted, note, "PurchaseRequest.Accepted", PurchaseRequestRules.AllowsResponse, cancellationToken, lotCodes);
     }
 
     /// <summary>
@@ -239,7 +253,8 @@ public sealed class PurchaseRequestResponseService(
             : statusCatalog.DisplayNameOf(request.StatusId);
 
     private async Task<Result<PurchaseRequestView>> SaveResponseAsync(
-        PurchaseRequest request, int newStatusId, string? note, string auditAction, Func<int, bool> allows, CancellationToken cancellationToken)
+        PurchaseRequest request, int newStatusId, string? note, string auditAction, Func<int, bool> allows, CancellationToken cancellationToken,
+        IReadOnlyList<string>? lotCodes = null)
     {
         var before = request.StatusId;
         request.StatusId = newStatusId;
@@ -251,7 +266,7 @@ public sealed class PurchaseRequestResponseService(
             RecordId = request.Id,
             RecordCode = request.Code,
             Before = new { Status = statusCatalog.CodeOf(before) },
-            After = new { Status = statusCatalog.CodeOf(newStatusId), request.AcceptedCages, request.AgreedPickupDate, request.PayLaterAgreed, Note = note },
+            After = new { Status = statusCatalog.CodeOf(newStatusId), request.AcceptedCages, request.AgreedPickupDate, request.PayLaterAgreed, Note = note, HarvestLots = lotCodes },
         });
         var sending = await notifications.ResponseAsync(request, cancellationToken);
         if (await PurchaseRequestRules.SaveAsync(unitOfWork, request, allows, r => StatusNameAsync(r, cancellationToken), cancellationToken) is { } lost)
