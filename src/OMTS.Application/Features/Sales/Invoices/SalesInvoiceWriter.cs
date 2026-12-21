@@ -24,6 +24,7 @@ public sealed class SalesInvoiceWriter(
     SalesInvoiceLotSettler lotSettler,
     ProductStockLedger productLedger,
     SalesOrderProgress orderProgress,
+    IPurchaseRequestRepository requests,
     IStatusCatalog statusCatalog,
     AuditLogService audit,
     IUnitOfWork unitOfWork,
@@ -105,6 +106,7 @@ public sealed class SalesInvoiceWriter(
         productLedger.PostSale(invoice, facts.Customer);
         MarkReferencesChanged(facts);
         var orderMoves = facts.Order is { } orderFacts ? WriteOrderLink(invoice, orderFacts, decision.AdvanceUse, sellerOnTransfer is not null) : null;
+        await OrderRequestAsync(facts.Order?.Order.PurchaseRequestId, cancellationToken);
         audit.Record(new AuditEntry(CreatedAction, RecordType)
         {
             RecordId = invoice.Id,
@@ -221,6 +223,18 @@ public sealed class SalesInvoiceWriter(
         var from = statusCatalog.CodeOf(order.StatusId);
         orderProgress.OnInvoiceSaved(order);
         return savedOnTransfer && !wasOpen ? $"The order was {from} when the transfer arrived." : null;
+    }
+
+    // A request still open is Ordered once its order is invoiced; marked changed, so a parallel answer or cancel of it and this save cannot both win.
+    private async Task OrderRequestAsync(Guid? requestId, CancellationToken cancellationToken)
+    {
+        if (requestId is { } id && await requests.GetForEditAsync(id, cancellationToken) is { } request && SalesOrderRules.InvoiceOrdersRequest(request.StatusId))
+        {
+            var from = request.StatusId;
+            request.StatusId = StatusIds.PurchaseRequest.Ordered;
+            unitOfWork.MarkChanged(request);
+            audit.RecordStatusChange(nameof(PurchaseRequest), request.Id, request.Code, from, StatusIds.PurchaseRequest.Ordered);
+        }
     }
 
     private void MarkReferencesChanged(SalesInvoiceFacts facts)

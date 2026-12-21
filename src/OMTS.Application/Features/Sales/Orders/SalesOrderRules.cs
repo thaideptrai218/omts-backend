@@ -51,6 +51,12 @@ public static class SalesOrderRules
     /// <summary>The Owner confirming (saving) the Draft order that a request made answers the request, but only while it still waits for the answer: a request that was declined, cancelled or answered some other way keeps its status.</summary>
     public static bool ConfirmationOrdersRequest(int requestStatusId) => requestStatusId == StatusIds.PurchaseRequest.AwaitingResponse;
 
+    /// <summary>
+    /// The invoice of the order that a request made answers a request still open, also one that waits for the trader or for staff: the oysters are sold, so it must not wait for an answer any more.
+    /// </summary>
+    public static bool InvoiceOrdersRequest(int requestStatusId) => requestStatusId is
+        StatusIds.PurchaseRequest.AwaitingResponse or StatusIds.PurchaseRequest.AwaitingStaff or StatusIds.PurchaseRequest.AwaitingTraderAgreement;
+
     /// <summary>The amount of a line: quantity × price, rounded half up to the dong; false when it does not fit an amount of 18 digits.</summary>
     public static bool TryLineAmount(decimal quantity, decimal unitPrice, out decimal amount) => InvoiceMoney.TryLineAmount(quantity, unitPrice, out amount);
 

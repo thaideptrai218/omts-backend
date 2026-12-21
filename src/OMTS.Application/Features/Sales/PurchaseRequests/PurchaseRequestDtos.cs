@@ -50,7 +50,9 @@ public sealed record CancelPurchaseRequest(string? Reason, string? RowVersion);
 /// the agreed ones (those of an agreed proposal, else those asked). The cages and the date are those of the staffing plan, whose staff must
 /// all have agreed first (decision of 31/10/2026).
 /// </summary>
-public sealed record AcceptPurchaseRequest(int? AcceptedCages, DateOnly? PickupDate, bool? PayLaterAgreed, string? Note, string? RowVersion);
+/// <param name="HarvestLotIds">Owner decision of 22/12/2026: the weighed lots the request is sold from, so that no harvest is planned for it. Read only while the request has no harvest planned.</param>
+public sealed record AcceptPurchaseRequest(
+    int? AcceptedCages, DateOnly? PickupDate, bool? PayLaterAgreed, string? Note, string? RowVersion, IReadOnlyList<Guid>? HarvestLotIds = null);
 
 /// <summary>SALE-03.1: the note gives the reason.</summary>
 public sealed record DeclinePurchaseRequest(string? Note, string? RowVersion);
